@@ -49,7 +49,7 @@ targets[1].write_text(f'{digest}  {name}.img\n', encoding='utf-8')
 run_url = f"https://github.com/{env['GITHUB_REPOSITORY']}/actions/runs/{env['GITHUB_RUN_ID']}"
 (root / 'release-notes.md').write_text(
     f'TWRP {args.version} for Xperia 1 VII (pdx256 / XQ-FS72).\n\n'
-    'Firmware base: 71.2.A.2.35.\n\n'
+    'Firmware base: 71.2.A.2.35. yoannjap build: active-slot fix, vbmeta backups, French UI, Paris time, lower idle CPU.\n\n'
     f'- Build: [{build}]({run_url})\n'
     f"- Source commit: `{env['GITHUB_SHA']}`\n"
     f'- Image: `{name}.img` (100 MiB)\n'

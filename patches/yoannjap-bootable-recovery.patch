@@ -1,0 +1,44 @@
+diff --git a/data.cpp b/data.cpp
+index c4674cd..12f7fff 100644
+--- a/data.cpp
++++ b/data.cpp
+@@ -755,7 +755,8 @@ void DataManager::SetDefaultValues()
+ 	mPersist.SetValue(TW_DISABLE_FREE_SPACE_VAR, "0");
+ 	mPersist.SetValue(TW_FORCE_DIGEST_CHECK_VAR, "0");
+ 	mPersist.SetValue(TW_USE_COMPRESSION_VAR, "0");
+-	mPersist.SetValue(TW_TIME_ZONE_VAR, "CST6CDT,M3.2.0,M11.1.0");
++	// yoannjap: default to Paris (same value the GUI composes for "(UTC +1) Berlin, Brussels, Paris").
++	mPersist.SetValue(TW_TIME_ZONE_VAR, "CET-1CEST,M3.5.0,M10.5.0");
+ 	mPersist.SetValue(TW_GUI_SORT_ORDER, "1");
+ 	mPersist.SetValue(TW_RM_RF_VAR, "0");
+ 	mPersist.SetValue(TW_SKIP_DIGEST_CHECK_VAR, "0");
+@@ -764,7 +765,7 @@ void DataManager::SetDefaultValues()
+ 	mPersist.SetValue(TW_SDEXT_SIZE, "0");
+ 	mPersist.SetValue(TW_SWAP_SIZE, "0");
+ 	mPersist.SetValue(TW_SDPART_FILE_SYSTEM, "ext3");
+-	mPersist.SetValue(TW_TIME_ZONE_GUISEL, "CST6;CDT,M3.2.0,M11.1.0");
++	mPersist.SetValue(TW_TIME_ZONE_GUISEL, "CET-1;CEST,M3.5.0,M10.5.0");
+ 	mPersist.SetValue(TW_TIME_ZONE_GUIOFFSET, "0");
+ 	mPersist.SetValue(TW_TIME_ZONE_GUIDST, "1");
+ 	mPersist.SetValue(TW_AUTO_REFLASHTWRP_VAR, "0");
+diff --git a/gui/gui.cpp b/gui/gui.cpp
+index 354c01b..57fd96c 100755
+--- a/gui/gui.cpp
++++ b/gui/gui.cpp
+@@ -557,8 +557,14 @@ static void loopTimer(int input_timeout_ms)
+ 		// We need to sleep some period time microseconds
+ 		//unsigned int sleepTime = 33333 -(diff.tv_nsec / 1000);
+ 		//usleep(sleepTime); // removed so we can scan for input
+-		// Yield while waiting for the next frame; pending input still wakes poll immediately.
+-		input_timeout_ms = 1;
++		// Sleep until the next frame is due instead of waking every millisecond.
++		// poll() still returns at once when touch or key input arrives, so input
++		// latency is unchanged while idle CPU wakeups drop from ~1000/s to the frame rate.
++		{
++			const long frame_ns = (long)(1.0 / TW_FRAMERATE * 1000000000);
++			const long remaining_ms = (frame_ns - diff.tv_nsec) / 1000000;
++			input_timeout_ms = remaining_ms > 1 ? (int)remaining_ms : 1;
++		}
+ 	} while (1);
+ }
+ 
