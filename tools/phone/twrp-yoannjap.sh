@@ -44,9 +44,15 @@ r() { su -c "$*"; }
 command -v su >/dev/null 2>&1 || err "su introuvable : accordez le root à Termux dans KernelSU."
 r true 2>/dev/null || err "Le root est refusé : autorisez Termux dans le gestionnaire KernelSU."
 
-appareil=$(getprop ro.product.vendor.device 2>/dev/null || true)
-[ -n "$appareil" ] || appareil=$(getprop ro.product.device)
-[ "$appareil" = pdx256 ] || err "Cet appareil est « $appareil », pas un Xperia 1 VII (pdx256)."
+# Xperia 1 VII : nom de code pdx256, modèles XQ-FS54 / XQ-FS72 / XQ-FS44.
+# Selon le firmware, Android l'appelle « pdx256 », « XQ-FS » ou « XQ-FS54 ».
+est_1vii=0
+for p in ro.product.vendor.device ro.product.device ro.product.odm.device ro.product.board \
+         ro.product.vendor.model ro.product.model ro.boot.hardware.sku; do
+  v=$(getprop "$p" 2>/dev/null || true)
+  case "$v" in pdx256|Pdx256|PDX256|XQ-FS|XQ-FS[0-9][0-9]) est_1vii=1; break ;; esac
+done
+[ "$est_1vii" = 1 ] || err "Appareil non reconnu comme Xperia 1 VII ($(getprop ro.product.model), $(getprop ro.product.device))."
 
 slot=$(getprop ro.boot.slot_suffix)
 case "$slot" in _a) autre=_b ;; _b) autre=_a ;; *) err "Slot actif inconnu (« $slot »)." ;; esac
