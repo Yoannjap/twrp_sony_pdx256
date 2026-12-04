@@ -1,0 +1,14 @@
+diff --git a/ui/build/soong.go b/ui/build/soong.go
+--- a/ui/build/soong.go
++++ b/ui/build/soong.go
+@@ -210,6 +210,10 @@ func (pb PrimaryBuilderFactory) primaryBuilderInvocation(config Config) bootstrap.
+ 	commonArgs = append(commonArgs, "-l", filepath.Join(pb.config.FileListDir(), "Android.bp.list"))
+ 	invocationEnv := make(map[string]string)
++	// Preserve the requested Go memory limit across Blueprint's env -i.
++	if value, ok := os.LookupEnv("GOMEMLIMIT"); ok {
++		invocationEnv["GOMEMLIMIT"] = value
++	}
+ 	if pb.debugPort != "" {
+ 		//debug mode
+ 		commonArgs = append(commonArgs, "--delve_listen", pb.debugPort,
+ 			"--delve_path", shared.ResolveDelveBinary())

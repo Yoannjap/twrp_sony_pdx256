@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+out/
+*.img
+/device/sony/pdx256/
+/vendor/sony/pdx256/

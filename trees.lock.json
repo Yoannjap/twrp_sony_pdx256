@@ -1,0 +1,14 @@
+[
+  {
+    "path": "device/sony/pdx256",
+    "url": "https://github.com/justinlin099/android_device_sony_pdx256.git",
+    "branch": "twrp-14.1",
+    "revision": "d889bab214594a313edf6f39f5b328e26de16778"
+  },
+  {
+    "path": "vendor/sony/pdx256",
+    "url": "https://github.com/justinlin099/android_vendor_sony_pdx256.git",
+    "branch": "twrp-14.1",
+    "revision": "e8e2a466119fd50d346fb331d8a75dcc924b5d4c"
+  }
+]

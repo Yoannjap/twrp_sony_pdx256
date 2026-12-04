@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<manifest>
+  <include name="pdx256-pinned.xml" />
+  <extend-project name="platform/prebuilts/clang/host/linux-x86">
+    <sparse-path path="soong" />
+    <sparse-path path="clang-r510928" />
+  </extend-project>
+  <extend-project name="platform/prebuilts/rust">
+    <sparse-path path="soong" />
+    <sparse-path path="linux-x86/1.75.0" />
+  </extend-project>
+  <extend-project name="platform/prebuilts/jdk/jdk11">
+    <sparse-path path="linux-x86" />
+  </extend-project>
+  <extend-project name="platform/prebuilts/jdk/jdk17">
+    <sparse-path path="linux-x86" />
+  </extend-project>
+  <extend-project name="platform/prebuilts/jdk/jdk21">
+    <sparse-path path="linux-x86" />
+  </extend-project>
+  <extend-project name="platform/prebuilts/abi-dumps/ndk">
+    <sparse-path path="33/64/arm64" />
+    <sparse-path path="34/64/arm64" />
+  </extend-project>
+  <extend-project name="platform/prebuilts/abi-dumps/platform">
+    <sparse-path path="33/64/arm64" />
+    <sparse-path path="34/64/arm64" />
+  </extend-project>
+  <extend-project name="platform/prebuilts/abi-dumps/vndk">
+    <sparse-path path="33/64/arm64" />
+    <sparse-path path="34/64/arm64" />
+  </extend-project>
+</manifest>

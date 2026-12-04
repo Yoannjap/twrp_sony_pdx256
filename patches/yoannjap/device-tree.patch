@@ -1,0 +1,84 @@
+diff --git a/BoardConfig.mk b/BoardConfig.mk
+index bd5f7cc..4c678fe 100644
+--- a/BoardConfig.mk
++++ b/BoardConfig.mk
+@@ -63,6 +63,12 @@ TW_USES_VENDOR_LIBS := true
+ RECOVERY_SDCARD_ON_DATA := true
+ 
+ TW_EXTRA_LANGUAGES := true
++# yoannjap: French UI by default (twres/languages/fr.xml is already packaged).
++TW_DEFAULT_LANGUAGE := fr
++
++# yoannjap: identify this build and accept zips that assert the EU or Asian model.
++TW_DEVICE_VERSION := yoannjap-1
++TARGET_OTA_ASSERT_DEVICE := pdx256,XQ-FS54,XQ-FS72,XQ-FS44
+ 
+ TW_INCLUDE_FASTBOOTD := true
+ 
+diff --git a/ramdisk-overlay/system/etc/init/hw/init.rc b/ramdisk-overlay/system/etc/init/hw/init.rc
+index abbc2a7..3c5c75c 100644
+--- a/ramdisk-overlay/system/etc/init/hw/init.rc
++++ b/ramdisk-overlay/system/etc/init/hw/init.rc
+@@ -223,15 +223,15 @@ on property:sys.xperia.fbe_probe=1
+     chown root system /tmp/xperia-service.log
+     chmod 0664 /tmp/xperia-service.log
+     copy /xperia_fbe_ld.config.txt /linkerconfig/ld.config.txt
+-    wait /dev/block/by-name/modem_a 3
+-    mount vfat /dev/block/by-name/modem_a /vendor/firmware_mnt ro shortname=lower,uid=0,gid=1000,dmask=227,fmask=337,context=u:object_r:firmware_file:s0
++    wait /dev/block/by-name/modem${ro.boot.slot_suffix} 3
++    mount vfat /dev/block/by-name/modem${ro.boot.slot_suffix} /vendor/firmware_mnt ro shortname=lower,uid=0,gid=1000,dmask=227,fmask=337,context=u:object_r:firmware_file:s0
+     start xperia_log_sink
+     wait /dev/socket/logdw 2
+     mkdir /mnt/xperia-stock-system 0755 root root
+-    wait /dev/block/mapper/system_a 3
+-    mount ext4 /dev/block/mapper/system_a /mnt/xperia-stock-system ro nodev nosuid noload
+-    wait /dev/block/mapper/odm_a 3
+-    mount ext4 /dev/block/mapper/odm_a /odm ro nodev nosuid noexec noload
++    wait /dev/block/mapper/system${ro.boot.slot_suffix} 3
++    mount ext4 /dev/block/mapper/system${ro.boot.slot_suffix} /mnt/xperia-stock-system ro nodev nosuid noload
++    wait /dev/block/mapper/odm${ro.boot.slot_suffix} 3
++    mount ext4 /dev/block/mapper/odm${ro.boot.slot_suffix} /odm ro nodev nosuid noexec noload
+     mount none /mnt/xperia-stock-system/system/etc/vintf /system/etc/vintf bind
+     setprop ro.boot.product.vendor.sku sun
+     setprop servicemanager.ready false
+diff --git a/ramdisk-overlay/system/etc/twrp.fstab b/ramdisk-overlay/system/etc/twrp.fstab
+index a86724a..794f419 100644
+--- a/ramdisk-overlay/system/etc/twrp.fstab
++++ b/ramdisk-overlay/system/etc/twrp.fstab
+@@ -2,9 +2,12 @@
+ # Source                                   Mount point    Type  Mount flags  FS manager flags
+ /dev/block/by-name/boot                     /boot          emmc  defaults     slotselect
+ /dev/block/by-name/init_boot                /init_boot     emmc  defaults     slotselect
+-/dev/block/by-name/vendor_boot              /vendor_boot   emmc  defaults     slotselect,backup=1,display="Vendor Boot"
++/dev/block/by-name/vendor_boot              /vendor_boot   emmc  defaults     slotselect,backup=1,flashimg=1,display="Vendor Boot"
+ /dev/block/by-name/recovery                 /recovery      emmc  defaults     slotselect,backup=1
+-/dev/block/by-name/dtbo                     /dtbo          emmc  defaults     slotselect,backup=1,display="DTBO"
++/dev/block/by-name/dtbo                     /dtbo          emmc  defaults     slotselect,backup=1,flashimg=1,display="DTBO"
++# yoannjap: same SELinux label as dtbo (vendor_custom_ab_block_device), so backup/flash use the same access.
++/dev/block/by-name/vbmeta                   /vbmeta        emmc  defaults     slotselect,backup=1,flashimg=1,display="VBMeta"
++/dev/block/by-name/vbmeta_system            /vbmeta_system emmc  defaults     slotselect,backup=1,flashimg=1,display="VBMeta_System"
+ system /system_root ext4 ro,nodev,noload wait,slotselect,logical
+ system_ext /system_ext ext4 ro,nodev,noload wait,slotselect,logical
+ product /product ext4 ro,nodev,noload wait,slotselect,logical
+diff --git a/ramdisk-recipe.json b/ramdisk-recipe.json
+index 5376bd9..99028e3 100644
+--- a/ramdisk-recipe.json
++++ b/ramdisk-recipe.json
+@@ -2816,7 +2816,7 @@
+   {
+     "name": "system/etc/init/hw/init.rc",
+     "header": "303730373031303030343935373330303030383161343030303030303030303030303030303030303030303030313030303030303030303030303361373030303030303030303030303030303030303030303030303030303030303030303030303030303162303030303030303073797374656d2f6574632f696e69742f68772f696e69742e726300",
+-    "reference_sha256": "b3a404918b3314081dda7e9e178472fd1a5bbf44e73edafb0af255f66d1968f5",
++    "reference_sha256": "32342c67881d269c185341a08e129b62e2bf5d3d63bb7376a8b9afa442e02d7c",
+     "source": "overlay",
+     "path": "system/etc/init/hw/init.rc"
+   },
+@@ -4349,7 +4349,7 @@
+   {
+     "name": "system/etc/twrp.fstab",
+     "header": "303730373031303030343936373230303030383161343030303030303030303030303030303030303030303030313030303030303030303030303035326130303030303030303030303030303030303030303030303030303030303030303030303030303136303030303030303073797374656d2f6574632f747772702e667374616200",
+-    "reference_sha256": "5a063b244289e3caa81b27f089d231a87665aeabcc2fce31829b7c67d323bb87",
++    "reference_sha256": "b7aed2cefc7402b62c43d708a10dcc6090ef4a9ce429edadf13a42fb772cae65",
+     "source": "overlay",
+     "path": "system/etc/twrp.fstab"
+   },
