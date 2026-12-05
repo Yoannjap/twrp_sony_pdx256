@@ -21,6 +21,27 @@ index c4674cd..12f7fff 100644
  	mPersist.SetValue(TW_TIME_ZONE_GUIOFFSET, "0");
  	mPersist.SetValue(TW_TIME_ZONE_GUIDST, "1");
  	mPersist.SetValue(TW_AUTO_REFLASHTWRP_VAR, "0");
+diff --git a/gui/action.cpp b/gui/action.cpp
+index 31d2c05..2ca9775 100755
+--- a/gui/action.cpp
++++ b/gui/action.cpp
+@@ -706,6 +706,16 @@ int GUIAction::copylog(std::string arg __unused)
+ 			TWFunc::copy_kernel_log(curr_storage);
+ 		if (copy_logcat)
+ 			TWFunc::copy_logcat(curr_storage);
++		// yoannjap: also export the Sony security-service diagnostics, when present.
++		static const char* const xperia_logs[] = {
++			"/tmp/xperia-service.log", "/tmp/xperia-init-stage", "/tmp/xperia-keystore-crash.log"};
++		for (const char* src : xperia_logs) {
++			if (!TWFunc::Path_Exists(src))
++				continue;
++			const string out = curr_storage + "/" + TWFunc::Get_Filename(src);
++			if (TWFunc::copy_file(src, out, 0644) == 0)
++				tw_set_default_metadata(out.c_str());
++		}
+ 		sync();
+ 		gui_msg(Msg("copy_log=Copied recovery log to {1}")(dst));
+ 	} else
 diff --git a/gui/gui.cpp b/gui/gui.cpp
 index 354c01b..57fd96c 100755
 --- a/gui/gui.cpp
@@ -42,3 +63,87 @@ index 354c01b..57fd96c 100755
  	} while (1);
  }
  
+diff --git a/twrp.cpp b/twrp.cpp
+index 95200c2..2da3af2 100644
+--- a/twrp.cpp
++++ b/twrp.cpp
+@@ -86,6 +86,7 @@ extern "C" {
+ #include <spawn.h>
+ #include <sys/socket.h>
+ #include <sys/wait.h>
++#include <cctype>
+ #include <fstream>
+ #include <fcntl.h>
+ #include <inttypes.h>
+@@ -1183,6 +1184,54 @@ static void LogSonyHealthKernel() {
+     }
+ }
+ 
++// yoannjap: KeyMint must see the same security patch levels as the phone's own
++// Android, otherwise keys made by a newer (or older) firmware than the one this
++// ramdisk was cut from are refused. Read them from the phone's read-only vendor
++// and system partitions and mirror them before any security service starts.
++// Keys are never upgraded here: with equal levels no upgrade is needed at all.
++static std::string ReadSonyBuildProp(const char* file, const std::string& key) {
++	std::ifstream in(file);
++	std::string line;
++	const std::string prefix = key + "=";
++	while (std::getline(in, line)) {
++		if (line.compare(0, prefix.size(), prefix) == 0)
++			return line.substr(prefix.size());
++	}
++	return "";
++}
++
++static bool IsSonyPatchLevel(const std::string& value) {
++	if (value.size() != 10 || value[4] != '-' || value[7] != '-')
++		return false;
++	for (size_t i = 0; i < value.size(); ++i) {
++		if (i != 4 && i != 7 && !isdigit(static_cast<unsigned char>(value[i])))
++			return false;
++	}
++	return true;
++}
++
++static void SyncSonyPatchLevels() {
++	const std::string vendor =
++	    ReadSonyBuildProp("/vendor/build.prop", "ro.vendor.build.security_patch");
++	std::string system;
++	const bool system_was_mounted = PartitionManager.Is_Mounted_By_Path("/system_root");
++	if (system_was_mounted || PartitionManager.Mount_By_Path("/system_root", false)) {
++		system = ReadSonyBuildProp("/system_root/system/build.prop",
++		                           "ro.build.version.security_patch");
++		if (!system_was_mounted)
++			PartitionManager.UnMount_By_Path("/system_root", false);
++	}
++	if (IsSonyPatchLevel(vendor))
++		TWFunc::Property_Override("ro.vendor.build.security_patch", vendor);
++	if (IsSonyPatchLevel(system))
++		TWFunc::Property_Override("ro.build.version.security_patch", system);
++	printf("Sony patch levels: phone vendor=%s system=%s -> recovery vendor=%s system=%s\n",
++	       vendor.empty() ? "unknown" : vendor.c_str(),
++	       system.empty() ? "unknown" : system.c_str(),
++	       android::base::GetProperty("ro.vendor.build.security_patch", "").c_str(),
++	       android::base::GetProperty("ro.build.version.security_patch", "").c_str());
++}
++
+ static void ProbeSonyFbeServices() {
+ 	if (access("/tmp/xperia-fbe-startup-failed", F_OK) == 0) {
+ 		printf("Sony FBE disabled after startup failure\n");
+@@ -1205,6 +1254,8 @@ static void ProbeSonyFbeServices() {
+ 	if (storage_status && statvfs("/vendor", &vendor) == 0 && (vendor.f_flag & ST_RDONLY))
+ 		DataManager::SetValue("tw_xperia_storage_vendor", "Read-only mount verified");
+ 	const bool services_started = property_get_bool("sys.xperia.fbe_probe", false);
++	if (!services_started)
++		SyncSonyPatchLevels();
+ 	if (!services_started && property_set("sys.xperia.fbe_probe", "1") != 0) {
+ 		printf("Sony FBE probe could not trigger security services\n");
+ 		return;
+@@ -1421,6 +1472,7 @@ int main(int argc, char **argv) {
+ 			printf("Sony bootstrap: vendor is not verified read-only\n");
+ 			return EXIT_FAILURE;
+ 		}
++		SyncSonyPatchLevels();
+ 		if (property_set("sys.xperia.fbe_probe", "1") != 0)
+ 			return EXIT_FAILURE;
+ 		printf("Sony bootstrap: security service startup requested\n");
