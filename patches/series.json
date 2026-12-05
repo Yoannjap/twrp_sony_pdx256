@@ -9,7 +9,7 @@
     "path": "bootable/recovery",
     "revision": "426b747737e7ce9e9e17da5b4d2ba883f296aec7",
     "patch": "patches/yoannjap-bootable-recovery.patch",
-    "sha256": "462c81fd0c208d336a941fb5f70d4787ea84e609039f82a39a69a5d368bdbc67"
+    "sha256": "5908d2c59d55d162d6d30aec512e5fb980b725337c82bf68abaf468bbe8ecf86"
   },
   {
     "path": "system/vold",
