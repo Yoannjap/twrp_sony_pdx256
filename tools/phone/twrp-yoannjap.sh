@@ -6,6 +6,7 @@
 #   twrp-yoannjap.sh [fichier.img]   installe une image déjà présente sur le téléphone
 #   twrp-yoannjap.sh restaurer [f]   remet la recovery sauvegardée (la plus ancienne = d'origine)
 #   twrp-yoannjap.sh etat            affiche le slot actif et l'empreinte de la recovery en place
+#   twrp-yoannjap.sh horloge         (ré)installe seulement le petit script d'heure pour TWRP
 #
 # Options : --les-deux-slots (écrit aussi sur le slot inactif), --oui (sans questions).
 #
@@ -30,7 +31,7 @@ fichier=""
 attendu=""
 for a in "$@"; do
   case "$a" in
-    telecharger|restaurer|etat|installer) action=$a ;;
+    telecharger|restaurer|etat|installer|horloge) action=$a ;;
     --les-deux-slots) deux_slots=1 ;;
     --oui) oui=1 ;;
     *) fichier=$a ;;
@@ -159,7 +160,47 @@ ranger() {
   rm -f "$CACHE"/*.part "$CACHE"/*.sha256 2>/dev/null || true
 }
 
+# Heure exacte dans TWRP : l'horloge matérielle du téléphone compte depuis 1971 ;
+# Android garde l'écart dans ses données chiffrées, que TWRP ne lit pas toujours.
+# Ce petit script KernelSU note l'écart sur la carte microSD (TWRP/horloge.txt)
+# au démarrage d'Android puis toutes les 12 h ; TWRP le relit à son lancement.
+HORLOGE=/data/adb/service.d/twrp-yoannjap-horloge.sh
+installer_horloge() {
+  r "mkdir -p /data/adb/service.d && cat > $HORLOGE" <<'SCRIPT'
+#!/system/bin/sh
+# TWRP yoannjap : écart entre l'horloge matérielle et l'heure d'Android, pour TWRP.
+# Lancé par KernelSU au démarrage ; « sh ce-script une-fois » note l'écart et s'arrête.
+noter() {
+  carte=""
+  for d in /mnt/media_rw/*; do [ -d "$d/TWRP" ] && { carte=$d; break; }; done
+  if [ -z "$carte" ]; then for d in /mnt/media_rw/*; do [ -d "$d" ] && { carte=$d; break; }; done; fi
+  rtc=$(cat /sys/class/rtc/rtc0/since_epoch 2>/dev/null)
+  [ -n "$carte" ] && [ -n "$rtc" ] || return 1
+  mkdir -p "$carte/TWRP" && echo $(( $(date +%s) - rtc )) > "$carte/TWRP/horloge.txt"
+}
+if [ "$1" = une-fois ]; then noter; exit $?; fi
+(
+n=0
+while [ "$(getprop sys.boot_completed)" != 1 ]; do
+  n=$((n + 1)); [ "$n" -gt 180 ] && exit 0; sleep 5
+done
+while :; do noter; sleep 43200; done
+) &
+SCRIPT
+  r "chmod 755 $HORLOGE" || err "Impossible d'installer le script d'heure."
+  # première écriture tout de suite, sans attendre le prochain démarrage
+  if r "sh $HORLOGE une-fois"; then
+    ok "Heure exacte pour TWRP : script installé, écart noté sur la carte."
+  else
+    info "Script d'heure installé ; l'écart sera noté au prochain démarrage d'Android."
+  fi
+}
+
 case "$action" in
+  horloge)
+    installer_horloge
+    exit 0 ;;
+
   etat)
     info "Slot actif : $slot — partition $cible ($taille_part octets)"
     info "Empreinte actuelle : $(empreinte_part "$taille_part" "$cible")"
@@ -230,6 +271,7 @@ demander "Écrire TWRP sur $quoi ?" || { info "Annulé, rien n'a été écrit.";
 ecrire "$fichier" "$slot"
 if [ "$deux_slots" = 1 ]; then ecrire "$fichier" "$autre"; fi
 ranger
+installer_horloge
 
 if demander "Redémarrer maintenant dans TWRP ?"; then
   r "reboot recovery"
