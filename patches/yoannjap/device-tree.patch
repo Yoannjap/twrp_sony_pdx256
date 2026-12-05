@@ -10,7 +10,7 @@ index bd5f7cc..4c678fe 100644
 +TW_DEFAULT_LANGUAGE := fr
 +
 +# yoannjap: identify this build and accept zips that assert the EU or Asian model.
-+TW_DEVICE_VERSION := yoannjap-1
++TW_DEVICE_VERSION := yoannjap-2
 +TARGET_OTA_ASSERT_DEVICE := pdx256,XQ-FS54,XQ-FS72,XQ-FS44
  
  TW_INCLUDE_FASTBOOTD := true
