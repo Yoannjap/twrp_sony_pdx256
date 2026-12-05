@@ -1,5 +1,5 @@
 diff --git a/BoardConfig.mk b/BoardConfig.mk
-index bd5f7cc..f43eb70 100644
+index bd5f7cc..b115184 100644
 --- a/BoardConfig.mk
 +++ b/BoardConfig.mk
 @@ -63,6 +63,12 @@ TW_USES_VENDOR_LIBS := true
@@ -10,7 +10,7 @@ index bd5f7cc..f43eb70 100644
 +TW_DEFAULT_LANGUAGE := fr
 +
 +# yoannjap: identify this build and accept zips that assert the EU or Asian model.
-+TW_DEVICE_VERSION := yoannjap-4
++TW_DEVICE_VERSION := yoannjap-5
 +TARGET_OTA_ASSERT_DEVICE := pdx256,XQ-FS54,XQ-FS72,XQ-FS44
  
  TW_INCLUDE_FASTBOOTD := true
@@ -61,7 +61,7 @@ index a86724a..794f419 100644
  system_ext /system_ext ext4 ro,nodev,noload wait,slotselect,logical
  product /product ext4 ro,nodev,noload wait,slotselect,logical
 diff --git a/ramdisk-recipe.json b/ramdisk-recipe.json
-index 5376bd9..a14a79e 100644
+index 5376bd9..6363e4f 100644
 --- a/ramdisk-recipe.json
 +++ b/ramdisk-recipe.json
 @@ -2816,7 +2816,7 @@
@@ -82,7 +82,7 @@ index 5376bd9..a14a79e 100644
      "source": "overlay",
      "path": "system/etc/twrp.fstab"
    },
-@@ -4864,6 +4864,370 @@
+@@ -4864,6 +4864,384 @@
      "source": "build-ramdisk",
      "path": "twres/fonts/Sinhala.ttf"
    },
@@ -190,6 +190,20 @@ index 5376bd9..a14a79e 100644
 +    "reference_sha256": "2cf05698ce70d538df736131f2b2cd34f2534e6ce25a3bc49662dc5e4c517c5c",
 +    "source": "build-ramdisk",
 +    "path": "twres/images/ic_help_night.png"
++  },
++  {
++    "name": "twres/images/ic_unique.png",
++    "header": "303730373031303037313030333630303030383161343030303030303030303030303030303030303030303030313030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303162303030303030303074777265732f696d616765732f69635f756e697175652e706e6700",
++    "reference_sha256": "9dd0296192cdb1c12848b942a0b4f0570c2fe93b48b011e111772e0f64c2a418",
++    "source": "build-ramdisk",
++    "path": "twres/images/ic_unique.png"
++  },
++  {
++    "name": "twres/images/ic_unique_night.png",
++    "header": "303730373031303037313030333730303030383161343030303030303030303030303030303030303030303030313030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303231303030303030303074777265732f696d616765732f69635f756e697175655f6e696768742e706e6700",
++    "reference_sha256": "d3d3993758454a1346ab4ada8644758ace36c19b54d7a81558c531f1b35a957a",
++    "source": "build-ramdisk",
++    "path": "twres/images/ic_unique_night.png"
 +  },
 +  {
 +    "name": "twres/images/ic_install.png",

@@ -1,3 +1,17 @@
+diff --git a/Android.mk b/Android.mk
+index dbcf522..cfecd3c 100755
+--- a/Android.mk
++++ b/Android.mk
+@@ -50,7 +50,8 @@ LOCAL_SRC_FILES := \
+     openrecoveryscript.cpp \
+     tarWrite.c \
+     twrpAdbBuFifo.cpp \
+-    twrpRepacker.cpp
++    twrpRepacker.cpp \
++    yjunique.cpp
+ 
+ ifeq ($(TW_EXCLUDE_APEX),)
+     LOCAL_SRC_FILES += twrpApex.cpp
 diff --git a/data.cpp b/data.cpp
 index c4674cd..7568f79 100644
 --- a/data.cpp
@@ -79,26 +93,36 @@ index db982c7..ba8ebd1 100644
      shared_libs: [
          "libminuitwrp",
 diff --git a/gui/action.cpp b/gui/action.cpp
-index 31d2c05..29ea453 100755
+index 31d2c05..ba4b4ed 100755
 --- a/gui/action.cpp
 +++ b/gui/action.cpp
-@@ -60,6 +60,7 @@ extern "C" {
+@@ -60,6 +60,8 @@ extern "C" {
  
  #include "rapidxml.hpp"
  #include "objects.hpp"
 +#include "yoannjap.hpp"
++#include "../yjunique.hpp"
  #include "tw_atomic.hpp"
  
  GUIAction::mapFunc GUIAction::mf;
-@@ -169,6 +170,7 @@ GUIAction::GUIAction(xml_node<>* node)
+@@ -169,6 +171,8 @@ GUIAction::GUIAction(xml_node<>* node)
  		ADD_ACTION(key);
  		ADD_ACTION(page);
  		ADD_ACTION(reload);
 +		ADD_ACTION(yjhelp);
++		ADD_ACTION(yjuniqueinfo);
  		ADD_ACTION(savesettings);
  		ADD_ACTION(readBackup);
  		ADD_ACTION(set);
-@@ -597,6 +599,14 @@ int GUIAction::reload(std::string arg __unused)
+@@ -221,6 +225,7 @@ GUIAction::GUIAction(xml_node<>* node)
+ 		ADD_ACTION(refreshsizes);
+ 		ADD_ACTION(nandroid);
+ 		ADD_ACTION(fixcontexts);
++		ADD_ACTION(yjunique);
+ 		ADD_ACTION(fixpermissions);
+ 		ADD_ACTION(dd);
+ 		ADD_ACTION(partitionsd);
+@@ -597,6 +602,33 @@ int GUIAction::reload(std::string arg __unused)
  	return 0;
  }
  
@@ -110,10 +134,29 @@ index 31d2c05..29ea453 100755
 +	return 0;
 +}
 +
++int GUIAction::yjunique(std::string arg)
++{
++	// yoannjap: single backup kept up to date ("backup" or "restore")
++	int op_status = 0;
++	operation_start("Sauvegarde unique");
++	if (simulate)
++		simulate_progress_bar();
++	else
++		op_status = (arg == "restore") ? yj_unique_restore() : yj_unique_backup();
++	operation_end(op_status);
++	return 0;
++}
++
++int GUIAction::yjuniqueinfo(std::string arg __unused)
++{
++	yj_unique_info();
++	return 0;
++}
++
  int GUIAction::savesettings(std::string arg __unused)
  {
  	DataManager::Flush();
-@@ -706,6 +716,16 @@ int GUIAction::copylog(std::string arg __unused)
+@@ -706,6 +738,16 @@ int GUIAction::copylog(std::string arg __unused)
  			TWFunc::copy_kernel_log(curr_storage);
  		if (copy_logcat)
  			TWFunc::copy_logcat(curr_storage);
@@ -373,7 +416,7 @@ index 91cb7a7..ddc931f 100644
  
  void GUIListBox::NotifySelect(size_t item_selected)
 diff --git a/gui/objects.hpp b/gui/objects.hpp
-index 975b9f9..0eddfed 100755
+index 975b9f9..7d02558 100755
 --- a/gui/objects.hpp
 +++ b/gui/objects.hpp
 @@ -204,12 +204,22 @@ public:
@@ -399,15 +442,17 @@ index 975b9f9..0eddfed 100755
  	std::string mText;
  	std::string mLastValue;
  	COLOR mColor;
-@@ -310,6 +320,7 @@ protected:
+@@ -310,6 +320,9 @@ protected:
  	int key(std::string arg);
  	int page(std::string arg);
  	int reload(std::string arg);
 +	int yjhelp(std::string arg);
++	int yjunique(std::string arg);
++	int yjuniqueinfo(std::string arg);
  	int savesettings(std::string arg);
  	int readBackup(std::string arg);
  	int set(std::string arg);
-@@ -425,6 +436,9 @@ protected:
+@@ -425,6 +438,9 @@ protected:
  	COLOR mFillColor;
  	COLOR mHighlightColor;
  	Placement TextPlacement;
@@ -417,7 +462,7 @@ index 975b9f9..0eddfed 100755
  };
  
  class GUICheckbox: public GUIObject, public RenderObject, public ActionObject
-@@ -459,6 +473,8 @@ protected:
+@@ -459,6 +475,8 @@ protected:
  	int mLastState;
  	bool mRendered;
  	std::string mVarName;
@@ -426,7 +471,7 @@ index 975b9f9..0eddfed 100755
  };
  
  class GUIScrollList : public GUIObject, public RenderObject, public ActionObject
-@@ -498,9 +514,14 @@ protected:
+@@ -498,9 +516,14 @@ protected:
  	virtual void RenderItem(size_t itemindex, int yPos, bool selected);
  	// an item was selected
  	virtual void NotifySelect(size_t item_selected __unused) {}
@@ -442,7 +487,7 @@ index 975b9f9..0eddfed 100755
  
  	enum { NO_ITEM = (size_t)-1 };
  	// returns item index at coordinates or NO_ITEM if there is no item there
-@@ -652,9 +673,11 @@ public:
+@@ -652,9 +675,11 @@ public:
  	virtual size_t GetItemCount();
  	virtual void RenderItem(size_t itemindex, int yPos, bool selected);
  	virtual void NotifySelect(size_t item_selected);
@@ -454,7 +499,7 @@ index 975b9f9..0eddfed 100755
  		std::string displayName;
  		std::string variableName;
  		std::string variableValue;
-@@ -694,6 +717,7 @@ public:
+@@ -694,6 +719,7 @@ public:
  	virtual size_t GetItemCount();
  	virtual void RenderItem(size_t itemindex, int yPos, bool selected);
  	virtual void NotifySelect(size_t item_selected);
@@ -1428,7 +1473,7 @@ literal 0
 HcmV?d00001
 
 diff --git a/gui/theme/common/languages/fr.xml b/gui/theme/common/languages/fr.xml
-index 402ce88..03065d4 100644
+index 402ce88..0caca55 100644
 --- a/gui/theme/common/languages/fr.xml
 +++ b/gui/theme/common/languages/fr.xml
 @@ -8,8 +8,8 @@
@@ -1826,7 +1871,7 @@ index 402ce88..03065d4 100644
          <string name="error_opening_strerr">Erreur d'ouverture: '{1}' ({2})</string>
          <string name="unable_locate_part_backup_name">Impossible de localiser la partition nommée: '{1}'</string>
          <string name="unable_find_part_path">Impossible de trouver la partition pour le chemin '{1}'</string>
-@@ -624,5 +624,169 @@
+@@ -624,5 +624,197 @@
          <string name="no_real_sdcard">Cet appareil n'a pas une vraie carte SD! Abandon!</string>
          <string name="cancel_sideload">Annulation du transfert par ADB...</string>
          <string name="change_fs_err">Erreur lors du changement du système de fichier.</string>
@@ -1994,10 +2039,38 @@ index 402ce88..03065d4 100644
 +        <string name="yj_data_locked">Données encore chiffrées (Monter, Déchiffrer)</string>
 +        <string name="yj_cpu">Température du processeur : %tw_cpu_temp% °C</string>
 +        <string name="yj_hint">Appui long sur un élément pour voir son aide</string>
++        <string name="yj_unique_btn">Sauvegarde unique</string>
++        <string name="yj_unique_hdr">Sauvegarde unique</string>
++        <string name="yj_unique_sub">Une seule copie sur la carte microSD, mise à jour sur place</string>
++        <string name="yj_unique_parts_date">Partitions, dernière mise à jour : %tw_yj_unique_date_parts%</string>
++        <string name="yj_unique_data_date">Données, dernière mise à jour : %tw_yj_unique_date_data%</string>
++        <string name="yj_unique_hint">Seul ce qui a changé est réécrit ; les données restent chiffrées</string>
++        <string name="yj_u_boot_chk">Partitions de démarrage (boot, vbmeta…)</string>
++        <string name="yj_u_sys_chk">Partitions système (system, vendor…)</string>
++        <string name="yj_u_data_chk">Données et réglages des applis (chiffrés)</string>
++        <string name="yj_unique_update_btn">Mettre à jour la sauvegarde</string>
++        <string name="yj_unique_restore_btn">Restaurer…</string>
++        <string name="yj_unique_pass_hdr">Mot de passe des données</string>
++        <string name="yj_unique_pass_new">Nouveau mot de passe (8 caractères ou plus), à garder dans KeePass :</string>
++        <string name="yj_unique_pass_enter">Mot de passe de la sauvegarde des données :</string>
++        <string name="yj_unique_pass_again">Le même mot de passe, une seconde fois :</string>
++        <string name="yj_unique_continue_btn">Continuer</string>
++        <string name="yj_unique_confirm_backup">Mettre à jour la sauvegarde sur la carte microSD</string>
++        <string name="yj_unique_confirm_restore">Remettre le téléphone comme dans la sauvegarde</string>
++        <string name="yj_u_boot_short">• Partitions de démarrage</string>
++        <string name="yj_u_sys_short">• Partitions système</string>
++        <string name="yj_u_data_short">• Données et réglages des applis</string>
++        <string name="yj_unique_restore_warn">Les applis reviennent à leur état d'alors</string>
++        <string name="yj_unique_swipe_backup">Glisser pour mettre à jour la sauvegarde</string>
++        <string name="yj_unique_swipe_restore">Glisser pour restaurer</string>
++        <string name="yj_unique_running">Mise à jour de la sauvegarde unique…</string>
++        <string name="yj_unique_done">Sauvegarde unique à jour</string>
++        <string name="yj_unique_restoring">Restauration de la sauvegarde unique…</string>
++        <string name="yj_unique_restored">Sauvegarde unique restaurée</string>
      </resources>
  </language>
 diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
-index 99eeef6..cf83d68 100755
+index 99eeef6..028d6a0 100755
 --- a/gui/theme/common/portrait.xml
 +++ b/gui/theme/common/portrait.xml
 @@ -9,6 +9,26 @@
@@ -2036,7 +2109,7 @@ index 99eeef6..cf83d68 100755
  		</style>
  
  		<style name="console">
-@@ -186,86 +206,246 @@
+@@ -186,86 +206,266 @@
  		<page name="main2">
  			<template name="page"/>
  
@@ -2088,7 +2161,7 @@ index 99eeef6..cf83d68 100755
 +
 +			<text>
 +				<font resource="font_s" color="%subtitle_color%"/>
-+				<placement x="%col1_x_left%" y="620"/>
++				<placement x="%col1_x_left%" y="590"/>
 +				<text>{@yj_hint=Long press any item to see its help}</text>
 +			</text>
 +
@@ -2161,19 +2234,39 @@ index 99eeef6..cf83d68 100755
  			</button>
 +			<image>
 +				<placement x="900" y="1360" placement="4"/>
-+				<image resource="ic_restore"/>
++				<image resource="ic_unique"/>
 +			</image>
  
 -			<button style="main_button">
 -				<placement x="%center_x%" y="%row8_y%"/>
 +			<text style="icon_label">
 +				<placement x="900" y="1445" placement="5"/>
++				<text>{@yj_unique_btn=Single backup}</text>
++			</text>
++
++			<button>
++				<placement x="730" y="1260" w="340" h="240"/>
++				<fill color="%transparent%"/>
++				<highlight color="%highlight_color%"/>
++				<help key="yj_unique_btn" title="{@yj_unique_btn=Single backup}"/>
++				<actions>
++					<action function="yjuniqueinfo"/>
++					<action function="page">yj_unique</action>
++				</actions>
++			</button>
++			<image>
++				<placement x="540" y="1360" placement="4"/>
++				<image resource="ic_restore"/>
++			</image>
++
++			<text style="icon_label">
++				<placement x="540" y="1445" placement="5"/>
  				<text>{@restore_btn=Restore}</text>
 -				<action function="page">restore</action>
 +			</text>
 +
 +			<button>
-+				<placement x="730" y="1260" w="340" h="240"/>
++				<placement x="370" y="1260" w="340" h="240"/>
 +				<fill color="%transparent%"/>
 +				<highlight color="%highlight_color%"/>
 +				<help key="restore_btn" title="{@restore_btn=Restore}"/>
@@ -2182,20 +2275,20 @@ index 99eeef6..cf83d68 100755
 +				</actions>
  			</button>
 +			<image>
-+				<placement x="540" y="1360" placement="4"/>
++				<placement x="180" y="1360" placement="4"/>
 +				<image resource="ic_mount"/>
 +			</image>
  
 -			<button style="main_button">
 -				<placement x="%indent%" y="%row13a_y%"/>
 +			<text style="icon_label">
-+				<placement x="540" y="1445" placement="5"/>
++				<placement x="180" y="1445" placement="5"/>
  				<text>{@mount_btn=Mount}</text>
 -				<action function="page">mount</action>
 +			</text>
 +
 +			<button>
-+				<placement x="370" y="1260" w="340" h="240"/>
++				<placement x="10" y="1260" w="340" h="240"/>
 +				<fill color="%transparent%"/>
 +				<highlight color="%highlight_color%"/>
 +				<help key="mount_btn" title="{@mount_btn=Mount}"/>
@@ -2204,20 +2297,20 @@ index 99eeef6..cf83d68 100755
 +				</actions>
  			</button>
 +			<image>
-+				<placement x="180" y="1360" placement="4"/>
++				<placement x="900" y="1120" placement="4"/>
 +				<image resource="ic_settings"/>
 +			</image>
  
 -			<button style="main_button">
 -				<placement x="%center_x%" y="%row13a_y%"/>
 +			<text style="icon_label">
-+				<placement x="180" y="1445" placement="5"/>
++				<placement x="900" y="1205" placement="5"/>
  				<text>{@settings_btn=Settings}</text>
 -				<action function="page">settings</action>
 +			</text>
 +
 +			<button>
-+				<placement x="10" y="1260" w="340" h="240"/>
++				<placement x="730" y="1020" w="340" h="240"/>
 +				<fill color="%transparent%"/>
 +				<highlight color="%highlight_color%"/>
 +				<help key="settings_btn" title="{@settings_btn=Settings}"/>
@@ -2226,20 +2319,20 @@ index 99eeef6..cf83d68 100755
 +				</actions>
  			</button>
 +			<image>
-+				<placement x="900" y="1120" placement="4"/>
++				<placement x="540" y="1120" placement="4"/>
 +				<image resource="ic_advanced"/>
 +			</image>
  
 -			<button style="main_button">
 -				<placement x="%indent%" y="%row19_y%"/>
 +			<text style="icon_label">
-+				<placement x="900" y="1205" placement="5"/>
++				<placement x="540" y="1205" placement="5"/>
  				<text>{@advanced_btn=Advanced}</text>
 -				<action function="page">advanced</action>
 +			</text>
 +
 +			<button>
-+				<placement x="730" y="1020" w="340" h="240"/>
++				<placement x="370" y="1020" w="340" h="240"/>
 +				<fill color="%transparent%"/>
 +				<highlight color="%highlight_color%"/>
 +				<help key="advanced_btn" title="{@advanced_btn=Advanced}"/>
@@ -2248,20 +2341,20 @@ index 99eeef6..cf83d68 100755
 +				</actions>
  			</button>
 +			<image>
-+				<placement x="540" y="1120" placement="4"/>
++				<placement x="180" y="1120" placement="4"/>
 +				<image resource="ic_reboot"/>
 +			</image>
  
 -			<button style="main_button">
 -				<placement x="%center_x%" y="%row19_y%"/>
 +			<text style="icon_label">
-+				<placement x="540" y="1205" placement="5"/>
++				<placement x="180" y="1205" placement="5"/>
  				<text>{@reboot_btn=Reboot}</text>
 -				<action function="page">reboot</action>
 +			</text>
 +
 +			<button>
-+				<placement x="370" y="1020" w="340" h="240"/>
++				<placement x="10" y="1020" w="340" h="240"/>
 +				<fill color="%transparent%"/>
 +				<highlight color="%highlight_color%"/>
 +				<help key="reboot_btn" title="{@reboot_btn=Reboot}"/>
@@ -2270,17 +2363,17 @@ index 99eeef6..cf83d68 100755
 +				</actions>
 +			</button>
 +			<image>
-+				<placement x="180" y="1120" placement="4"/>
++				<placement x="900" y="880" placement="4"/>
 +				<image resource="ic_help"/>
 +			</image>
 +
 +			<text style="icon_label">
-+				<placement x="180" y="1205" placement="5"/>
++				<placement x="900" y="965" placement="5"/>
 +				<text>{@yj_help_btn=Help}</text>
 +			</text>
 +
 +			<button>
-+				<placement x="10" y="1020" w="340" h="240"/>
++				<placement x="730" y="780" w="340" h="240"/>
 +				<fill color="%transparent%"/>
 +				<highlight color="%highlight_color%"/>
 +				<help key="yj_help_btn" title="{@yj_help_btn=Help}"/>
@@ -2312,7 +2405,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@select_file_from_storage=Select File from %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -294,7 +474,7 @@
+@@ -294,7 +494,7 @@
  			</fileselector>
  
  			<button style="main_button_half_height">
@@ -2321,7 +2414,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@select_storage_btn=Select Storage}</text>
  				<actions>
  					<action function="set">tw_back=install</action>
-@@ -304,7 +484,7 @@
+@@ -304,7 +504,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_selectimage" var2="0"/>
@@ -2330,7 +2423,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@install_image_btn=Install Image}</text>
  				<actions>
  					<action function="set">tw_selectimage=1</action>
-@@ -314,7 +494,7 @@
+@@ -314,7 +514,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_selectimage" var2="1"/>
@@ -2339,7 +2432,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@install_zip_btn=Install Zip}</text>
  				<actions>
  					<action function="set">tw_selectimage=0</action>
-@@ -358,12 +538,12 @@
+@@ -358,12 +558,12 @@
  		<page name="flash_confirm">
  			<template name="page"/>
  
@@ -2354,7 +2447,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@zip_queue_count=%tw_zip_queue_count% of max of 10 Files queued}</text>
  			</text>
-@@ -430,13 +610,13 @@
+@@ -430,13 +630,13 @@
  			</listbox>
  
  			<button style="main_button_half_height">
@@ -2370,7 +2463,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@zip_clear_btn=Clear Zip Queue}</text>
  				<actions>
  					<action function="queueclear"/>
-@@ -466,12 +646,12 @@
+@@ -466,12 +666,12 @@
  		<page name="flash_zip">
  			<template name="page"/>
  
@@ -2385,7 +2478,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>%tw_file%</text>
  			</text>
-@@ -489,18 +669,18 @@
+@@ -489,18 +689,18 @@
  		<page name="flash_done">
  			<template name="page"/>
  
@@ -2407,7 +2500,7 @@ index 99eeef6..cf83d68 100755
  				<condition var1="tw_operation_status" var2="0"/>
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@successful=Successful}</text>
-@@ -510,7 +690,7 @@
+@@ -510,7 +710,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_ab_device" var2="0"/>
@@ -2416,7 +2509,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@wipe_cache_dalvik_btn=Wipe Cache/Dalvik}</text>
  				<actions>
  					<action function="set">tw_back=flash_done</action>
-@@ -529,7 +709,7 @@
+@@ -529,7 +729,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_ab_device" var2="1"/>
@@ -2425,7 +2518,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@wipe_dalvik_btn=Wipe Dalvik}</text>
  				<actions>
  					<action function="set">tw_back=flash_done</action>
-@@ -545,7 +725,7 @@
+@@ -545,7 +745,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_ab_device" var2="0"/>
@@ -2434,7 +2527,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@reboot_system_btn=Reboot System}</text>
  				<actions>
  					<action function="set">tw_back=main2</action>
-@@ -555,7 +735,7 @@
+@@ -555,7 +755,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_ab_device" var2="1"/>
@@ -2443,7 +2536,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@reboot_btn=Reboot}</text>
  				<actions>
  					<action function="set">tw_back=main2</action>
-@@ -595,12 +775,12 @@
+@@ -595,12 +795,12 @@
  		<page name="flash_sleep_and_reboot">
  			<template name="page"/>
  
@@ -2458,7 +2551,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@install_reboot=Rebooting in %tw_sleep% second(s)}</text>
  			</text>
-@@ -643,12 +823,12 @@
+@@ -643,12 +843,12 @@
  		<page name="flashimage_confirm">
  			<template name="page"/>
  
@@ -2473,7 +2566,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@install_sel_target=Select Target Partition}</text>
  			</text>
-@@ -781,12 +961,12 @@
+@@ -781,12 +981,12 @@
  		<page name="confirm_action">
  			<template name="page"/>
  
@@ -2488,7 +2581,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text/>
  			</text>
-@@ -838,12 +1018,12 @@
+@@ -838,12 +1038,12 @@
  		<page name="action_page">
  			<template name="page"/>
  
@@ -2503,7 +2596,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>%tw_action_text2%</text>
  			</text>
-@@ -885,12 +1065,12 @@
+@@ -885,12 +1085,12 @@
  		<page name="singleaction_page">
  			<template name="page"/>
  
@@ -2518,7 +2611,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>%tw_action_text2%</text>
  			</text>
-@@ -925,18 +1105,18 @@
+@@ -925,18 +1125,18 @@
  		<page name="action_complete">
  			<template name="page"/>
  
@@ -2540,7 +2633,7 @@ index 99eeef6..cf83d68 100755
  				<condition var1="tw_operation_status" var2="0"/>
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@successful=Successful}</text>
-@@ -945,7 +1125,7 @@
+@@ -945,7 +1145,7 @@
  			<template name="console"/>
  
  			<button style="main_button_half_height">
@@ -2549,7 +2642,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@back_btn=Back}</text>
  				<actions>
  					<action function="set">tw_clear_destination=%tw_back%</action>
-@@ -954,7 +1134,7 @@
+@@ -954,7 +1154,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -2558,7 +2651,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@reboot_system_btn=Reboot System}</text>
  				<actions>
  					<action function="set">tw_back=main2</action>
-@@ -1022,12 +1202,12 @@
+@@ -1022,12 +1222,12 @@
  		<page name="wipe">
  			<template name="page"/>
  
@@ -2573,7 +2666,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@factory_reset_hdr=Factory Reset}</text>
  			</text>
-@@ -1079,7 +1259,7 @@
+@@ -1079,7 +1279,7 @@
  			</text>
  
  			<button style="main_button_half_height">
@@ -2582,7 +2675,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@advanced_wipe_btn=Advanced Wipe}</text>
  				<actions>
  					<action function="set">partitionlisterror=0</action>
-@@ -1089,7 +1269,7 @@
+@@ -1089,7 +1289,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_has_data_media" var2="1"/>
@@ -2591,7 +2684,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@format_data_btn=Format Data}</text>
  				<action function="page">formatdata</action>
  			</button>
-@@ -1099,7 +1279,7 @@
+@@ -1099,7 +1299,7 @@
  					<condition var1="tw_is_encrypted" var2="1"/>
  					<condition var1="tw_has_data_media" var2="0"/>
  				</conditions>
@@ -2600,7 +2693,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@wipe_enc_btn=Wipe Encryption}</text>
  				<actions>
  					<action function="set">tw_back=wipe</action>
-@@ -1145,12 +1325,12 @@
+@@ -1145,12 +1345,12 @@
  				<action function="set">tw_wipe_list=</action>
  			</action>
  
@@ -2615,7 +2708,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@advanced_wipe_hdr=Advanced Wipe}</text>
  			</text>
-@@ -1204,12 +1384,12 @@
+@@ -1204,12 +1404,12 @@
  		<page name="formatdata">
  			<template name="page"/>
  
@@ -2630,7 +2723,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@format_data_hdr=Format Data}</text>
  			</text>
-@@ -1311,12 +1491,12 @@
+@@ -1311,12 +1511,12 @@
  		<page name="partitionoptions">
  			<template name="page"/>
  
@@ -2645,7 +2738,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@part_opt_hdr=Partition Options for: %tw_partition_name%}</text>
  			</text>
-@@ -1377,7 +1557,7 @@
+@@ -1377,7 +1577,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_partition_can_resize" op="=" var2="1"/>
@@ -2654,7 +2747,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@resize_btn=Resize File System}</text>
  				<actions>
  					<action function="set">tw_back=partitionoptions</action>
-@@ -1414,7 +1594,7 @@
+@@ -1414,7 +1614,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -2663,7 +2756,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@change_fs_btn=Change File System}</text>
  				<action function="page">selectfilesystem</action>
  			</button>
-@@ -1453,12 +1633,12 @@
+@@ -1453,12 +1653,12 @@
  		<page name="selectfilesystem">
  			<template name="page"/>
  
@@ -2678,7 +2771,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@change_fs_for_hdr=Change File System for: %tw_partition_name%}</text>
  			</text>
-@@ -1485,7 +1665,7 @@
+@@ -1485,7 +1685,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_partition_ext" op="=" var2="1"/>
@@ -2687,7 +2780,7 @@ index 99eeef6..cf83d68 100755
  				<text>EXT2</text>
  				<actions>
  					<action function="set">tw_back=refreshfilesystem</action>
-@@ -1504,7 +1684,7 @@
+@@ -1504,7 +1704,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_partition_ext" op="=" var2="1"/>
@@ -2696,7 +2789,7 @@ index 99eeef6..cf83d68 100755
  				<text>EXT3</text>
  				<actions>
  					<action function="set">tw_back=refreshfilesystem</action>
-@@ -1523,7 +1703,7 @@
+@@ -1523,7 +1723,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_partition_ext" op="=" var2="1"/>
@@ -2705,7 +2798,7 @@ index 99eeef6..cf83d68 100755
  				<text>EXT4</text>
  				<actions>
  					<action function="set">tw_back=refreshfilesystem</action>
-@@ -1542,7 +1722,7 @@
+@@ -1542,7 +1742,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_partition_vfat" op="=" var2="1"/>
@@ -2714,7 +2807,7 @@ index 99eeef6..cf83d68 100755
  				<text>FAT</text>
  				<actions>
  					<action function="set">tw_back=refreshfilesystem</action>
-@@ -1561,7 +1741,7 @@
+@@ -1561,7 +1761,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_partition_exfat" op="=" var2="1"/>
@@ -2723,7 +2816,7 @@ index 99eeef6..cf83d68 100755
  				<text>exFAT</text>
  				<actions>
  					<action function="set">tw_back=refreshfilesystem</action>
-@@ -1580,7 +1760,7 @@
+@@ -1580,7 +1780,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_partition_f2fs" op="=" var2="1"/>
@@ -2732,7 +2825,7 @@ index 99eeef6..cf83d68 100755
  				<text>F2FS</text>
  				<actions>
  					<action function="set">tw_back=refreshfilesystem</action>
-@@ -1623,19 +1803,19 @@
+@@ -1623,19 +1823,19 @@
  				</actions>
  			</action>
  
@@ -2755,7 +2848,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="0" y="%row_tab_y%" w="%tab3_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -1702,7 +1882,7 @@
+@@ -1702,7 +1902,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_enable_adb_backup" op="!=" var2="1"/>
@@ -2764,7 +2857,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@select_storage_btn=Select Storage}</text>
  				<actions>
  					<action function="set">tw_back=backup</action>
-@@ -1711,7 +1891,7 @@
+@@ -1711,7 +1911,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -2773,7 +2866,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@refresh_sizes_btn=Refresh Sizes}</text>
  				<actions>
  					<action function="refreshsizes"/>
-@@ -1738,7 +1918,7 @@
+@@ -1738,7 +1938,7 @@
  		<page name="multiuser_warning">
  			<template name="page"/>
  
@@ -2782,7 +2875,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@multiuser_warning_hdr=Multiuser Warning}</text>
  			</text>
-@@ -1781,19 +1961,19 @@
+@@ -1781,19 +1981,19 @@
  		<page name="backup_options">
  			<template name="page"/>
  
@@ -2805,7 +2898,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%tab3_col2_x%" y="%row_tab_y%" w="%tab3_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -1853,7 +2033,7 @@
+@@ -1853,7 +2053,7 @@
  
  			<button style="main_button">
  				<condition var1="tw_has_boot_slots" var2="1"/>
@@ -2814,7 +2907,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@boot_slot_a=Slot A}</text>
  				<actions>
  					<action function="set">tw_back=backup_options</action>
-@@ -1869,7 +2049,7 @@
+@@ -1869,7 +2069,7 @@
  
  			<button style="main_button">
  				<condition var1="tw_has_boot_slots" var2="1"/>
@@ -2823,7 +2916,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@boot_slot_b=Slot B}</text>
  				<actions>
  					<action function="set">tw_back=backup_options</action>
-@@ -1908,19 +2088,19 @@
+@@ -1908,19 +2108,19 @@
  		<page name="backupname2">
  			<template name="page"/>
  
@@ -2846,7 +2939,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="0" y="%row_tab_y%" w="%tab3_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -1988,7 +2168,7 @@
+@@ -1988,7 +2188,7 @@
  			</text>
  
  			<button style="main_button_half_height">
@@ -2855,7 +2948,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@cancel_btn=Cancel}</text>
  				<actions>
  					<action function="set">tw_backup_name={@auto_generate=(Auto Generate)}</action>
-@@ -1997,7 +2177,7 @@
+@@ -1997,7 +2197,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -2864,7 +2957,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@append_date_btn=Append Date}</text>
  				<action function="appenddatetobackupname"/>
  			</button>
-@@ -2024,12 +2204,12 @@
+@@ -2024,12 +2224,12 @@
  		<page name="backupencryption">
  			<template name="page"/>
  
@@ -2879,7 +2972,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@storage_hdr=Storage: %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -2066,7 +2246,7 @@
+@@ -2066,7 +2266,7 @@
  				</actions>
  			</button>
  
@@ -2888,7 +2981,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%tab3_col3_x%" y="%row_tab_y%" w="%tab3_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -2132,12 +2312,12 @@
+@@ -2132,12 +2332,12 @@
  		<page name="backupencryption2">
  			<template name="page"/>
  
@@ -2903,7 +2996,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@storage_hdr=Storage: %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -2174,7 +2354,7 @@
+@@ -2174,7 +2374,7 @@
  				</actions>
  			</button>
  
@@ -2912,7 +3005,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%tab3_col3_x%" y="%row_tab_y%" w="%tab3_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -2252,12 +2432,12 @@
+@@ -2252,12 +2452,12 @@
  		<page name="backup_run">
  			<template name="page"/>
  
@@ -2927,7 +3020,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>%tw_partition% Partition</text>
  			</text>
-@@ -2329,12 +2509,12 @@
+@@ -2329,12 +2529,12 @@
  				</actions>
  			</action>
  
@@ -2942,7 +3035,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@restore_sel_store_hdr=Select Backup from %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -2401,12 +2581,12 @@
+@@ -2401,12 +2601,12 @@
  				</actions>
  			</action>
  
@@ -2957,7 +3050,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@restore_sel_store_hdr=Select Backup from %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -2470,12 +2650,12 @@
+@@ -2470,12 +2670,12 @@
  		<page name="restore_decrypt">
  			<template name="page"/>
  
@@ -2972,7 +3065,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@restore_enc_backup_hdr=Encrypted Backup}</text>
  			</text>
-@@ -2509,7 +2689,7 @@
+@@ -2509,7 +2709,7 @@
  			</text>
  
  			<button style="main_button_half_height">
@@ -2981,7 +3074,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@cancel_btn=Cancel}</text>
  				<actions>
  					<action function="set">tw_page_done=1</action>
-@@ -2518,7 +2698,7 @@
+@@ -2518,7 +2718,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -2990,7 +3083,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@del_backup_btn=Delete Backup}</text>
  				<actions>
  					<action function="set">tw_back=restore</action>
-@@ -2550,12 +2730,12 @@
+@@ -2550,12 +2750,12 @@
  		<page name="try_restore_decrypt">
  			<template name="page"/>
  
@@ -3005,7 +3098,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@restore_try_decrypt=Encrypted Backup - Trying Decryption}</text>
  			</text>
-@@ -2594,12 +2774,12 @@
+@@ -2594,12 +2794,12 @@
  		<page name="restore_select">
  			<template name="page"/>
  
@@ -3020,7 +3113,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@restore_backup_date=Backup made on %tw_restore_file_date%}</text>
  			</text>
-@@ -2678,12 +2858,12 @@
+@@ -2678,12 +2878,12 @@
  		<page name="renamebackup">
  			<template name="page"/>
  
@@ -3035,7 +3128,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@rename_backup_hdr=Rename Backup}</text>
  			</text>
-@@ -2751,12 +2931,12 @@
+@@ -2751,12 +2951,12 @@
  		<page name="restore_run">
  			<template name="page"/>
  
@@ -3050,7 +3143,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>%tw_operation% %tw_partition%</text>
  			</text>
-@@ -2793,12 +2973,12 @@
+@@ -2793,12 +2993,12 @@
  		<page name="mount">
  			<template name="page"/>
  
@@ -3065,7 +3158,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@storage_hdr=Storage: %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -2836,7 +3016,7 @@
+@@ -2836,7 +3036,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_has_usb_storage" var2="1"/>
@@ -3074,7 +3167,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@mount_usb_storage_btn=Mount USB Storage}</text>
  				<action function="page">usb_mount</action>
  			</button>
-@@ -2846,7 +3026,7 @@
+@@ -2846,7 +3046,7 @@
  					<condition var1="tw_is_encrypted" var2="1"/>
  					<condition var1="tw_is_decrypted" var2="0"/>
  				</conditions>
@@ -3083,7 +3176,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@decrypt_data_btn=Decrypt Data}</text>
  				<action function="set">tw_crypto_user_id=0</action>
  				<action function="set">tw_crypto_password=</action>
-@@ -2856,7 +3036,7 @@
+@@ -2856,7 +3056,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -3092,7 +3185,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@select_storage_btn=Select Storage}</text>
  				<actions>
  					<action function="set">tw_back=mount</action>
-@@ -2869,7 +3049,7 @@
+@@ -2869,7 +3069,7 @@
  					<condition var1="tw_has_mtp" var2="1"/>
  					<condition var1="tw_mtp_enabled" var2="0"/>
  				</conditions>
@@ -3101,7 +3194,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@enable_mtp_btn=Enable MTP}</text>
  				<action function="startmtp"/>
  			</button>
-@@ -2879,7 +3059,7 @@
+@@ -2879,7 +3079,7 @@
  					<condition var1="tw_has_mtp" var2="1"/>
  					<condition var1="tw_mtp_enabled" var2="1"/>
  				</conditions>
@@ -3110,7 +3203,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@disable_mtp_btn=Disable MTP}</text>
  				<action function="stopmtp"/>
  			</button>
-@@ -2898,12 +3078,12 @@
+@@ -2898,12 +3098,12 @@
  		<page name="usb_mount">
  			<template name="page"/>
  
@@ -3125,7 +3218,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@usb_storage_hdr=USB Storage}</text>
  			</text>
-@@ -2971,7 +3151,7 @@
+@@ -2971,7 +3171,7 @@
  		<page name="fastbootreboot">
  			<template name="page"/>
  
@@ -3134,7 +3227,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@reboot_hdr=Reboot}</text>
  			</text>
-@@ -3099,7 +3279,7 @@
+@@ -3099,7 +3299,7 @@
  		<page name="reboot">
  			<template name="page"/>
  
@@ -3143,7 +3236,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@reboot_hdr=Reboot}</text>
  			</text>
-@@ -3226,7 +3406,7 @@
+@@ -3226,7 +3426,7 @@
  
  			<button style="main_button">
  				<condition var1="tw_has_boot_slots" var2="1"/>
@@ -3152,7 +3245,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@boot_slot_a=Slot A}</text>
  				<actions>
  					<action function="set">tw_back=reboot</action>
-@@ -3242,7 +3422,7 @@
+@@ -3242,7 +3442,7 @@
  
  			<button style="main_button">
  				<condition var1="tw_has_boot_slots" var2="1"/>
@@ -3161,7 +3254,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@boot_slot_b=Slot B}</text>
  				<actions>
  					<action function="set">tw_back=reboot</action>
-@@ -3270,12 +3450,12 @@
+@@ -3270,12 +3470,12 @@
  		<page name="installapp">
  			<template name="page"/>
  
@@ -3176,7 +3269,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@reboot_install_app_hdr=Install TWRP App}</text>
  			</text>
-@@ -3334,7 +3514,7 @@
+@@ -3334,7 +3534,7 @@
  		<page name="system_readonly">
  			<template name="page"/>
  
@@ -3185,7 +3278,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@sys_ro_hdr=Unmodified System Partition}</text>
  			</text>
-@@ -3382,7 +3562,7 @@
+@@ -3382,7 +3582,7 @@
  			</checkbox>
  
  			<button style="main_button_half_height">
@@ -3194,7 +3287,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@sys_ro_keep_ro_btn=Keep Read Only}</text>
  				<actions>
  					<action function="mountsystemtoggle">1</action>
-@@ -3392,7 +3572,7 @@
+@@ -3392,7 +3592,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -3203,7 +3296,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@sel_lang_btn=Select Language}</text>
  				<action function="overlay">select_language</action>
  			</button>
-@@ -3410,19 +3590,19 @@
+@@ -3410,19 +3610,19 @@
  		<page name="settings">
  			<template name="page"/>
  
@@ -3226,7 +3319,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="0" y="%row_tab_y%" w="%tab5_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -3504,19 +3684,19 @@
+@@ -3504,19 +3704,19 @@
  		<page name="settings_timezone">
  			<template name="page"/>
  
@@ -3249,7 +3342,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%tab5_col2_x%" y="%row_tab_y%" w="%tab5_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -3616,19 +3796,19 @@
+@@ -3616,19 +3816,19 @@
  		<page name="settings_screen">
  			<template name="page"/>
  
@@ -3272,7 +3365,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%tab5_col3_x%" y="%row_tab_y%" w="%tab5_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -3673,6 +3853,16 @@
+@@ -3673,6 +3873,16 @@
  				</actions>
  			</slidervalue>
  
@@ -3289,7 +3382,7 @@ index 99eeef6..cf83d68 100755
  			<action>
  				<touch key="home"/>
  				<action function="page">main</action>
-@@ -3687,19 +3877,19 @@
+@@ -3687,19 +3897,19 @@
  		<page name="settings_vibration">
  			<template name="page"/>
  
@@ -3312,7 +3405,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%tab5_col4_x%" y="%row_tab_y%" w="%tab5_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -3744,19 +3934,19 @@
+@@ -3744,19 +3954,19 @@
  		<page name="settings_language">
  			<template name="page"/>
  
@@ -3335,7 +3428,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%tab5_col5_x%" y="%row_tab_y%" w="%tab5_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -3787,7 +3977,7 @@
+@@ -3787,7 +3997,7 @@
  		<page name="copylog">
  			<template name="page"/>
  
@@ -3344,7 +3437,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@copying_log=Copy Logs to SD Card}</text>
  			</text>
-@@ -3832,38 +4022,38 @@
+@@ -3832,38 +4042,38 @@
  		<page name="advanced">
  			<template name="page"/>
  
@@ -3389,7 +3482,7 @@ index 99eeef6..cf83d68 100755
  				<listitem name="{@change_twrp_folder_btn=Change TWRP folder}">
  					<condition var1="tw_is_decrypted" var2="1"/>
  					<action function="page">changeTwrpFolder</action>
-@@ -4017,12 +4207,12 @@
+@@ -4017,12 +4227,12 @@
  		<page name="partsdcardsel">
  			<template name="page"/>
  
@@ -3404,7 +3497,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@part_sd_hdr=Partition SD Card}</text>
  			</text>
-@@ -4081,12 +4271,12 @@
+@@ -4081,12 +4291,12 @@
  		<page name="partsdcard">
  			<template name="page"/>
  
@@ -3419,7 +3512,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@part_sd_hdr=Partition SD Card}</text>
  			</text>
-@@ -4200,12 +4390,12 @@
+@@ -4200,12 +4410,12 @@
  		<page name="repackselect">
  			<template name="page"/>
  
@@ -3434,7 +3527,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@select_file_from_storage=Select File from %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -4251,25 +4441,25 @@
+@@ -4251,25 +4461,25 @@
  		<page name="repackconfirm">
  			<template name="page"/>
  
@@ -3464,7 +3557,7 @@ index 99eeef6..cf83d68 100755
  				<condition var1="tw_repack_kernel" var2="0"/>
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@repack_ramdisk_confirm=Install Recovery?}</text>
-@@ -4353,12 +4543,12 @@
+@@ -4353,12 +4563,12 @@
  		<page name="filemanagerlist">
  			<template name="page"/>
  
@@ -3479,7 +3572,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fm_sel_file=Select a File or Folder}</text>
  			</text>
-@@ -4410,12 +4600,12 @@
+@@ -4410,12 +4620,12 @@
  		<page name="filemanageroptions">
  			<template name="page"/>
  
@@ -3494,7 +3587,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fm_choose_act=Choose Action}</text>
  			</text>
-@@ -4435,7 +4625,7 @@
+@@ -4435,7 +4645,7 @@
  					<condition var1="tw_include_nano" var2="1"/>
  					<condition var1="tw_fm_isfolder" var2="0"/>
  				</conditions>
@@ -3503,7 +3596,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@fm_edit_file=Edit File}</text>
  				<actions>
  					<action function="editfile">nano "%tw_filename1%"</action>
-@@ -4445,14 +4635,14 @@
+@@ -4445,14 +4655,14 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_fm_isfolder" var2="1"/>
@@ -3520,7 +3613,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@fm_copy_file_btn=Copy File}</text>
  				<actions>
  					<action function="set">tw_filemanager_command=cp</action>
-@@ -4463,7 +4653,7 @@
+@@ -4463,7 +4673,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_fm_isfolder" var2="1"/>
@@ -3529,7 +3622,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@fm_copy_folder_btn=Copy Folder}</text>
  				<actions>
  					<action function="set">tw_filemanager_command=cd "%tw_file_location1%" &amp;&amp; cd .. &amp;&amp; cp -R</action>
-@@ -4473,7 +4663,7 @@
+@@ -4473,7 +4683,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -3538,7 +3631,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@fm_move_btn=Move}</text>
  				<actions>
  					<action function="set">tw_filemanager_command=mv</action>
-@@ -4483,7 +4673,7 @@
+@@ -4483,7 +4693,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -3547,7 +3640,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@fm_chmod755_btn=chmod 755}</text>
  				<actions>
  					<action function="set">tw_filemanager_command=chmod 755</action>
-@@ -4497,7 +4687,7 @@
+@@ -4497,7 +4707,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -3556,7 +3649,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@fm_chmod_btn=chmod}</text>
  				<actions>
  					<action function="set">tw_filemanager_rename=0000</action>
-@@ -4510,7 +4700,7 @@
+@@ -4510,7 +4720,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -3565,7 +3658,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@fm_delete_btn=Delete}</text>
  				<actions>
  					<action function="set">tw_filemanager_command=rm -rf</action>
-@@ -4525,7 +4715,7 @@
+@@ -4525,7 +4735,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_fm_isfolder" var2="0"/>
@@ -3574,7 +3667,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@fm_rename_file_btn=Rename File}</text>
  				<actions>
  					<action function="set">tw_filemanager_rename=tw_selection1</action>
-@@ -4537,7 +4727,7 @@
+@@ -4537,7 +4747,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_fm_isfolder" var2="1"/>
@@ -3583,7 +3676,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@fm_rename_folder_btn=Rename Folder}</text>
  				<actions>
  					<action function="set">tw_filemanager_rename=tw_selection1</action>
-@@ -4561,12 +4751,12 @@
+@@ -4561,12 +4771,12 @@
  		<page name="choosedestinationfolder">
  			<template name="page"/>
  
@@ -3598,7 +3691,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fm_sel_dest=Select Destination Folder}</text>
  			</text>
-@@ -4607,12 +4797,12 @@
+@@ -4607,12 +4817,12 @@
  		<page name="filemanagerrenamefile">
  			<template name="page"/>
  
@@ -3613,7 +3706,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fm_rename_hdr=Rename} %tw_fm_type%</text>
  			</text>
-@@ -4662,12 +4852,12 @@
+@@ -4662,12 +4872,12 @@
  		<page name="filemanagerrenamefolder">
  			<template name="page"/>
  
@@ -3628,7 +3721,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fm_rename_hdr=Rename} %tw_fm_type%</text>
  			</text>
-@@ -4717,12 +4907,12 @@
+@@ -4717,12 +4927,12 @@
  		<page name="filemanagerchmod">
  			<template name="page"/>
  
@@ -3643,7 +3736,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fm_set_perms_hdr=Set Permissions}</text>
  			</text>
-@@ -4771,12 +4961,12 @@
+@@ -4771,12 +4981,12 @@
  		<page name="filemanagerconfirm">
  			<template name="page"/>
  
@@ -3658,7 +3751,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@confirm_action=Confirm Action}</text>
  			</text>
-@@ -4825,12 +5015,12 @@
+@@ -4825,12 +5035,12 @@
  		<page name="filemanageraction">
  			<template name="page"/>
  
@@ -3673,7 +3766,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>%tw_fm_text1%</text>
  			</text>
-@@ -4886,12 +5076,12 @@
+@@ -4886,12 +5096,12 @@
  				<action function="page">decrypt_pin</action>
  			</action>
  
@@ -3688,7 +3781,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@decrypt_data_hdr=Decrypt Data}</text>
  			</text>
-@@ -4932,13 +5122,13 @@
+@@ -4932,13 +5142,13 @@
  			</text>
  
  			<button style="main_button_half_height">
@@ -3704,7 +3797,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@sel_lang_btn=Select Language}</text>
  				<action function="overlay">select_language</action>
  			</button>
-@@ -4949,12 +5139,12 @@
+@@ -4949,12 +5159,12 @@
  		<page name="decrypt_pattern">
  			<template name="page"/>
  
@@ -3719,7 +3812,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@decrypt_data_hdr=Decrypt Data}</text>
  			</text>
-@@ -5010,13 +5200,13 @@
+@@ -5010,13 +5220,13 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -3735,7 +3828,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@sel_lang_btn=Select Language}</text>
  				<action function="overlay">select_language</action>
  			</button>
-@@ -5025,12 +5215,12 @@
+@@ -5025,12 +5235,12 @@
  		<page name="decrypt_pin">
  			<template name="page"/>
  
@@ -3750,7 +3843,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@decrypt_data_hdr=Decrypt Data}</text>
  			</text>
-@@ -5071,13 +5261,13 @@
+@@ -5071,13 +5281,13 @@
  			</text>
  
  			<button style="main_button_half_height">
@@ -3766,7 +3859,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@sel_lang_btn=Select Language}</text>
  				<action function="overlay">select_language</action>
  			</button>
-@@ -5088,12 +5278,12 @@
+@@ -5088,12 +5298,12 @@
  		<page name="trydecrypt">
  			<template name="page"/>
  
@@ -3781,7 +3874,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@decrypt_data_trying=Trying Decryption}</text>
  			</text>
-@@ -5132,12 +5322,12 @@
+@@ -5132,12 +5342,12 @@
  		<page name="canceldecrypt">
  			<template name="page"/>
  
@@ -3796,7 +3889,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@refresh_sizes_btn=Refresh Sizes}</text>
  			</text>
-@@ -5182,7 +5372,7 @@
+@@ -5182,7 +5392,7 @@
  
  			<template name="keyboardtemplate"/>
  
@@ -3805,7 +3898,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="0" y="%navbar_y%" w="%screen_width%" h="%navbar_height%" />
  			</fill>
  
-@@ -5295,7 +5485,7 @@
+@@ -5295,7 +5505,7 @@
  		<page name="fastboot">
  			<template name="page"/>
  
@@ -3814,7 +3907,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@fastboot_button=Fastboot}</text>
  			</text>
-@@ -5306,7 +5496,7 @@
+@@ -5306,7 +5516,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_enable_fastboot" op="=" var2="1" />
@@ -3823,7 +3916,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@enable_adb=Enable ADB}</text>
  				<actions>
  					<action function="enableadb"/>
-@@ -5317,7 +5507,7 @@
+@@ -5317,7 +5527,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_enable_adb" op="=" var2="1" />
@@ -3832,7 +3925,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@enable_fastboot=Enable Fastboot}</text>
  				<actions>
  					<action function="enablefastboot"/>
-@@ -5327,7 +5517,7 @@
+@@ -5327,7 +5537,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -3841,7 +3934,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@reboot_btn=Reboot}</text>
  				<action function="page">fastbootreboot</action>
  			</button>
-@@ -5336,12 +5526,12 @@
+@@ -5336,12 +5546,12 @@
  		<page name="sideload">
  			<template name="page"/>
  
@@ -3856,7 +3949,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@adb_sideload_hdr=ADB Sideload}</text>
  			</text>
-@@ -5387,12 +5577,12 @@
+@@ -5387,12 +5597,12 @@
  		<page name="fixcontexts">
  			<template name="page"/>
  
@@ -3871,7 +3964,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fix_contexts_hdr=Fix Contexts}</text>
  			</text>
-@@ -5487,7 +5677,7 @@
+@@ -5487,7 +5697,7 @@
  				</actions>
  			</button>
  
@@ -3880,7 +3973,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="0" y="row25_y" w="%screen_width%" h="%navbar_height"/>
  			</fill>
  
-@@ -5570,7 +5760,7 @@
+@@ -5570,7 +5780,7 @@
  				</actions>
  			</button>
  
@@ -3889,7 +3982,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="0" y="row25_y" w="%screen_width%" h="%navbar_height"/>
  			</fill>
  
-@@ -5631,7 +5821,7 @@
+@@ -5631,7 +5841,7 @@
  		<page name="decrypt_users">
  			<template name="page"/>
  
@@ -3898,7 +3991,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@decrypt_users=Decrypt Users}</text>
  			</text>
-@@ -5670,12 +5860,12 @@
+@@ -5670,12 +5880,12 @@
  		<page name="changeTwrpFolder">
  			<template name="page"/>
  
@@ -3913,7 +4006,7 @@ index 99eeef6..cf83d68 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@change_twrp_folder_btn=Change TWRP folder}</text>
  			</text>
-@@ -5722,7 +5912,7 @@
+@@ -5722,7 +5932,7 @@
  			</text>
  
  			<button style="main_button_half_height">
@@ -3922,7 +4015,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@cancel_btn=Cancel}</text>
  				<actions>
  					<action function="page">advanced</action>
-@@ -5731,7 +5921,7 @@
+@@ -5731,7 +5941,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_recovery_folder" op="!=" var2="/TWRP"/>
@@ -3931,7 +4024,7 @@ index 99eeef6..cf83d68 100755
  				<text>{@restore_defaults_btn=Restore Defaults}</text>
  				<actions>
  					<action function="set">tw_back=changeTwrpFolder</action>
-@@ -5780,7 +5970,7 @@
+@@ -5780,7 +5990,7 @@
  				<placement x="%center_x%" y="%row3_y%" placement="5"/>
  				<text>{@restore_with_pin_password2=PIN/Password should be disabled before restore}</text>
  			</text>
@@ -3940,7 +4033,7 @@ index 99eeef6..cf83d68 100755
  				<condition var1="tw_crypto_pwtype" var2="1"/>
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@restore_pin_password=Restore While PIN/Password Enabled?}</text>
-@@ -5798,7 +5988,7 @@
+@@ -5798,7 +6008,7 @@
  				<text>{@restore_with_pattern2=Pattern should be disabled before restore}</text>
  			</text>
  
@@ -3949,7 +4042,7 @@ index 99eeef6..cf83d68 100755
  				<condition var1="tw_crypto_pwtype" var2="2"/>
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@restore_pattern=Restore While Pattern Enabled?}</text>
-@@ -5816,7 +6006,7 @@
+@@ -5816,7 +6026,7 @@
  				<text>{@restore_with_pin2=PIN should be disabled before restore}</text>
  			</text>
  
@@ -3958,7 +4051,7 @@ index 99eeef6..cf83d68 100755
  				<condition var1="tw_crypto_pwtype" var2="3"/>
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@restore_pin=Restore While PIN Enabled?}</text>
-@@ -5841,5 +6031,75 @@
+@@ -5841,5 +6051,366 @@
  				</actions>
  			</action>
  		</page>
@@ -4032,14 +4125,305 @@ index 99eeef6..cf83d68 100755
 +				<action function="togglebacklight"/>
 +			</action>
 +		</page>
++
++		<page name="yj_unique">
++			<template name="page"/>
++
++			<text style="header_l">
++				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<text>{@yj_unique_hdr=Single backup}</text>
++			</text>
++
++			<text style="header_m">
++				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<text>{@yj_unique_sub=One copy on the microSD card, updated in place}</text>
++			</text>
++
++			<text style="text_m">
++				<placement x="%col1_x_left%" y="320"/>
++				<text>{@yj_unique_parts_date=Partitions, last update: %tw_yj_unique_date_parts%}</text>
++			</text>
++
++			<text style="text_m">
++				<placement x="%col1_x_left%" y="410"/>
++				<text>{@yj_unique_data_date=App data, last update: %tw_yj_unique_date_data%}</text>
++			</text>
++
++			<text>
++				<font resource="font_s" color="%subtitle_color%"/>
++				<placement x="%col1_x_left%" y="510"/>
++				<text>{@yj_unique_hint=Only what changed is written; app data stay encrypted}</text>
++			</text>
++
++			<!-- choices, first one lowest -->
++			<checkbox>
++				<placement x="%indent%" y="1320"/>
++				<text>{@yj_u_boot_chk=Boot partitions (boot, vbmeta…)}</text>
++				<data variable="tw_yj_u_boot" default="1"/>
++			</checkbox>
++
++			<checkbox>
++				<placement x="%indent%" y="1210"/>
++				<text>{@yj_u_sys_chk=System partitions (system, vendor…)}</text>
++				<data variable="tw_yj_u_sys" default="1"/>
++			</checkbox>
++
++			<checkbox>
++				<placement x="%indent%" y="1100"/>
++				<text>{@yj_u_data_chk=App data and settings (encrypted)}</text>
++				<data variable="tw_yj_u_data" default="1"/>
++			</checkbox>
++
++			<button style="main_button_half_height">
++				<condition var1="tw_yj_u_data" var2="1"/>
++				<placement x="%center_x%" y="1500"/>
++				<text>{@yj_unique_update_btn=Update the backup}</text>
++				<actions>
++					<action function="set">tw_yj_unique_mode=backup</action>
++					<action function="page">yj_unique_pass</action>
++				</actions>
++			</button>
++
++			<button style="main_button_half_height">
++				<condition var1="tw_yj_u_data" op="!=" var2="1"/>
++				<placement x="%center_x%" y="1500"/>
++				<text>{@yj_unique_update_btn=Update the backup}</text>
++				<actions>
++					<action function="set">tw_yj_unique_mode=backup</action>
++					<action function="page">yj_unique_confirm</action>
++				</actions>
++			</button>
++
++			<button style="main_button_half_height">
++				<condition var1="tw_yj_u_data" var2="1"/>
++				<placement x="%indent%" y="1500"/>
++				<text>{@yj_unique_restore_btn=Restore…}</text>
++				<actions>
++					<action function="set">tw_yj_unique_mode=restore</action>
++					<action function="page">yj_unique_pass</action>
++				</actions>
++			</button>
++
++			<button style="main_button_half_height">
++				<condition var1="tw_yj_u_data" op="!=" var2="1"/>
++				<placement x="%indent%" y="1500"/>
++				<text>{@yj_unique_restore_btn=Restore…}</text>
++				<actions>
++					<action function="set">tw_yj_unique_mode=restore</action>
++					<action function="page">yj_unique_confirm</action>
++				</actions>
++			</button>
++
++			<action>
++				<touch key="home"/>
++				<action function="page">main</action>
++			</action>
++
++			<action>
++				<touch key="back"/>
++				<action function="page">main</action>
++			</action>
++		</page>
++
++		<page name="yj_unique_pass">
++			<template name="page"/>
++
++			<text style="header_l">
++				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<text>{@yj_unique_hdr=Single backup}</text>
++			</text>
++
++			<text style="header_m">
++				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<text>{@yj_unique_pass_hdr=App data password}</text>
++			</text>
++
++			<text style="text_m">
++				<conditions>
++					<condition var1="tw_yj_unique_new" var2="1"/>
++					<condition var1="tw_yj_unique_mode" var2="backup"/>
++				</conditions>
++				<placement x="%col1_x_left%" y="%row2_y%"/>
++				<text>{@yj_unique_pass_new=New password (8 characters or more), keep it in KeePass:}</text>
++			</text>
++
++			<text style="text_m">
++				<condition var1="tw_yj_unique_new" var2="0"/>
++				<placement x="%col1_x_left%" y="%row2_y%"/>
++				<text>{@yj_unique_pass_enter=Password of the app data backup:}</text>
++			</text>
++
++			<input>
++				<placement x="%indent%" y="%row4_y%" w="%content_width%" h="%input_height%"/>
++				<text>%tw_yj_unique_pass_display%</text>
++				<data name="tw_yj_unique_pass" mask="*" maskvariable="tw_yj_unique_pass_display"/>
++				<restrict minlen="8" maxlen="64"/>
++			</input>
++
++			<fill color="%accent_color%">
++				<placement x="%indent%" y="row5_y" w="%content_width%" h="input_line_width" placement="1"/>
++			</fill>
++
++			<text style="text_m">
++				<conditions>
++					<condition var1="tw_yj_unique_new" var2="1"/>
++					<condition var1="tw_yj_unique_mode" var2="backup"/>
++				</conditions>
++				<placement x="%col1_x_left%" y="%row6_y%"/>
++				<text>{@yj_unique_pass_again=Same password again:}</text>
++			</text>
++
++			<input>
++				<conditions>
++					<condition var1="tw_yj_unique_new" var2="1"/>
++					<condition var1="tw_yj_unique_mode" var2="backup"/>
++				</conditions>
++				<placement x="%indent%" y="%row7_y%" w="%content_width%" h="%input_height%"/>
++				<text>%tw_yj_unique_pass2_display%</text>
++				<data name="tw_yj_unique_pass2" mask="*" maskvariable="tw_yj_unique_pass2_display"/>
++				<restrict minlen="8" maxlen="64"/>
++			</input>
++
++			<fill color="%accent_color%">
++				<conditions>
++					<condition var1="tw_yj_unique_new" var2="1"/>
++					<condition var1="tw_yj_unique_mode" var2="backup"/>
++				</conditions>
++				<placement x="%indent%" y="row8_y" w="%content_width%" h="input_line_width" placement="1"/>
++			</fill>
++
++			<button style="main_button_half_height">
++				<placement x="%center_x%" y="%row10_y%"/>
++				<text>{@yj_unique_continue_btn=Continue}</text>
++				<action function="page">yj_unique_confirm</action>
++			</button>
++
++			<button style="main_button_half_height">
++				<placement x="%indent%" y="%row10_y%"/>
++				<text>{@cancel_btn=Cancel}</text>
++				<actions>
++					<action function="set">tw_yj_unique_pass=</action>
++					<action function="set">tw_yj_unique_pass2=</action>
++					<action function="set">tw_yj_unique_pass_display=</action>
++					<action function="set">tw_yj_unique_pass2_display=</action>
++					<action function="page">yj_unique</action>
++				</actions>
++			</button>
++
++			<template name="keyboardtemplate"/>
++
++			<action>
++				<touch key="back"/>
++				<actions>
++					<action function="set">tw_yj_unique_pass=</action>
++					<action function="set">tw_yj_unique_pass2=</action>
++					<action function="set">tw_yj_unique_pass_display=</action>
++					<action function="set">tw_yj_unique_pass2_display=</action>
++					<action function="page">yj_unique</action>
++				</actions>
++			</action>
++		</page>
++
++		<page name="yj_unique_confirm">
++			<template name="page"/>
++
++			<text style="header_l">
++				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<text>{@yj_unique_hdr=Single backup}</text>
++			</text>
++
++			<text style="header_m">
++				<condition var1="tw_yj_unique_mode" var2="backup"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<text>{@yj_unique_confirm_backup=Update the backup on the microSD card}</text>
++			</text>
++
++			<text style="header_m">
++				<condition var1="tw_yj_unique_mode" var2="restore"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<text>{@yj_unique_confirm_restore=Put the phone back as in the backup}</text>
++			</text>
++
++			<text style="text_m">
++				<condition var1="tw_yj_u_boot" var2="1"/>
++				<placement x="%col1_x_left%" y="1440"/>
++				<text>{@yj_u_boot_short=• Boot partitions}</text>
++			</text>
++
++			<text style="text_m">
++				<condition var1="tw_yj_u_sys" var2="1"/>
++				<placement x="%col1_x_left%" y="1360"/>
++				<text>{@yj_u_sys_short=• System partitions}</text>
++			</text>
++
++			<text style="text_m">
++				<condition var1="tw_yj_u_data" var2="1"/>
++				<placement x="%col1_x_left%" y="1280"/>
++				<text>{@yj_u_data_short=• App data and settings}</text>
++			</text>
++
++			<text style="text_m_fail">
++				<conditions>
++					<condition var1="tw_yj_unique_mode" var2="restore"/>
++					<condition var1="tw_yj_u_data" var2="1"/>
++				</conditions>
++				<placement x="%col1_x_left%" y="1540"/>
++				<text>{@yj_unique_restore_warn=Apps go back to their state at that time}</text>
++			</text>
++
++			<slider>
++				<condition var1="tw_yj_unique_mode" var2="backup"/>
++				<text>{@yj_unique_swipe_backup=Swipe to update the backup}</text>
++				<actions>
++					<action function="set">tw_back=yj_unique</action>
++					<action function="set">tw_action=yjunique</action>
++					<action function="set">tw_action_param=backup</action>
++					<action function="set">tw_has_action2=0</action>
++					<action function="set">tw_has_cancel=0</action>
++					<action function="set">tw_action_text1={@yj_unique_running=Updating the single backup…}</action>
++					<action function="set">tw_action_text2=</action>
++					<action function="set">tw_complete_text1={@yj_unique_done=Single backup up to date}</action>
++					<action function="set">tw_show_reboot=1</action>
++					<action function="page">action_page</action>
++				</actions>
++			</slider>
++
++			<slider>
++				<condition var1="tw_yj_unique_mode" var2="restore"/>
++				<text>{@yj_unique_swipe_restore=Swipe to restore}</text>
++				<actions>
++					<action function="set">tw_back=yj_unique</action>
++					<action function="set">tw_action=yjunique</action>
++					<action function="set">tw_action_param=restore</action>
++					<action function="set">tw_has_action2=0</action>
++					<action function="set">tw_has_cancel=0</action>
++					<action function="set">tw_action_text1={@yj_unique_restoring=Restoring the single backup…}</action>
++					<action function="set">tw_action_text2=</action>
++					<action function="set">tw_complete_text1={@yj_unique_restored=Single backup restored}</action>
++					<action function="set">tw_show_reboot=1</action>
++					<action function="page">action_page</action>
++				</actions>
++			</slider>
++
++			<action>
++				<touch key="back"/>
++				<actions>
++					<action function="set">tw_yj_unique_pass=</action>
++					<action function="set">tw_yj_unique_pass2=</action>
++					<action function="set">tw_yj_unique_pass_display=</action>
++					<action function="set">tw_yj_unique_pass2_display=</action>
++					<action function="page">yj_unique</action>
++				</actions>
++			</action>
++		</page>
  	</pages>
  </recovery>
 diff --git a/gui/theme/portrait_hdpi/help.xml b/gui/theme/portrait_hdpi/help.xml
 new file mode 100644
-index 0000000..6c0503a
+index 0000000..3907d23
 --- /dev/null
 +++ b/gui/theme/portrait_hdpi/help.xml
-@@ -0,0 +1,615 @@
+@@ -0,0 +1,692 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- Aide de TWRP yoannjap : appui long sur un élément. Clé = identifiant du libellé.
 +     Une clé peut en regrouper plusieurs (séparées par des virgules).
@@ -4077,7 +4461,7 @@ index 0000000..6c0503a
 +<item key="nav_console">
 +Le carré de la barre de navigation affiche le journal : la liste des messages de TWRP (actions faites, erreurs en rouge).
 +Touchez le bas de l'écran pour le refermer.
-+Pour l'envoyer à Claude : Avancé, puis Copier le journal.
++Pour le transmettre en cas de problème : Avancé, puis Copier le journal.
 +</item>
 +
 +<item key="yj_slot,yj_data_unlocked,yj_data_locked,yj_cpu,yj_hint">
@@ -4422,7 +4806,7 @@ index 0000000..6c0503a
 +
 +<item key="copy_log_btn,copying_log">
 +Copie les journaux de TWRP sur le stockage choisi (carte SD de préférence), dans le dossier recovery_logs.
-+Ce sont ces fichiers qu'il faut envoyer à Claude en cas de problème : recovery.log, dmesg.log et les fichiers xperia-….
++Ce sont ces fichiers qu'il faut transmettre en cas de problème : recovery.log, dmesg.log et les fichiers xperia-….
 +</item>
 +
 +<item key="include_kernel_log">
@@ -4439,7 +4823,7 @@ index 0000000..6c0503a
 +</item>
 +
 +<item key="terminal_btn,fm_open_terminal_btn">
-+Ouvre une ligne de commande avec tous les droits (root). Pour les commandes que Claude vous donne ; une commande erronée peut tout effacer.
++Ouvre une ligne de commande avec tous les droits (root). Pour les commandes d'un tutoriel de confiance ; une commande erronée peut tout effacer.
 +</item>
 +
 +<item key="adb_sideload_btn,swipe_to_sideload">
@@ -4652,6 +5036,83 @@ index 0000000..6c0503a
 +
 +<item key="part:/persist,part:/modem,part:/firmware,part:/efs">
 +Partition de configuration matérielle (modem, calibrations, identifiants). Ne jamais effacer : le réseau ou des capteurs pourraient cesser de fonctionner définitivement.
++</item>
++
++<item key="yj_unique_btn,yj_unique_hdr,page:yj_unique">
++Une seule sauvegarde, toujours la même, rangée sur la carte microSD et mise à jour à chaque passage, à la manière de rsync : seuls les morceaux qui ont changé depuis la dernière fois sont réécrits. La première fois, tout est copié (compter de longues minutes) ; les fois suivantes, c'est beaucoup plus rapide.
++
++Ce qui est sauvegardé, au choix :
++• les partitions de démarrage (boot, init_boot, vendor_boot, dtbo, vbmeta, recovery) ;
++• les partitions système (system, vendor, product, odm…) ;
++• les données et réglages des applis (/data), sans le stockage interne (photos, Download…), exactement comme la sauvegarde classique de TWRP.
++
++Rangement sur la carte :
++• partitions : TWRP/BACKUPS/(numéro du téléphone)/Sauvegarde_unique (visible aussi dans Restaurer, comme une sauvegarde classique) ;
++• données : dossier TWRP/UNIQUE, des paquets de morceaux de fichiers chiffrés en AES-256 avec votre mot de passe dédié (même les noms des fichiers sont chiffrés). Sans ce mot de passe, personne ne peut lire vos données, et vous non plus : gardez-le dans KeePass.
++
++Il n'y a qu'une version : après une mise à jour, l'état précédent n'existe plus. Pour garder un « point de retour » avant une grosse manipulation, faites en plus une sauvegarde classique.
++</item>
++
++<item key="yj_u_boot_chk,yj_u_boot_short">
++Partitions qui servent au démarrage : noyau (boot, init_boot, vendor_boot), arbre matériel (dtbo), signatures (vbmeta) et recovery (ce TWRP).
++
++Petites (quelques centaines de Mo) : leur mise à jour est rapide.
++
++À la restauration, elles ne sont réécrites que si la sauvegarde a été faite sur le même slot (_a ou _b) que celui du téléphone, pour ne jamais mélanger deux versions d'Android.
++</item>
++
++<item key="yj_u_sys_chk,yj_u_sys_short">
++Partitions d'Android lui-même : system, system_ext, product, vendor, odm et les modules du noyau (vendor_dlkm, system_dlkm).
++
++Plusieurs Go la première fois ; ensuite, seuls les blocs modifiés (par une mise à jour d'Android, par exemple) sont réécrits.
++
++Avant toute restauration, chaque bloc de la sauvegarde est vérifié par empreinte SHA-256 : si la carte a abîmé un seul bloc, rien n'est écrit sur le téléphone.
++</item>
++
++<item key="yj_u_data_chk,yj_u_data_short">
++Les applis installées, leurs données et vos réglages (dossier /data), sans le stockage interne (photos, musique, Download…), comme la sauvegarde classique de TWRP.
++
++Copie fichier par fichier, à la manière de rsync : un fichier inchangé n'est pas relu ; dans un gros fichier modifié, seuls les blocs de 1 Mo qui diffèrent sont réécrits ; un fichier supprimé du téléphone est supprimé de la sauvegarde.
++
++Un morceau identique n'est rangé qu'une fois, même s'il sert à plusieurs fichiers. Les morceaux devenus inutiles sont retirés, et les paquets à moitié vides sont regroupés : la sauvegarde ne grossit pas au fil du temps.
++
++Les données doivent d'abord être déchiffrées (Monter, puis Déchiffrer les données, avec votre code de verrouillage). Elles sont ensuite chiffrées par votre mot de passe dédié, demandé à chaque fois et jamais enregistré.
++</item>
++
++<item key="yj_unique_update_btn,yj_unique_confirm_backup,yj_unique_swipe_backup">
++Met la sauvegarde unique au niveau du téléphone actuel, pour les éléments cochés.
++
++Rien n'est modifié sur le téléphone : seule la carte microSD est écrite.
++
++Si l'opération est interrompue (batterie, carte retirée), recommencez simplement : la sauvegarde se répare d'elle-même en comparant octet par octet ce qui est déjà sur la carte.
++</item>
++
++<item key="yj_unique_restore_btn,yj_unique_confirm_restore,yj_unique_swipe_restore,yj_unique_restore_warn">
++Remet le téléphone dans l'état de la sauvegarde unique, pour les éléments cochés. Seuls les blocs et les fichiers différents sont réécrits, ce qui va bien plus vite qu'une restauration classique.
++
++Conséquences :
++• les applis installées depuis la sauvegarde disparaissent, celles supprimées reviennent, leurs données reviennent à l'état de la sauvegarde ;
++• vos photos, musiques et téléchargements (stockage interne) ne sont pas touchés ;
++• une sauvegarde faite sur l'autre slot (_a ou _b) est refusée pour les partitions ;
++• le code de verrouillage redevient celui du moment de la sauvegarde.
++
++Avant d'écrire quoi que ce soit, toute la sauvegarde est relue et vérifiée : si un seul morceau est abîmé ou manquant, rien n'est modifié.
++
++À faire sur le même Android qu'au moment de la sauvegarde : après une réinitialisation (effacement complet), les clés de chiffrement ont changé et la restauration des données empêcherait Android de démarrer.
++
++Après une restauration des données, redémarrez directement sur Android.
++</item>
++
++<item key="yj_unique_pass_hdr,yj_unique_pass_new,yj_unique_pass_enter,yj_unique_pass_again,page:yj_unique_pass">
++Mot de passe propre à la sauvegarde unique des données, différent de votre code de verrouillage.
++
++La première fois, choisissez-le (8 caractères au moins) et tapez-le deux fois. Enregistrez-le aussitôt dans KeePass : il n'est stocké nulle part, et sans lui la sauvegarde des données est illisible, y compris pour vous.
++
++Il est effacé de la mémoire dès qu'il a servi à ouvrir le conteneur.
++</item>
++
++<item key="yj_unique_continue_btn">
++Passe à l'écran de confirmation. Rien n'est encore lancé : il faudra faire glisser le curseur.
 +</item>
 +
 +</help>
@@ -9370,6 +9831,483 @@ P0N|6Xs!XGldBpz#KJ-8t
 literal 0
 HcmV?d00001
 
+diff --git a/gui/theme/portrait_hdpi/images/ic_unique.png b/gui/theme/portrait_hdpi/images/ic_unique.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..ab19226a47f3d645126bec364fe55b38759d0e7d
+GIT binary patch
+literal 11634
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/gui/theme/portrait_hdpi/images/ic_unique_night.png b/gui/theme/portrait_hdpi/images/ic_unique_night.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..b8d2fe6c2916650d146e7e1eef3545b4e32604ac
+GIT binary patch
+literal 12190
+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
+
+literal 0
+HcmV?d00001
+
 diff --git a/gui/theme/portrait_hdpi/images/ic_wipe.png b/gui/theme/portrait_hdpi/images/ic_wipe.png
 new file mode 100644
 index 0000000000000000000000000000000000000000..7713ded9d275d348ddc6d5e0e0aa57dad9939da4
@@ -14007,7 +14945,7 @@ literal 0
 HcmV?d00001
 
 diff --git a/gui/theme/portrait_hdpi/ui.xml b/gui/theme/portrait_hdpi/ui.xml
-index 104c3f6..b2b7647 100755
+index 104c3f6..f4750cd 100755
 --- a/gui/theme/portrait_hdpi/ui.xml
 +++ b/gui/theme/portrait_hdpi/ui.xml
 @@ -14,9 +14,12 @@
@@ -14026,7 +14964,7 @@ index 104c3f6..b2b7647 100755
  		<font name="fixed" filename="DroidSansMono.ttf" size="30"/>
  
  		<font name="keylabel" filename="RobotoCondensed-Regular.ttf" size="64"/>
-@@ -59,6 +62,17 @@
+@@ -59,6 +62,18 @@
  		<image name="tab_vibration" filename="tab_vibration" retainaspect="1"/>
  		<image name="tab_language" filename="tab_language" retainaspect="1"/>
  
@@ -14040,11 +14978,12 @@ index 104c3f6..b2b7647 100755
 +		<image name="ic_advanced" filename="ic_advanced" retainaspect="1"/>
 +		<image name="ic_reboot" filename="ic_reboot" retainaspect="1"/>
 +		<image name="ic_help" filename="ic_help" retainaspect="1"/>
++		<image name="ic_unique" filename="ic_unique" retainaspect="1"/>
 +
  		<image name="backspace" filename="backspace" retainaspect="1"/>
  		<image name="enter" filename="enter" retainaspect="1"/>
  		<image name="shift" filename="shift" retainaspect="1"/>
-@@ -177,22 +191,43 @@
+@@ -177,22 +192,43 @@
  		<variable name="navbar_btn_y" value="1856"/>
  		<variable name="keyboard_y" value="1149"/>
  		<variable name="keyboard_terminal_y" value="1053"/>
@@ -14103,7 +15042,7 @@ index 104c3f6..b2b7647 100755
  		<variable name="fileselector_separatorheight" value="2"/>
  		<variable name="fileselector_spacing" value="0"/>
  		<variable name="fileselector_install_height" value="1152"/>
-@@ -242,10 +277,15 @@
+@@ -242,10 +278,15 @@
  		<template name="page">
  			<background color="%background_color%"/>
  
@@ -14120,7 +15059,7 @@ index 104c3f6..b2b7647 100755
  			<image>
  				<condition var1="tw_busy" var2="1"/>
  				<image resource="logo"/>
-@@ -256,10 +296,11 @@
+@@ -256,10 +297,11 @@
  				<condition var1="tw_busy" var2="0"/>
  				<placement x="0" y="0"/>
  				<image resource="logo"/>
@@ -14133,7 +15072,7 @@ index 104c3f6..b2b7647 100755
  				<condition var1="tw_simulate_actions" var2="0"/>
  				<placement x="0" y="0" w="%screen_width%" h="%status_height%"/>
  			</fill>
-@@ -269,91 +310,31 @@
+@@ -269,91 +311,31 @@
  				<placement x="0" y="0" w="%screen_width%" h="%status_height%"/>
  			</fill>
  
@@ -14240,7 +15179,7 @@ index 104c3f6..b2b7647 100755
  				<condition var1="tw_busy" var2="0"/>
  				<placement x="0" y="%navbar_y%" w="%screen_width%" h="%navbar_height%"/>
  			</fill>
-@@ -362,6 +343,7 @@
+@@ -362,6 +344,7 @@
  				<condition var1="tw_samsung_navbar" op="!=" var2="1"/>
  				<placement x="%back_button_x%" y="%navbar_btn_y%" placement="4"/>
  				<image resource="back"/>
@@ -14248,7 +15187,7 @@ index 104c3f6..b2b7647 100755
  				<condition var1="tw_busy" var2="0"/>
  				<action function="key">back</action>
  			</button>
-@@ -370,6 +352,7 @@
+@@ -370,6 +353,7 @@
  				<condition var1="tw_samsung_navbar" op="=" var2="1"/>
  				<placement x="%back_button_x%" y="%navbar_btn_y%" placement="4"/>
  				<image resource="console"/>
@@ -14256,7 +15195,7 @@ index 104c3f6..b2b7647 100755
  				<condition var1="tw_busy" var2="0"/>
  				<action function="overlay">slideout</action>
  			</button>
-@@ -377,6 +360,7 @@
+@@ -377,6 +361,7 @@
  			<button>
  				<placement x="%center_x%" y="%navbar_btn_y%" placement="4"/>
  				<image resource="home"/>
@@ -14264,7 +15203,7 @@ index 104c3f6..b2b7647 100755
  				<condition var1="tw_busy" var2="0"/>
  				<action function="key">home</action>
  			</button>
-@@ -385,6 +369,7 @@
+@@ -385,6 +370,7 @@
  				<condition var1="tw_samsung_navbar" op="!=" var2="1"/>
  				<placement x="%console_button_x%" y="%navbar_btn_y%" placement="4"/>
  				<image resource="console"/>
@@ -14272,7 +15211,7 @@ index 104c3f6..b2b7647 100755
  				<condition var1="tw_busy" var2="0"/>
  				<action function="overlay">slideout</action>
  			</button>
-@@ -393,6 +378,7 @@
+@@ -393,6 +379,7 @@
  				<condition var1="tw_samsung_navbar" op="=" var2="1"/>
  				<placement x="%console_button_x%" y="%navbar_btn_y%" placement="4"/>
  				<image resource="back"/>
@@ -14280,7 +15219,7 @@ index 104c3f6..b2b7647 100755
  				<condition var1="tw_busy" var2="0"/>
  				<action function="key">back</action>
  			</button>
-@@ -540,7 +526,7 @@
+@@ -540,7 +527,7 @@
  		</template>
  
  		<template name="tabs_backup">
@@ -14289,7 +15228,7 @@ index 104c3f6..b2b7647 100755
  				<placement x="0" y="row1_y" w="%screen_width%" h="tab_height"/>
  			</fill>
  
-@@ -558,7 +544,7 @@
+@@ -558,7 +545,7 @@
  		</template>
  
  		<template name="tabs_settings">
@@ -14298,7 +15237,7 @@ index 104c3f6..b2b7647 100755
  				<placement x="0" y="row1_y" w="%screen_width%" h="tab_height"/>
  			</fill>
  
-@@ -626,10 +612,10 @@
+@@ -626,10 +613,10 @@
  				<condition var1="tw_hide_kb" var2="0"/>
  				<placement x="0" y="%keyboard_terminal_y%" w="%screen_width%" h="96"/>
  				<keymargin x="0" y="0"/>
@@ -14313,7 +15252,7 @@ index 104c3f6..b2b7647 100755
  				<keylabel key="0:k:29" text="Ctrl"/>
  				<keylabel key="0:c:27" text="Esc"/>
  				<keylabel key="0:c:9" text="Tab"/>
-@@ -638,7 +624,7 @@
+@@ -638,7 +625,7 @@
  				<keylabel key="0:k:103" text="^" resource="kb_arrow_up"/>
  				<keylabel key="0:k:106" text="&gt;" resource="kb_arrow_right"/>
  				<highlight color="%highlight_color%"/>
@@ -14322,7 +15261,7 @@ index 104c3f6..b2b7647 100755
  				<layout1>
  					<keysize height="96" width="154"/>
  					<row1 key01="155:k:29" key02="155:c:27" long02=":c:3" key03="154:c:9" key04="154:k:105" key05="154:k:108" key06="154:k:103" key07="154:k:106"/>
-@@ -650,11 +636,11 @@
+@@ -650,11 +637,11 @@
  			<keyboard>
  				<condition var1="tw_hide_kb" var2="0"/>
  				<placement x="0" y="%keyboard_y%" w="1080" h="644"/>
@@ -14339,7 +15278,7 @@ index 104c3f6..b2b7647 100755
  				<keylabel key="0:c:8" text="Bksp" resource="backspace"/>
  				<keylabel key="0:action" text="Enter" resource="enter"/>
  				<keylabel key=" " text="Space" resource="space"/>
-@@ -662,18 +648,18 @@
+@@ -662,18 +649,18 @@
  				<capshighlight color="%highlight_color%"/>
  				<layout1>
  					<keysize height="161" width="108"/>
@@ -14364,7 +15303,7 @@ index 104c3f6..b2b7647 100755
  					<row4 key01="162:layout3" key02="/" key03="540: " key04="." key05="162:action"/>
  					<keylabel key="0:layout1" text="Shift" resource="shift_fill"/>
  					<keylabel key="0:layout3" text="?123"/>
-@@ -703,11 +689,11 @@
+@@ -703,11 +690,11 @@
  			<keyboard>
  				<condition var1="tw_hide_kb" var2="0"/>
  				<placement x="0" y="%keyboard_y%" w="1080" h="644"/>
@@ -14844,3 +15783,1661 @@ index 95200c2..3fc63fb 100644
  
  			// Sleep for a specified interval (e.g., 1 second) before checking again
  			SampleRecoveryCpuBounded();
+diff --git a/yjunique.cpp b/yjunique.cpp
+new file mode 100644
+index 0000000..d676dbf
+--- /dev/null
++++ b/yjunique.cpp
+@@ -0,0 +1,1626 @@
++/*
++	yoannjap: single backup kept up to date ("sauvegarde unique").
++
++	- Partitions: one raw image per partition in the usual TWRP backup folder
++	  (TWRP/BACKUPS/<id>/Sauvegarde_unique), so the stock Restore also works.
++	  A list of SHA-256 sums per 4 MiB block is kept next to each image; on the
++	  next run only the blocks whose sum changed are rewritten.
++	- App data: /data without internal storage, file by file like rsync (new and
++	  changed files only, changed 1 MiB pieces only inside big files, vanished
++	  files dropped), stored encrypted with AES-256-GCM in packs on the card.
++	  The key comes from a dedicated password (PBKDF2-HMAC-SHA256, 600 000
++	  rounds); neither the key nor the password is ever stored.
++
++	This file is part of TWRP/TeamWin Recovery Project.
++
++	TWRP is free software: you can redistribute it and/or modify
++	it under the terms of the GNU General Public License as published by
++	the Free Software Foundation, either version 3 of the License, or
++	(at your option) any later version.
++*/
++
++#include <dirent.h>
++#include <errno.h>
++#include <fcntl.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <time.h>
++#include <unistd.h>
++#include <linux/fs.h>
++#include <sys/ioctl.h>
++#include <sys/stat.h>
++#include <sys/statfs.h>
++#include <sys/statvfs.h>
++#include <sys/types.h>
++#include <sys/xattr.h>
++
++#include <algorithm>
++#include <map>
++#include <unordered_map>
++#include <set>
++#include <string>
++#include <vector>
++
++#include <openssl/aead.h>
++#include <openssl/crypto.h>
++#include <openssl/evp.h>
++#include <openssl/hmac.h>
++#include <openssl/mem.h>
++#include <openssl/rand.h>
++#include <openssl/sha.h>
++
++#include "data.hpp"
++#include "partitions.hpp"
++#include "twcommon.h"
++#include "twrp-functions.hpp"
++#include "variables.h"
++#include "yjunique.hpp"
++
++static const uint64_t kImageBlock = 4ULL * 1024 * 1024;  // partition images
++static const size_t kFileBlock = 1024 * 1024;              // files inside the mirror
++static const int kPbkdf2Iterations = 600000;
++#ifndef YJ_SD_ROOT
++#define YJ_SD_ROOT "/external_sd"
++#define YJ_DATA_ROOT "/data"
++#endif
++static const char* kSd = YJ_SD_ROOT;
++static const char* kDataRoot = YJ_DATA_ROOT;
++static const char* kCheckText = "yoannjap-sauvegarde-unique";
++
++static const char* kBootParts[] = { "/boot", "/init_boot", "/vendor_boot", "/dtbo", "/vbmeta",
++	"/vbmeta_system", "/recovery" };
++static const char* kSystemParts[] = { "/system_root", "/system_ext", "/product", "/vendor", "/odm",
++	"/vendor_dlkm", "/system_dlkm" };
++
++// ------------------------------------------------------------------ helpers
++
++static std::string hex(const unsigned char* data, size_t len)
++{
++	static const char digits[] = "0123456789abcdef";
++	std::string out;
++	out.reserve(len * 2);
++	for (size_t i = 0; i < len; i++) {
++		out += digits[data[i] >> 4];
++		out += digits[data[i] & 15];
++	}
++	return out;
++}
++
++static bool unhex(const std::string& in, std::vector<unsigned char>& out)
++{
++	if (in.size() % 2)
++		return false;
++	out.clear();
++	for (size_t i = 0; i < in.size(); i += 2) {
++		char byte[3] = { in[i], in[i + 1], 0 };
++		char* end = NULL;
++		long v = strtol(byte, &end, 16);
++		if (*end)
++			return false;
++		out.push_back((unsigned char)v);
++	}
++	return true;
++}
++
++static std::string human(uint64_t bytes)
++{
++	char buf[32];
++	if (bytes >= (1ULL << 30))
++		snprintf(buf, sizeof(buf), "%.1f Go", (double)bytes / (1ULL << 30));
++	else if (bytes >= (1ULL << 20))
++		snprintf(buf, sizeof(buf), "%.0f Mo", (double)bytes / (1ULL << 20));
++	else
++		snprintf(buf, sizeof(buf), "%llu Ko", (unsigned long long)((bytes + 1023) / 1024));
++	return buf;
++}
++
++static std::string now_text()
++{
++	time_t now = time(NULL);
++	struct tm local;
++	localtime_r(&now, &local);
++	char buf[32];
++	strftime(buf, sizeof(buf), "%d/%m/%Y %H:%M", &local);
++	return buf;
++}
++
++static bool read_at(int fd, unsigned char* buf, size_t len, uint64_t off)
++{
++	size_t done = 0;
++	while (done < len) {
++		ssize_t r = pread(fd, buf + done, len - done, (off64_t)(off + done));
++		if (r < 0 && errno == EINTR)
++			continue;
++		if (r <= 0)
++			return false;
++		done += (size_t)r;
++	}
++	return true;
++}
++
++static bool write_at(int fd, const unsigned char* buf, size_t len, uint64_t off)
++{
++	size_t done = 0;
++	while (done < len) {
++		ssize_t w = pwrite(fd, buf + done, len - done, (off64_t)(off + done));
++		if (w < 0 && errno == EINTR)
++			continue;
++		if (w <= 0)
++			return false;
++		done += (size_t)w;
++	}
++	return true;
++}
++
++static bool write_text_file(const std::string& path, const std::string& text)
++{
++	std::string tmp = path + ".tmp";
++	FILE* f = fopen(tmp.c_str(), "we");
++	if (!f)
++		return false;
++	bool ok = fwrite(text.data(), 1, text.size(), f) == text.size();
++	ok = (fflush(f) == 0) && ok;
++	ok = (fsync(fileno(f)) == 0) && ok;
++	fclose(f);
++	if (!ok || rename(tmp.c_str(), path.c_str()) != 0) {
++		unlink(tmp.c_str());
++		return false;
++	}
++	return true;
++}
++
++static bool read_text_file(const std::string& path, std::string& text)
++{
++	FILE* f = fopen(path.c_str(), "re");
++	if (!f)
++		return false;
++	text.clear();
++	char buf[4096];
++	size_t n;
++	while ((n = fread(buf, 1, sizeof(buf), f)) > 0)
++		text.append(buf, n);
++	fclose(f);
++	return true;
++}
++
++static std::string value_of(const std::string& text, const std::string& key)
++{
++	size_t pos = 0;
++	while (pos < text.size()) {
++		size_t end = text.find('\n', pos);
++		if (end == std::string::npos)
++			end = text.size();
++		std::string line = text.substr(pos, end - pos);
++		if (line.compare(0, key.size() + 1, key + "=") == 0)
++			return line.substr(key.size() + 1);
++		pos = end + 1;
++	}
++	return "";
++}
++
++static bool mkdirs(const std::string& path)
++{
++	return TWFunc::Recursive_Mkdir(path) != 0 || access(path.c_str(), F_OK) == 0;
++}
++
++static void progress(uint64_t done, uint64_t total)
++{
++	int pct = total ? (int)(done * 100 / total) : 0;
++	DataManager::SetValue("ui_progress", std::min(pct, 100));
++}
++
++static std::string partitions_folder()
++{
++	return std::string(kSd) + "/TWRP/BACKUPS/" + DataManager::GetStrValue("device_id") + "/Sauvegarde_unique";
++}
++
++static std::string data_folder()
++{
++	return std::string(kSd) + "/TWRP/UNIQUE";
++}
++
++static bool sd_ready()
++{
++	if (!PartitionManager.Mount_By_Path(kSd, false)) {
++		gui_print_color("error", "Carte microSD introuvable : la sauvegarde unique y est rangée.\n");
++		return false;
++	}
++	return true;
++}
++
++// FAT32 cannot hold files of 4 GiB or more (system images are bigger).
++static bool sd_is_fat32()
++{
++	struct statfs sf;
++	return statfs(kSd, &sf) == 0 && sf.f_type == 0x4d44;
++}
++
++static bool derive_key(const std::string& password, const std::vector<unsigned char>& salt, int iterations,
++	unsigned char key[64])
++{
++	return PKCS5_PBKDF2_HMAC(password.data(), password.size(), salt.data(), salt.size(), (uint32_t)iterations,
++		EVP_sha256(), 64, key) == 1;
++}
++
++static std::string check_value(const unsigned char key[64])
++{
++	unsigned char mac[EVP_MAX_MD_SIZE];
++	unsigned int len = 0;
++	HMAC(EVP_sha256(), key, 64, (const unsigned char*)kCheckText, strlen(kCheckText), mac, &len);
++	return hex(mac, len);
++}
++
++static void remove_tree(const std::string& path)
++{
++	struct stat st;
++	if (lstat(path.c_str(), &st) != 0)
++		return;
++	if (S_ISDIR(st.st_mode)) {
++		DIR* d = opendir(path.c_str());
++		if (d) {
++			struct dirent* e;
++			while ((e = readdir(d)) != NULL) {
++				if (strcmp(e->d_name, ".") && strcmp(e->d_name, ".."))
++					remove_tree(path + "/" + e->d_name);
++			}
++			closedir(d);
++		}
++		rmdir(path.c_str());
++	} else {
++		unlink(path.c_str());
++	}
++}
++
++// ------------------------------------------------------- partition images
++
++// Copies src into dst over "size" bytes, writing only the blocks that differ.
++// When "known" is given it holds trusted block sums of dst; otherwise dst is
++// read back and compared. "sums" receives the sums of the new content.
++static bool delta_copy(int src, int dst, uint64_t size, const std::vector<std::string>* known,
++	std::vector<std::string>& sums, uint64_t& written, SHA256_CTX* whole, uint64_t& done, uint64_t total)
++{
++	std::vector<unsigned char> buf(kImageBlock), old(kImageBlock);
++	uint64_t blocks = (size + kImageBlock - 1) / kImageBlock;
++	sums.clear();
++	written = 0;
++	for (uint64_t i = 0; i < blocks; i++) {
++		uint64_t off = i * kImageBlock;
++		size_t n = (size_t)std::min<uint64_t>(kImageBlock, size - off);
++		if (!read_at(src, buf.data(), n, off)) {
++			gui_print_color("error", "Lecture impossible à %llu Mo (%s).\n",
++				(unsigned long long)(off >> 20), strerror(errno));
++			return false;
++		}
++		unsigned char digest[SHA256_DIGEST_LENGTH];
++		SHA256(buf.data(), n, digest);
++		std::string sum = hex(digest, sizeof(digest));
++		if (whole)
++			SHA256_Update(whole, buf.data(), n);
++		bool same;
++		if (known && i < known->size())
++			same = ((*known)[i] == sum);
++		else
++			same = read_at(dst, old.data(), n, off) && memcmp(old.data(), buf.data(), n) == 0;
++		if (!same) {
++			if (!write_at(dst, buf.data(), n, off)) {
++				gui_print_color("error", "Écriture impossible à %llu Mo (%s).\n",
++					(unsigned long long)(off >> 20), strerror(errno));
++				return false;
++			}
++			written += n;
++		}
++		sums.push_back(sum);
++		done += n;
++		progress(done, total);
++	}
++	return true;
++}
++
++static bool load_sums(const std::string& path, uint64_t size, std::vector<std::string>& sums)
++{
++	std::string text;
++	sums.clear();
++	if (!read_text_file(path, text))
++		return false;
++	char header[96];
++	snprintf(header, sizeof(header), "yjsums 1 %llu %llu\n", (unsigned long long)kImageBlock,
++		(unsigned long long)size);
++	if (text.compare(0, strlen(header), header) != 0)
++		return false;
++	size_t pos = strlen(header);
++	while (pos + 64 <= text.size()) {
++		sums.push_back(text.substr(pos, 64));
++		pos += 65;
++	}
++	return sums.size() == (size + kImageBlock - 1) / kImageBlock;
++}
++
++static bool save_sums(const std::string& path, uint64_t size, const std::vector<std::string>& sums)
++{
++	char header[96];
++	snprintf(header, sizeof(header), "yjsums 1 %llu %llu\n", (unsigned long long)kImageBlock,
++		(unsigned long long)size);
++	std::string text = header;
++	for (const std::string& s : sums)
++		text += s + "\n";
++	return write_text_file(path, text);
++}
++
++static uint64_t block_size_of(int fd)
++{
++	uint64_t size = 0;
++	if (ioctl(fd, BLKGETSIZE64, &size) != 0) {
++		struct stat st;
++		if (fstat(fd, &st) == 0)
++			size = (uint64_t)st.st_size;
++	}
++	return size;
++}
++
++static std::vector<TWPartition*> selected_partitions(bool boot, bool system)
++{
++	std::vector<TWPartition*> parts;
++	if (boot)
++		for (const char* mp : kBootParts) {
++			TWPartition* p = PartitionManager.Find_Partition_By_Path(mp);
++			if (p && p->Is_Present && !p->Actual_Block_Device.empty())
++				parts.push_back(p);
++		}
++	if (system)
++		for (const char* mp : kSystemParts) {
++			TWPartition* p = PartitionManager.Find_Partition_By_Path(mp);
++			if (p && p->Is_Present && !p->Actual_Block_Device.empty())
++				parts.push_back(p);
++		}
++	return parts;
++}
++
++static bool backup_partitions(bool boot, bool system)
++{
++	std::vector<TWPartition*> parts = selected_partitions(boot, system);
++	std::string folder = partitions_folder();
++	if (!mkdirs(folder)) {
++		gui_print_color("error", "Impossible de créer %s.\n", folder.c_str());
++		return false;
++	}
++	uint64_t total = 0, done = 0, written_all = 0;
++	for (TWPartition* p : parts) {
++		int fd = open(p->Actual_Block_Device.c_str(), O_RDONLY | O_CLOEXEC);
++		if (fd >= 0) {
++			total += block_size_of(fd);
++			close(fd);
++		}
++	}
++	bool ok = true;
++	for (TWPartition* p : parts) {
++		std::string name = p->Get_Backup_Name() + ".emmc.win";
++		std::string file = folder + "/" + name;
++		std::string sumsFile = file + ".yjsums", pending = sumsFile + ".encours";
++		gui_print("Partition %s…\n", p->Get_Backup_Name().c_str());
++
++		int src = open(p->Actual_Block_Device.c_str(), O_RDONLY | O_CLOEXEC);
++		if (src < 0) {
++			gui_print_color("error", "  Lecture impossible : %s\n", strerror(errno));
++			ok = false;
++			continue;
++		}
++		uint64_t size = block_size_of(src);
++		if (size >= (4ULL << 30) && sd_is_fat32()) {
++			gui_print_color("error", "  Carte en FAT32 : fichier de 4 Go ou plus impossible (formater la carte en exFAT).\n");
++			close(src);
++			ok = false;
++			continue;
++		}
++
++		// The sums are trusted only if the previous run finished; a crashed run
++		// leaves ".encours" behind and the image is then compared byte for byte.
++		std::vector<std::string> known;
++		bool trusted = load_sums(sumsFile, size, known);
++		if (trusted)
++			rename(sumsFile.c_str(), pending.c_str());
++		else
++			known.clear();
++		unlink((file + ".sha2").c_str());
++		unlink((file + ".md5").c_str());
++
++		int dst = open(file.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
++		if (dst < 0) {
++			gui_print_color("error", "  Fichier impossible à ouvrir : %s\n", strerror(errno));
++			close(src);
++			ok = false;
++			continue;
++		}
++		struct stat st;
++		if (fstat(dst, &st) == 0 && (uint64_t)st.st_size != size && ftruncate(dst, (off_t)size) != 0) {
++			gui_print_color("error", "  Taille impossible à ajuster : %s\n", strerror(errno));
++			close(src);
++			close(dst);
++			ok = false;
++			continue;
++		}
++
++		SHA256_CTX whole;
++		SHA256_Init(&whole);
++		std::vector<std::string> sums;
++		uint64_t written = 0;
++		bool part_ok = delta_copy(src, dst, size, trusted ? &known : NULL, sums, written, &whole, done, total);
++		part_ok = (fsync(dst) == 0) && part_ok;
++		close(src);
++		close(dst);
++		if (!part_ok) {
++			ok = false;
++			continue;
++		}
++		unsigned char digest[SHA256_DIGEST_LENGTH];
++		SHA256_Final(digest, &whole);
++		if (!save_sums(sumsFile, size, sums) ||
++				!write_text_file(file + ".sha2", hex(digest, sizeof(digest)) + "  " + name + "\n")) {
++			gui_print_color("error", "  Empreintes impossibles à enregistrer.\n");
++			ok = false;
++			continue;
++		}
++		unlink(pending.c_str());
++		written_all += written;
++		gui_print("  %s, dont %s réécrits.\n", human(size).c_str(), human(written).c_str());
++	}
++	std::string info = "slot=" + PartitionManager.Get_Active_Slot_Suffix() + "\ndate=" + now_text() + "\n";
++	write_text_file(folder + "/sauvegarde_unique.info", info);
++	gui_print("Partitions : %s écrits sur la carte.\n", human(written_all).c_str());
++	return ok;
++}
++
++// Verifies an image against its block sums before it is written back.
++static bool verify_image(const std::string& file, uint64_t size, uint64_t& done, uint64_t total)
++{
++	std::vector<std::string> sums;
++	if (!load_sums(file + ".yjsums", size, sums)) {
++		gui_print_color("error", "  Empreintes absentes ou incomplètes : sauvegarde inutilisable.\n");
++		return false;
++	}
++	int fd = open(file.c_str(), O_RDONLY | O_CLOEXEC);
++	if (fd < 0)
++		return false;
++	std::vector<unsigned char> buf(kImageBlock);
++	bool ok = true;
++	for (uint64_t i = 0; ok && i < sums.size(); i++) {
++		uint64_t off = i * kImageBlock;
++		size_t n = (size_t)std::min<uint64_t>(kImageBlock, size - off);
++		unsigned char digest[SHA256_DIGEST_LENGTH];
++		ok = read_at(fd, buf.data(), n, off);
++		if (ok) {
++			SHA256(buf.data(), n, digest);
++			ok = (hex(digest, sizeof(digest)) == sums[i]);
++		}
++		done += n;
++		progress(done, total);
++	}
++	close(fd);
++	if (!ok)
++		gui_print_color("error", "  La sauvegarde est abîmée : rien n'a été écrit.\n");
++	return ok;
++}
++
++static bool restore_partitions(bool boot, bool system)
++{
++	std::string folder = partitions_folder();
++	std::string info;
++	if (!read_text_file(folder + "/sauvegarde_unique.info", info)) {
++		gui_print_color("error", "Aucune sauvegarde unique de partitions sur la carte.\n");
++		return false;
++	}
++	std::string slot = value_of(info, "slot");
++	if (!slot.empty() && slot != PartitionManager.Get_Active_Slot_Suffix()) {
++		gui_print_color("error", "Sauvegarde faite sur le slot %s, téléphone sur le slot %s : restauration refusée.\n",
++			slot.c_str(), PartitionManager.Get_Active_Slot_Suffix().c_str());
++		return false;
++	}
++	std::vector<TWPartition*> parts = selected_partitions(boot, system);
++	uint64_t total = 0, done = 0;
++	for (TWPartition* p : parts) {
++		struct stat st;
++		if (stat((folder + "/" + p->Get_Backup_Name() + ".emmc.win").c_str(), &st) == 0)
++			total += 2 * (uint64_t)st.st_size;  // verification + restore
++	}
++	bool ok = true;
++	for (TWPartition* p : parts) {
++		std::string file = folder + "/" + p->Get_Backup_Name() + ".emmc.win";
++		struct stat st;
++		if (stat(file.c_str(), &st) != 0)
++			continue;
++		gui_print("Partition %s…\n", p->Get_Backup_Name().c_str());
++		uint64_t size = (uint64_t)st.st_size;
++		if (!verify_image(file, size, done, total)) {
++			ok = false;
++			continue;
++		}
++		if (p->Is_Mounted())
++			p->UnMount(false);
++		int dev = open(p->Actual_Block_Device.c_str(), O_RDWR | O_CLOEXEC);
++		if (dev < 0) {
++			gui_print_color("error", "  Partition impossible à ouvrir : %s\n", strerror(errno));
++			ok = false;
++			continue;
++		}
++		int ro = 0;
++		ioctl(dev, BLKROSET, &ro);
++		if (block_size_of(dev) != size) {
++			gui_print_color("error", "  Taille différente de la partition : restauration refusée.\n");
++			close(dev);
++			ok = false;
++			continue;
++		}
++		int src = open(file.c_str(), O_RDONLY | O_CLOEXEC);
++		std::vector<std::string> sums;
++		uint64_t written = 0;
++		bool part_ok = src >= 0 && delta_copy(src, dev, size, NULL, sums, written, NULL, done, total);
++		part_ok = (fsync(dev) == 0) && part_ok;
++		if (src >= 0)
++			close(src);
++		close(dev);
++		if (!part_ok) {
++			ok = false;
++			continue;
++		}
++		gui_print("  %s réécrits sur le téléphone.\n", human(written).c_str());
++	}
++	return ok;
++}
++
++// ------------------------------------------------------------ data store
++//
++// TWRP/UNIQUE on the card holds:
++//   donnees.entete  salt, iteration count and a check value (never the key)
++//   paquets/pNNNNNN.pak  encrypted pieces of files, packed together
++//   donnees.index   encrypted list of every file of /data (path, owner, mode,
++//                   SELinux label and other attributes, times, pieces)
++// A piece is at most 1 MiB of one file; it is named by a keyed SHA-256 of its
++// content, so an unchanged piece is never written again and identical pieces
++// are stored once. Each piece is sealed with AES-256-GCM. Pieces no longer
++// used are dropped; half-empty packs are rewritten. Only one version is kept,
++// and the new index replaces the old one only once everything is written.
++// Nothing here needs a loop device, a mount or a SELinux relabel on the card.
++
++static const uint64_t kPackTarget = 64ULL * 1024 * 1024;
++static const char* kIndexMagic = "YJINDEX1";
++static const size_t kSegment = 4 * 1024 * 1024;
++
++struct Loc {
++	uint32_t pack;
++	uint64_t off;
++	uint32_t len;  // whole record: id + nonce + length + sealed bytes
++};
++
++struct Entry {
++	std::string path;  // relative to /data, "" for /data itself
++	char type = 'f';   // d f l c b p
++	uint32_t mode = 0, uid = 0, gid = 0;
++	int64_t sec = 0, nsec = 0;
++	uint64_t size = 0, rdev = 0;
++	std::string link;
++	std::string xattrs;  // name \0 value-length(4) value ...
++	std::string pieces;  // 32-byte ids, concatenated
++};
++
++struct Store {
++	std::string dir, packs;
++	EVP_AEAD_CTX aead;
++	bool aeadReady = false;
++	unsigned char idKey[32];
++	std::unordered_map<std::string, Loc> index;
++	std::map<uint32_t, uint64_t> packSize;  // existing packs
++	uint32_t curPack = 0;
++	int curFd = -1;
++	uint64_t curOff = 0;
++	std::set<uint32_t> created;
++	std::map<uint32_t, int> readFds;
++	uint64_t written = 0;
++	bool failed = false;
++};
++
++static void store_close(Store& s)
++{
++	if (s.curFd >= 0) {
++		fsync(s.curFd);
++		close(s.curFd);
++		s.curFd = -1;
++	}
++	for (auto& f : s.readFds)
++		close(f.second);
++	s.readFds.clear();
++	if (s.aeadReady) {
++		EVP_AEAD_CTX_cleanup(&s.aead);
++		s.aeadReady = false;
++	}
++	OPENSSL_cleanse(s.idKey, sizeof(s.idKey));
++}
++
++static std::string pack_path(const Store& s, uint32_t n)
++{
++	char name[32];
++	snprintf(name, sizeof(name), "/p%06u.pak", n);
++	return s.packs + name;
++}
++
++static void list_packs(Store& s)
++{
++	s.packSize.clear();
++	DIR* d = opendir(s.packs.c_str());
++	if (!d)
++		return;
++	struct dirent* e;
++	while ((e = readdir(d)) != NULL) {
++		unsigned n;
++		char tail[8];
++		if (sscanf(e->d_name, "p%u.%7s", &n, tail) == 2 && !strcmp(tail, "pak")) {
++			struct stat st;
++			if (stat(pack_path(s, n).c_str(), &st) == 0)
++				s.packSize[n] = (uint64_t)st.st_size;
++		}
++	}
++	closedir(d);
++}
++
++static std::string piece_id(const Store& s, const unsigned char* data, size_t len)
++{
++	unsigned char mac[EVP_MAX_MD_SIZE];
++	unsigned int macLen = 0;
++	HMAC(EVP_sha256(), s.idKey, sizeof(s.idKey), data, len, mac, &macLen);
++	return std::string((const char*)mac, 32);
++}
++
++static bool seal(const Store& s, const unsigned char* in, size_t len, const unsigned char* ad, size_t adLen,
++	std::vector<unsigned char>& out)
++{
++	out.resize(12 + 4 + len + EVP_AEAD_max_overhead(EVP_aead_aes_256_gcm()));
++	RAND_bytes(out.data(), 12);
++	size_t sealed = 0;
++	if (!EVP_AEAD_CTX_seal(&s.aead, out.data() + 16, &sealed, out.size() - 16, out.data(), 12, in, len, ad, adLen))
++		return false;
++	uint32_t l = (uint32_t)sealed;
++	memcpy(out.data() + 12, &l, 4);
++	out.resize(16 + sealed);
++	return true;
++}
++
++static bool unseal(const Store& s, const unsigned char* rec, size_t recLen, const unsigned char* ad, size_t adLen,
++	std::vector<unsigned char>& out)
++{
++	if (recLen < 16)
++		return false;
++	uint32_t l;
++	memcpy(&l, rec + 12, 4);
++	if (l != recLen - 16)
++		return false;
++	out.resize(l);
++	size_t opened = 0;
++	if (!EVP_AEAD_CTX_open(&s.aead, out.data(), &opened, out.size(), rec, 12, rec + 16, l, ad, adLen))
++		return false;
++	out.resize(opened);
++	return true;
++}
++
++// Appends a record (id + sealed piece) to the pack being written.
++static bool append_record(Store& s, const std::string& id, const unsigned char* rec, size_t recLen)
++{
++	if (s.curFd >= 0 && s.curOff + recLen > kPackTarget) {
++		if (fsync(s.curFd) != 0)
++			return false;
++		close(s.curFd);
++		s.curFd = -1;
++	}
++	if (s.curFd < 0) {
++		s.curPack = (s.packSize.empty() ? 0 : s.packSize.rbegin()->first) + 1;
++		for (uint32_t n : s.created)
++			s.curPack = std::max(s.curPack, n + 1);
++		s.curFd = open(pack_path(s, s.curPack).c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
++		if (s.curFd < 0)
++			return false;
++		s.curOff = 0;
++		s.created.insert(s.curPack);
++	}
++	if (!write_at(s.curFd, (const unsigned char*)id.data(), 32, s.curOff) ||
++			!write_at(s.curFd, rec, recLen, s.curOff + 32))
++		return false;
++	s.index[id] = Loc{ s.curPack, s.curOff, (uint32_t)(32 + recLen) };
++	s.curOff += 32 + recLen;
++	s.written += 32 + recLen;
++	return true;
++}
++
++static bool store_piece(Store& s, const unsigned char* data, size_t len, std::string& id)
++{
++	id = piece_id(s, data, len);
++	if (s.index.count(id))
++		return true;
++	std::vector<unsigned char> rec;
++	return seal(s, data, len, (const unsigned char*)id.data(), id.size(), rec) &&
++		append_record(s, id, rec.data(), rec.size());
++}
++
++static bool read_record(Store& s, const Loc& loc, std::vector<unsigned char>& rec)
++{
++	auto it = s.readFds.find(loc.pack);
++	int fd;
++	if (it == s.readFds.end()) {
++		if (s.readFds.size() >= 16) {
++			for (auto& f : s.readFds)
++				close(f.second);
++			s.readFds.clear();
++		}
++		fd = open(pack_path(s, loc.pack).c_str(), O_RDONLY | O_CLOEXEC);
++		if (fd < 0)
++			return false;
++		s.readFds[loc.pack] = fd;
++	} else {
++		fd = it->second;
++	}
++	rec.resize(loc.len);
++	return read_at(fd, rec.data(), loc.len, loc.off);
++}
++
++static bool load_piece(Store& s, const std::string& id, std::vector<unsigned char>& out)
++{
++	auto it = s.index.find(id);
++	std::vector<unsigned char> rec;
++	if (it == s.index.end() || !read_record(s, it->second, rec) || memcmp(rec.data(), id.data(), 32) != 0)
++		return false;
++	return unseal(s, rec.data() + 32, rec.size() - 32, (const unsigned char*)id.data(), 32, out) &&
++		piece_id(s, out.data(), out.size()) == id;
++}
++
++// --- index file: entries + piece locations, sealed in 4 MiB segments.
++
++static void put_u32(std::string& o, uint32_t v) { o.append((const char*)&v, 4); }
++static void put_u64(std::string& o, uint64_t v) { o.append((const char*)&v, 8); }
++static void put_str(std::string& o, const std::string& v) { put_u32(o, (uint32_t)v.size()); o += v; }
++
++struct Reader {
++	const std::string& d;
++	size_t p = 0;
++	bool ok = true;
++	explicit Reader(const std::string& data) : d(data) {}
++	uint32_t u32() { uint32_t v = 0; if (p + 4 > d.size()) { ok = false; return 0; } memcpy(&v, d.data() + p, 4); p += 4; return v; }
++	uint64_t u64() { uint64_t v = 0; if (p + 8 > d.size()) { ok = false; return 0; } memcpy(&v, d.data() + p, 8); p += 8; return v; }
++	std::string str() { uint32_t n = u32(); if (!ok || p + n > d.size()) { ok = false; return ""; } std::string v = d.substr(p, n); p += n; return v; }
++};
++
++static bool write_index(Store& s, const std::vector<Entry>& entries, const std::string& date)
++{
++	std::string plain;
++	put_str(plain, date);
++	put_u64(plain, entries.size());
++	for (const Entry& e : entries) {
++		put_str(plain, e.path);
++		plain += e.type;
++		put_u32(plain, e.mode);
++		put_u32(plain, e.uid);
++		put_u32(plain, e.gid);
++		put_u64(plain, (uint64_t)e.sec);
++		put_u64(plain, (uint64_t)e.nsec);
++		put_u64(plain, e.size);
++		put_u64(plain, e.rdev);
++		put_str(plain, e.link);
++		put_str(plain, e.xattrs);
++		put_str(plain, e.pieces);
++	}
++	put_u64(plain, s.index.size());
++	for (const auto& i : s.index) {
++		plain += i.first;
++		put_u32(plain, i.second.pack);
++		put_u64(plain, i.second.off);
++		put_u32(plain, i.second.len);
++	}
++
++	std::string tmp = s.dir + "/donnees.index.tmp";
++	int fd = open(tmp.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
++	if (fd < 0)
++		return false;
++	bool ok = write_at(fd, (const unsigned char*)kIndexMagic, 8, 0);
++	uint64_t off = 8, seq = 0;
++	for (size_t pos = 0; ok && (pos < plain.size() || seq == 0); pos += kSegment, seq++) {
++		size_t n = std::min(kSegment, plain.size() - pos);
++		unsigned char ad[9];
++		memcpy(ad, &seq, 8);
++		ad[8] = (pos + n >= plain.size()) ? 1 : 0;  // last segment: truncation is detected
++		std::vector<unsigned char> rec;
++		ok = seal(s, (const unsigned char*)plain.data() + pos, n, ad, sizeof(ad), rec) &&
++			write_at(fd, rec.data(), rec.size(), off);
++		off += rec.size();
++		if (n == 0)
++			break;
++	}
++	OPENSSL_cleanse(&plain[0], plain.size());
++	ok = (fsync(fd) == 0) && ok;
++	close(fd);
++	if (!ok || rename(tmp.c_str(), (s.dir + "/donnees.index").c_str()) != 0) {
++		unlink(tmp.c_str());
++		return false;
++	}
++	return true;
++}
++
++static bool read_index(Store& s, std::vector<Entry>& entries, std::string& date)
++{
++	entries.clear();
++	s.index.clear();
++	std::string path = s.dir + "/donnees.index";
++	int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
++	if (fd < 0)
++		return false;
++	struct stat st;
++	fstat(fd, &st);
++	uint64_t size = (uint64_t)st.st_size, off = 8, seq = 0;
++	unsigned char magic[8];
++	bool ok = size >= 8 && read_at(fd, magic, 8, 0) && memcmp(magic, kIndexMagic, 8) == 0;
++	bool last = false;
++	std::string plain;
++	while (ok && !last && off + 16 <= size) {
++		unsigned char head[16];
++		ok = read_at(fd, head, 16, off);
++		uint32_t l;
++		memcpy(&l, head + 12, 4);
++		ok = ok && off + 16 + l <= size;
++		if (!ok)
++			break;
++		std::vector<unsigned char> rec(16 + l), out;
++		ok = read_at(fd, rec.data(), rec.size(), off);
++		unsigned char ad[9];
++		memcpy(ad, &seq, 8);
++		ad[8] = 1;
++		if (ok && unseal(s, rec.data(), rec.size(), ad, sizeof(ad), out)) {
++			last = true;
++		} else {
++			ad[8] = 0;
++			ok = ok && unseal(s, rec.data(), rec.size(), ad, sizeof(ad), out);
++		}
++		plain.append((const char*)out.data(), out.size());
++		OPENSSL_cleanse(out.data(), out.size());
++		off += rec.size();
++		seq++;
++	}
++	close(fd);
++	if (!ok || !last) {
++		OPENSSL_cleanse(&plain[0], plain.size());
++		return false;
++	}
++	Reader r(plain);
++	date = r.str();
++	uint64_t n = r.u64();
++	for (uint64_t i = 0; r.ok && i < n; i++) {
++		Entry e;
++		e.path = r.str();
++		if (r.p < plain.size())
++			e.type = plain[r.p++];
++		e.mode = r.u32();
++		e.uid = r.u32();
++		e.gid = r.u32();
++		e.sec = (int64_t)r.u64();
++		e.nsec = (int64_t)r.u64();
++		e.size = r.u64();
++		e.rdev = r.u64();
++		e.link = r.str();
++		e.xattrs = r.str();
++		e.pieces = r.str();
++		entries.push_back(std::move(e));
++	}
++	uint64_t m = r.u64();
++	for (uint64_t i = 0; r.ok && i < m; i++) {
++		if (r.p + 32 > plain.size()) {
++			r.ok = false;
++			break;
++		}
++		std::string id = plain.substr(r.p, 32);
++		r.p += 32;
++		Loc loc;
++		loc.pack = r.u32();
++		loc.off = r.u64();
++		loc.len = r.u32();
++		s.index[id] = loc;
++	}
++	bool good = r.ok;
++	OPENSSL_cleanse(&plain[0], plain.size());
++	return good;
++}
++
++static bool store_open(Store& s, const std::string& password, bool create, bool& wrongPassword)
++{
++	wrongPassword = false;
++	s.dir = data_folder();
++	s.packs = s.dir + "/paquets";
++	std::string headerFile = s.dir + "/donnees.entete", header;
++	bool fresh = !read_text_file(headerFile, header);
++	if (fresh && !create)
++		return false;
++	std::vector<unsigned char> salt(32);
++	int iterations = kPbkdf2Iterations;
++	if (fresh) {
++		RAND_bytes(salt.data(), salt.size());
++	} else if (value_of(header, "format") != "2" || !unhex(value_of(header, "sel"), salt) ||
++			(iterations = atoi(value_of(header, "iterations").c_str())) <= 0) {
++		gui_print_color("error", "En-tête de la sauvegarde des données illisible.\n");
++		return false;
++	}
++	unsigned char key[64];
++	if (!derive_key(password, salt, iterations, key))
++		return false;
++	std::string check = check_value(key);
++	if (!fresh && CRYPTO_memcmp(check.data(), value_of(header, "controle").data(), check.size()) != 0) {
++		OPENSSL_cleanse(key, sizeof(key));
++		wrongPassword = true;
++		return false;
++	}
++	s.aeadReady = EVP_AEAD_CTX_init(&s.aead, EVP_aead_aes_256_gcm(), key, 32, EVP_AEAD_DEFAULT_TAG_LENGTH, NULL) == 1;
++	memcpy(s.idKey, key + 32, 32);
++	OPENSSL_cleanse(key, sizeof(key));
++	if (!s.aeadReady)
++		return false;
++	if (fresh) {
++		if (!mkdirs(s.packs))
++			return false;
++		std::string text = "yjdonnees\nformat=2\nchiffrement=aes-256-gcm\nsel=" + hex(salt.data(), salt.size()) +
++			"\niterations=" + std::to_string(iterations) + "\ncontrole=" + check + "\n";
++		if (!write_text_file(headerFile, text))
++			return false;
++	}
++	mkdirs(s.packs);
++	list_packs(s);
++	return true;
++}
++
++// ------------------------------------------------------------ /data walk
++
++// Paths of /data left out, as in the stock TWRP backup, plus other users
++// (their files cannot be read without their own code).
++static bool excluded(const std::string& rel)
++{
++	static const std::set<std::string> fixed = {
++		"media", "cache", "per_boot", "vendor/dumpsys", "misc/apexdata/com.android.art", "extm", "gsi",
++		"adb/ksu/modules.img", "system/users/0/package-restrictions.xml", "system/storage.xml", "lost+found",
++	};
++	if (fixed.count(rel))
++		return true;
++	static const char* perUser[] = { "system_ce/", "misc_ce/", "vendor_ce/", "user/", "user_de/", "system_de/",
++		"misc_de/", "vendor_de/" };
++	for (const char* base : perUser) {
++		size_t len = strlen(base);
++		if (rel.compare(0, len, base) == 0) {
++			std::string id = rel.substr(len);
++			if (!id.empty() && id.find('/') == std::string::npos && id != "0" &&
++					id.find_first_not_of("0123456789") == std::string::npos)
++				return true;
++		}
++	}
++	return false;
++}
++
++struct Stats {
++	uint64_t entries = 0, done = 0, total = 0, written = 0, removed = 0, errors = 0;
++};
++
++static void note_error(Stats& st, const std::string& path, const char* what)
++{
++	st.errors++;
++	if (st.errors <= 50)
++		LOGINFO("yjunique: %s: %s (%s)\n", what, path.c_str(), strerror(errno));
++}
++
++static std::string join(const std::string& base, const std::string& rel)
++{
++	return rel.empty() ? base : base + "/" + rel;
++}
++
++static void measure(const std::string& path, const std::string& rel, uint64_t& bytes)
++{
++	DIR* d = opendir(path.c_str());
++	if (!d)
++		return;
++	struct dirent* e;
++	while ((e = readdir(d)) != NULL) {
++		if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
++			continue;
++		std::string r = rel.empty() ? e->d_name : rel + "/" + e->d_name;
++		if (excluded(r))
++			continue;
++		std::string p = path + "/" + e->d_name;
++		struct stat st;
++		if (lstat(p.c_str(), &st) != 0)
++			continue;
++		bytes += 4096;
++		if (S_ISREG(st.st_mode))
++			bytes += (uint64_t)st.st_size;
++		else if (S_ISDIR(st.st_mode))
++			measure(p, r, bytes);
++	}
++	closedir(d);
++}
++
++static std::string read_xattrs(const std::string& path)
++{
++	std::string out;
++	char names[4096];
++	ssize_t len = llistxattr(path.c_str(), names, sizeof(names));
++	for (ssize_t i = 0; len > 0 && i < len; i += strlen(names + i) + 1) {
++		const char* name = names + i;
++		char value[4096];
++		ssize_t vl = lgetxattr(path.c_str(), name, value, sizeof(value));
++		if (vl < 0)
++			continue;
++		out.append(name, strlen(name) + 1);
++		put_u32(out, (uint32_t)vl);
++		out.append(value, (size_t)vl);
++	}
++	return out;
++}
++
++static char type_of(mode_t m)
++{
++	switch (m & S_IFMT) {
++		case S_IFDIR: return 'd';
++		case S_IFREG: return 'f';
++		case S_IFLNK: return 'l';
++		case S_IFCHR: return 'c';
++		case S_IFBLK: return 'b';
++		case S_IFIFO: return 'p';
++		default: return 0;  // sockets are recreated by Android
++	}
++}
++
++static bool backup_file(Store& s, const std::string& path, Entry& e, Stats& st)
++{
++	int fd = open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_NOATIME | O_CLOEXEC);
++	if (fd < 0)
++		fd = open(path.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
++	if (fd < 0) {
++		note_error(st, path, "lecture");
++		return false;
++	}
++	std::vector<unsigned char> buf(kFileBlock);
++	e.pieces.clear();
++	bool ok = true;
++	for (uint64_t off = 0; ok && off < e.size; off += kFileBlock) {
++		size_t n = (size_t)std::min<uint64_t>(kFileBlock, e.size - off);
++		std::string id;
++		if (!read_at(fd, buf.data(), n, off)) {
++			note_error(st, path, "lecture");
++			ok = false;
++		} else if (!store_piece(s, buf.data(), n, id)) {
++			gui_print_color("error", "Écriture sur la carte impossible (%s).\n", strerror(errno));
++			s.failed = true;
++			ok = false;
++		} else {
++			e.pieces += id;
++		}
++		st.done += n;
++	}
++	close(fd);
++	return ok;
++}
++
++static void walk_backup(Store& s, const std::string& rel, const std::map<std::string, const Entry*>& old,
++	std::vector<Entry>& out, Stats& st)
++{
++	std::string path = join(kDataRoot, rel);
++	struct stat ss;
++	if (lstat(path.c_str(), &ss) != 0) {
++		note_error(st, path, "lstat");
++		return;
++	}
++	Entry e;
++	e.path = rel;
++	e.type = type_of(ss.st_mode);
++	if (!e.type)
++		return;
++	e.mode = ss.st_mode & 07777;
++	e.uid = ss.st_uid;
++	e.gid = ss.st_gid;
++	e.sec = ss.st_mtim.tv_sec;
++	e.nsec = ss.st_mtim.tv_nsec;
++	e.rdev = ss.st_rdev;
++	e.xattrs = read_xattrs(path);
++	st.entries++;
++	st.done += 4096;
++	if ((st.entries & 255) == 0)
++		progress(st.done, st.total);
++	if ((st.entries % 20000) == 0)
++		gui_print("  %llu éléments vus, %s écrits…\n", (unsigned long long)st.entries, human(s.written).c_str());
++
++	if (e.type == 'f') {
++		e.size = (uint64_t)ss.st_size;
++		auto it = old.find(rel);
++		bool same = it != old.end() && it->second->type == 'f' && it->second->size == e.size &&
++			it->second->sec == e.sec && it->second->nsec == e.nsec;
++		if (same) {
++			const std::string& p = it->second->pieces;
++			for (size_t i = 0; same && i + 32 <= p.size(); i += 32)
++				same = s.index.count(p.substr(i, 32)) != 0;
++		}
++		if (same) {
++			e.pieces = it->second->pieces;  // unchanged: nothing read, nothing written
++			st.done += e.size;
++		} else if (!backup_file(s, path, e, st)) {
++			return;
++		}
++	} else if (e.type == 'l') {
++		char target[4096];
++		ssize_t tl = readlink(path.c_str(), target, sizeof(target));
++		if (tl < 0) {
++			note_error(st, path, "readlink");
++			return;
++		}
++		e.link.assign(target, (size_t)tl);
++	}
++	out.push_back(e);
++	if (e.type != 'd' || s.failed)
++		return;
++
++	DIR* d = opendir(path.c_str());
++	if (!d) {
++		note_error(st, path, "opendir");
++		return;
++	}
++	std::vector<std::string> names;
++	struct dirent* de;
++	while ((de = readdir(d)) != NULL) {
++		if (strcmp(de->d_name, ".") && strcmp(de->d_name, ".."))
++			names.push_back(de->d_name);
++	}
++	closedir(d);
++	std::sort(names.begin(), names.end());
++	for (const std::string& name : names) {
++		std::string r = rel.empty() ? name : rel + "/" + name;
++		if (!excluded(r) && !s.failed)
++			walk_backup(s, r, old, out, st);
++	}
++}
++
++// Drops pieces nobody uses any more and rewrites packs that are mostly empty.
++static bool compact(Store& s, const std::vector<Entry>& entries, std::set<uint32_t>& obsolete)
++{
++	std::set<std::string> live;
++	for (const Entry& e : entries)
++		for (size_t i = 0; i + 32 <= e.pieces.size(); i += 32)
++			live.insert(e.pieces.substr(i, 32));
++	std::map<uint32_t, uint64_t> liveBytes;
++	for (auto it = s.index.begin(); it != s.index.end();) {
++		if (!live.count(it->first)) {
++			it = s.index.erase(it);
++		} else {
++			liveBytes[it->second.pack] += it->second.len;
++			++it;
++		}
++	}
++	for (const auto& p : s.packSize) {
++		uint64_t used = liveBytes.count(p.first) ? liveBytes[p.first] : 0;
++		if (used == 0) {
++			obsolete.insert(p.first);
++		} else if (used * 2 < p.second) {
++			std::vector<std::pair<std::string, Loc>> moving;
++			for (const auto& i : s.index)
++				if (i.second.pack == p.first)
++					moving.push_back(i);
++			for (const auto& m : moving) {
++				std::vector<unsigned char> rec;
++				if (!read_record(s, m.second, rec) || memcmp(rec.data(), m.first.data(), 32) != 0 ||
++						!append_record(s, m.first, rec.data() + 32, rec.size() - 32))
++					return false;
++			}
++			obsolete.insert(p.first);
++		}
++	}
++	return true;
++}
++
++static bool data_ready()
++{
++	if (DataManager::GetIntValue(TW_IS_ENCRYPTED) == 1 && DataManager::GetIntValue(TW_IS_DECRYPTED) != 1) {
++		gui_print_color("error", "Les données sont encore chiffrées : Monter, puis Déchiffrer les données.\n");
++		return false;
++	}
++	if (!PartitionManager.Mount_By_Path("/data", false)) {
++		gui_print_color("error", "Data impossible à monter.\n");
++		return false;
++	}
++	return true;
++}
++
++static std::string take_password(const char* var)
++{
++	std::string value = DataManager::GetStrValue(var);
++	DataManager::SetValue(var, "");
++	return value;
++}
++
++static void forget_passwords(std::string& a, std::string& b)
++{
++	if (!a.empty())
++		OPENSSL_cleanse(&a[0], a.size());
++	if (!b.empty())
++		OPENSSL_cleanse(&b[0], b.size());
++	DataManager::SetValue("tw_yj_unique_pass_display", "");
++	DataManager::SetValue("tw_yj_unique_pass2_display", "");
++}
++
++static bool backup_data()
++{
++	std::string password = take_password("tw_yj_unique_pass");
++	std::string confirm = take_password("tw_yj_unique_pass2");
++	bool fresh = access((data_folder() + "/donnees.entete").c_str(), F_OK) != 0;
++	if (password.size() < 8 || (fresh && password != confirm)) {
++		gui_print_color("error", password.size() < 8 ? "Mot de passe trop court (8 caractères au moins).\n" :
++			"Les deux mots de passe ne correspondent pas.\n");
++		forget_passwords(password, confirm);
++		return false;
++	}
++	if (!data_ready() || !mkdirs(data_folder())) {
++		forget_passwords(password, confirm);
++		return false;
++	}
++	gui_print("Données : ouverture de la sauvegarde chiffrée…\n");
++	Store s;
++	bool wrong = false;
++	bool ok = store_open(s, password, true, wrong);
++	forget_passwords(password, confirm);
++	if (!ok) {
++		gui_print_color("error", wrong ? "Mot de passe incorrect.\n" : "Sauvegarde des données impossible à ouvrir.\n");
++		store_close(s);
++		return false;
++	}
++
++	std::vector<Entry> previous;
++	std::string date;
++	if (!fresh && access((s.dir + "/donnees.index").c_str(), F_OK) == 0 && !read_index(s, previous, date)) {
++		gui_print_color("error", "Index de la sauvegarde abîmé : tout sera recopié.\n");
++		previous.clear();
++		s.index.clear();
++	}
++	// Pieces must point to packs that still exist.
++	for (auto it = s.index.begin(); it != s.index.end();)
++		it = s.packSize.count(it->second.pack) ? std::next(it) : s.index.erase(it);
++	std::map<std::string, const Entry*> old;
++	for (const Entry& e : previous)
++		old[e.path] = &e;
++
++	Stats st;
++	gui_print("Données : mesure…\n");
++	measure(kDataRoot, "", st.total);
++	gui_print("Données : copie des seuls changements…\n");
++	std::vector<Entry> entries;
++	walk_backup(s, "", old, entries, st);
++	std::set<uint32_t> obsolete;
++	ok = !s.failed && !entries.empty();
++	if (ok) {
++		gui_print("Données : rangement des paquets…\n");
++		ok = compact(s, entries, obsolete);
++	}
++	if (ok && s.curFd >= 0) {
++		ok = fsync(s.curFd) == 0;
++		close(s.curFd);
++		s.curFd = -1;
++	}
++	ok = ok && write_index(s, entries, now_text());
++	if (ok) {
++		for (uint32_t n : obsolete)
++			unlink(pack_path(s, n).c_str());
++		// packs left by an interrupted run and never indexed
++		std::set<uint32_t> used;
++		for (const auto& i : s.index)
++			used.insert(i.second.pack);
++		list_packs(s);
++		for (const auto& p : s.packSize)
++			if (!used.count(p.first))
++				unlink(pack_path(s, p.first).c_str());
++		write_text_file(s.dir + "/sauvegarde_unique.info", "date=" + now_text() + "\n");
++	} else {
++		if (s.curFd >= 0) {
++			close(s.curFd);
++			s.curFd = -1;
++		}
++		for (uint32_t n : s.created)
++			unlink(pack_path(s, n).c_str());
++		gui_print_color("error", "Données : sauvegarde précédente conservée telle quelle.\n");
++	}
++	uint64_t stored = 0;
++	list_packs(s);
++	for (const auto& p : s.packSize)
++		stored += p.second;
++	if (ok)
++		gui_print("Données : %llu éléments, %s écrits sur la carte (%s au total), %llu erreurs.\n",
++			(unsigned long long)st.entries, human(s.written).c_str(), human(stored).c_str(),
++			(unsigned long long)st.errors);
++	if (ok && st.errors)
++		gui_print_color("warning", "Fichiers illisibles listés dans le journal (Avancé > Copier le journal).\n");
++	store_close(s);
++	return ok;
++}
++
++// ------------------------------------------------------------ restore
++
++static void apply_meta(const std::string& path, const Entry& e, Stats& st)
++{
++	if (lchown(path.c_str(), e.uid, e.gid) != 0)
++		note_error(st, path, "propriétaire");
++	if (e.type != 'l' && chmod(path.c_str(), e.mode) != 0)
++		note_error(st, path, "droits");
++	for (size_t p = 0; p < e.xattrs.size();) {
++		size_t end = e.xattrs.find('\0', p);
++		if (end == std::string::npos || end + 5 > e.xattrs.size())
++			break;
++		std::string name = e.xattrs.substr(p, end - p);
++		uint32_t vl;
++		memcpy(&vl, e.xattrs.data() + end + 1, 4);
++		if (end + 5 + vl > e.xattrs.size())
++			break;
++		const char* value = e.xattrs.data() + end + 5;
++		char current[4096];
++		ssize_t cl = lgetxattr(path.c_str(), name.c_str(), current, sizeof(current));
++		if (!(cl == (ssize_t)vl && memcmp(current, value, vl) == 0) &&
++				lsetxattr(path.c_str(), name.c_str(), value, vl, 0) != 0)
++			note_error(st, path, name.c_str());
++		p = end + 5 + vl;
++	}
++	struct timespec times[2];
++	times[0].tv_sec = e.sec;
++	times[0].tv_nsec = e.nsec;
++	times[1] = times[0];
++	utimensat(AT_FDCWD, path.c_str(), times, AT_SYMLINK_NOFOLLOW);
++}
++
++// Removes what /data holds and the backup does not (excluded paths stay).
++static void prune(const std::string& rel, const std::unordered_map<std::string, char>& wanted, Stats& st)
++{
++	std::string path = join(kDataRoot, rel);
++	DIR* d = opendir(path.c_str());
++	if (!d)
++		return;
++	std::vector<std::string> names;
++	struct dirent* de;
++	while ((de = readdir(d)) != NULL) {
++		if (strcmp(de->d_name, ".") && strcmp(de->d_name, ".."))
++			names.push_back(de->d_name);
++	}
++	closedir(d);
++	for (const std::string& name : names) {
++		std::string r = rel.empty() ? name : rel + "/" + name;
++		if (excluded(r))
++			continue;
++		std::string p = path + "/" + name;
++		struct stat ss;
++		if (lstat(p.c_str(), &ss) != 0)
++			continue;
++		auto it = wanted.find(r);
++		if (it == wanted.end() || it->second != type_of(ss.st_mode)) {
++			remove_tree(p);
++			st.removed++;
++		} else if (S_ISDIR(ss.st_mode)) {
++			prune(r, wanted, st);
++		}
++	}
++}
++
++static bool restore_file(Store& s, const std::string& path, const Entry& e, Stats& st)
++{
++	struct stat ds;
++	bool exists = lstat(path.c_str(), &ds) == 0;
++	if (exists && (uint64_t)ds.st_size == e.size && ds.st_mtim.tv_sec == e.sec && ds.st_mtim.tv_nsec == e.nsec) {
++		st.done += e.size;
++		return true;  // already as in the backup
++	}
++	int fd = open(path.c_str(), O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
++	if (fd < 0) {
++		note_error(st, path, "écriture");
++		return false;
++	}
++	uint64_t oldSize = exists ? (uint64_t)ds.st_size : 0;
++	std::vector<unsigned char> cur(kFileBlock), piece;
++	bool ok = true;
++	for (size_t i = 0; ok && (i + 1) * 32 <= e.pieces.size(); i++) {
++		uint64_t off = (uint64_t)i * kFileBlock;
++		size_t n = (size_t)std::min<uint64_t>(kFileBlock, e.size - off);
++		std::string id = e.pieces.substr(i * 32, 32);
++		if (off + n <= oldSize && read_at(fd, cur.data(), n, off) && piece_id(s, cur.data(), n) == id) {
++			st.done += n;
++			continue;
++		}
++		if (!load_piece(s, id, piece) || piece.size() != n) {
++			gui_print_color("error", "Morceau illisible ou abîmé pour %s.\n", path.c_str());
++			ok = false;
++			break;
++		}
++		ok = write_at(fd, piece.data(), n, off);
++		if (!ok)
++			note_error(st, path, "écriture");
++		st.written += n;
++		st.done += n;
++	}
++	if (ok && ftruncate(fd, (off_t)e.size) != 0)
++		note_error(st, path, "taille");
++	close(fd);
++	return ok;
++}
++
++static bool restore_data()
++{
++	std::string password = take_password("tw_yj_unique_pass");
++	std::string confirm = take_password("tw_yj_unique_pass2");
++	if (!data_ready()) {
++		forget_passwords(password, confirm);
++		return false;
++	}
++	Store s;
++	bool wrong = false;
++	bool ok = store_open(s, password, false, wrong);
++	forget_passwords(password, confirm);
++	std::vector<Entry> entries;
++	std::string date;
++	if (!ok) {
++		gui_print_color("error", wrong ? "Mot de passe incorrect.\n" : "Aucune sauvegarde unique des données sur la carte.\n");
++		store_close(s);
++		return false;
++	}
++	gui_print("Données : lecture de l'index…\n");
++	if (!read_index(s, entries, date) || entries.empty() || !entries[0].path.empty()) {
++		gui_print_color("error", "Index de la sauvegarde illisible : rien n'a été modifié.\n");
++		store_close(s);
++		return false;
++	}
++	// Every piece must be present before /data is touched.
++	for (const Entry& e : entries)
++		for (size_t i = 0; ok && i + 32 <= e.pieces.size(); i += 32)
++			ok = s.index.count(e.pieces.substr(i, 32)) && s.packSize.count(s.index[e.pieces.substr(i, 32)].pack);
++	if (!ok) {
++		gui_print_color("error", "Des paquets manquent sur la carte : rien n'a été modifié.\n");
++		store_close(s);
++		return false;
++	}
++	// Every piece is read back and authenticated before /data is touched.
++	{
++		gui_print("Données : vérification de la sauvegarde…\n");
++		std::vector<std::pair<Loc, std::string>> needed;
++		std::set<std::string> seen;
++		uint64_t total = 0, done = 0;
++		for (const Entry& e : entries)
++			for (size_t i = 0; i + 32 <= e.pieces.size(); i += 32) {
++				std::string id = e.pieces.substr(i, 32);
++				if (seen.insert(id).second) {
++					needed.push_back(std::make_pair(s.index[id], id));
++					total += s.index[id].len;
++				}
++			}
++		std::sort(needed.begin(), needed.end(), [](const std::pair<Loc, std::string>& a, const std::pair<Loc, std::string>& b) {
++			return a.first.pack != b.first.pack ? a.first.pack < b.first.pack : a.first.off < b.first.off;
++		});
++		std::vector<unsigned char> piece;
++		for (size_t i = 0; ok && i < needed.size(); i++) {
++			ok = load_piece(s, needed[i].second, piece);
++			done += needed[i].first.len;
++			if ((i & 63) == 0)
++				progress(done, total);
++		}
++		if (!ok) {
++			gui_print_color("error", "La sauvegarde des données est abîmée : rien n'a été modifié.\n");
++			store_close(s);
++			return false;
++		}
++		DataManager::SetValue("ui_progress", 0);
++	}
++	gui_print("Données : état du %s.\n", date.c_str());
++
++	Stats st;
++	for (const Entry& e : entries)
++		st.total += 4096 + e.size;
++	std::unordered_map<std::string, char> wanted;
++	for (const Entry& e : entries)
++		wanted[e.path] = e.type;
++	gui_print("Données : retrait de ce qui n'existait pas…\n");
++	prune("", wanted, st);
++
++	gui_print("Données : remise en place des seuls changements…\n");
++	std::vector<const Entry*> dirs;
++	for (const Entry& e : entries) {
++		std::string path = join(kDataRoot, e.path);
++		st.entries++;
++		st.done += 4096;
++		if ((st.entries & 255) == 0)
++			progress(st.done, st.total);
++		struct stat ds;
++		bool exists = lstat(path.c_str(), &ds) == 0;
++		if (exists && type_of(ds.st_mode) != e.type) {
++			remove_tree(path);
++			exists = false;
++		}
++		bool made = true;
++		switch (e.type) {
++			case 'd':
++				made = exists || mkdir(path.c_str(), 0700) == 0;
++				if (made)
++					dirs.push_back(&e);
++				break;
++			case 'f':
++				made = restore_file(s, path, e, st);
++				break;
++			case 'l': {
++				char target[4096];
++				ssize_t tl = exists ? readlink(path.c_str(), target, sizeof(target)) : -1;
++				if (tl < 0 || std::string(target, (size_t)tl) != e.link) {
++					unlink(path.c_str());
++					made = symlink(e.link.c_str(), path.c_str()) == 0;
++				}
++				break;
++			}
++			default:
++				made = exists || mknod(path.c_str(), (e.type == 'c' ? S_IFCHR : e.type == 'b' ? S_IFBLK : S_IFIFO) | e.mode,
++					(dev_t)e.rdev) == 0;
++				break;
++		}
++		if (!made) {
++			note_error(st, path, "création");
++			continue;
++		}
++		if (e.type != 'd')
++			apply_meta(path, e, st);
++	}
++	// Folders last, deepest first, so their dates are not changed again.
++	for (auto it = dirs.rbegin(); it != dirs.rend(); ++it)
++		apply_meta(join(kDataRoot, (*it)->path), **it, st);
++	sync();
++	gui_print("Données : %llu éléments, %s réécrits, %llu retirés, %llu erreurs.\n", (unsigned long long)st.entries,
++		human(st.written).c_str(), (unsigned long long)st.removed, (unsigned long long)st.errors);
++	store_close(s);
++	return true;
++}
++
++// ------------------------------------------------------------------ public
++
++void yj_unique_info()
++{
++	std::string parts = "jamais", data = "jamais", text;
++	bool hasData = false;
++	if (PartitionManager.Mount_By_Path(kSd, false)) {
++		if (read_text_file(partitions_folder() + "/sauvegarde_unique.info", text) && !value_of(text, "date").empty())
++			parts = value_of(text, "date");
++		if (read_text_file(data_folder() + "/sauvegarde_unique.info", text) && !value_of(text, "date").empty())
++			data = value_of(text, "date");
++		hasData = access((data_folder() + "/donnees.entete").c_str(), F_OK) == 0;
++	}
++	DataManager::SetValue("tw_yj_unique_date_parts", parts);
++	DataManager::SetValue("tw_yj_unique_date_data", data);
++	DataManager::SetValue("tw_yj_unique_new", hasData ? 0 : 1);
++}
++
++int yj_unique_backup()
++{
++	bool boot = DataManager::GetIntValue("tw_yj_u_boot") != 0;
++	bool system = DataManager::GetIntValue("tw_yj_u_sys") != 0;
++	bool data = DataManager::GetIntValue("tw_yj_u_data") != 0;
++	DataManager::SetValue("ui_progress", 0);
++	if (!sd_ready())
++		return 1;
++	bool ok = true;
++	if (boot || system)
++		ok = backup_partitions(boot, system) && ok;
++	if (data)
++		ok = backup_data() && ok;
++	sync();
++	DataManager::SetValue("ui_progress", 100);
++	yj_unique_info();
++	return ok ? 0 : 1;
++}
++
++int yj_unique_restore()
++{
++	bool boot = DataManager::GetIntValue("tw_yj_u_boot") != 0;
++	bool system = DataManager::GetIntValue("tw_yj_u_sys") != 0;
++	bool data = DataManager::GetIntValue("tw_yj_u_data") != 0;
++	DataManager::SetValue("ui_progress", 0);
++	if (!sd_ready())
++		return 1;
++	bool ok = true;
++	if (boot || system)
++		ok = restore_partitions(boot, system) && ok;
++	if (data)
++		ok = restore_data() && ok;
++	sync();
++	DataManager::SetValue("ui_progress", 100);
++	return ok ? 0 : 1;
++}
+diff --git a/yjunique.hpp b/yjunique.hpp
+new file mode 100644
+index 0000000..57e68a6
+--- /dev/null
++++ b/yjunique.hpp
+@@ -0,0 +1,20 @@
++/*
++	yoannjap: single backup kept up to date ("sauvegarde unique").
++	This file is part of TWRP/TeamWin Recovery Project (GPLv3 or later).
++*/
++
++#ifndef _YJUNIQUE_HPP
++#define _YJUNIQUE_HPP
++
++// Fills tw_yj_unique_date and tw_yj_unique_new for the GUI.
++void yj_unique_info();
++
++// Updates (or creates) the single backup of the selected parts:
++// tw_yj_u_boot, tw_yj_u_sys and tw_yj_u_data (password in tw_yj_unique_pass).
++// Returns 0 on success.
++int yj_unique_backup();
++
++// Puts the selected parts of the single backup back on the phone.
++int yj_unique_restore();
++
++#endif
