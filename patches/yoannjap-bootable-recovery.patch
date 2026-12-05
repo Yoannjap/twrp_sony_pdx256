@@ -1,5 +1,5 @@
 diff --git a/data.cpp b/data.cpp
-index c4674cd..7568f79 100644
+index c4674cd..f302d05 100644
 --- a/data.cpp
 +++ b/data.cpp
 @@ -755,7 +755,8 @@ void DataManager::SetDefaultValues()
@@ -21,17 +21,18 @@ index c4674cd..7568f79 100644
  	mPersist.SetValue(TW_TIME_ZONE_GUIOFFSET, "0");
  	mPersist.SetValue(TW_TIME_ZONE_GUIDST, "1");
  	mPersist.SetValue(TW_AUTO_REFLASHTWRP_VAR, "0");
-@@ -789,7 +790,8 @@ void DataManager::SetDefaultValues()
+@@ -789,7 +790,9 @@ void DataManager::SetDefaultValues()
  	mData.SetValue("tw_terminal_state", "0");
  	mData.SetValue("tw_background_thread_running", "0");
  	mData.SetValue(TW_RESTORE_FILE_DATE, "0");
 -	mPersist.SetValue("tw_military_time", "0");
 +	mPersist.SetValue("tw_military_time", "1");  // yoannjap: 24-hour clock by default
 +	mPersist.SetValue("tw_yj_theme_mode", "0");  // yoannjap: 0 = auto (Paris sun), 1 = light, 2 = dark
++	mPersist.SetValue("tw_yj_onehand", "1");  // yoannjap: 0 = full screen, 1 = one hand right, 2 = one hand left
  
  #ifdef TW_INCLUDE_CRYPTO
  	mPersist.SetValue(TW_USE_SHA2, "1");
-@@ -974,7 +976,31 @@ void DataManager::SetDefaultValues()
+@@ -974,7 +977,31 @@ void DataManager::SetDefaultValues()
  int DataManager::GetMagicValue(const string& varName, string& value)
  {
  	// Handle special dynamic cases
@@ -452,7 +453,7 @@ index 975b9f9..fc47792 100755
  protected:
  	void MatchList();
 diff --git a/gui/pages.cpp b/gui/pages.cpp
-index d970fda..a58c346 100755
+index d970fda..cda1c21 100755
 --- a/gui/pages.cpp
 +++ b/gui/pages.cpp
 @@ -52,6 +52,7 @@ extern "C" {
@@ -484,6 +485,26 @@ index d970fda..a58c346 100755
  	// init the loading context
  	LoadingContext ctx;
  
+@@ -1357,6 +1365,19 @@ int PageManager::LoadPackage(std::string name, std::string package, std::string
+ 		tw_w_offset = TW_W_OFFSET;
+ 		tw_h_offset = TW_H_OFFSET;
+ 		if (name != "splash") {
++			// yoannjap: one-handed layout (Settings > Screen). The whole interface is
++			// drawn smaller in the lower right (1) or lower left (2) part of the screen.
++			int oneHand = 1;
++			DataManager::GetValue("tw_yj_onehand", oneHand);
++			if (oneHand == 1 || oneHand == 2) {
++				int shrinkW = gr_fb_width() * 15 / 100;
++				int shrinkH = gr_fb_height() * 25 / 100;
++				tw_w_offset -= shrinkW;
++				tw_h_offset -= shrinkH;
++				tw_y_offset += shrinkH;
++				if (oneHand == 1)
++					tw_x_offset += shrinkW;
++			}
+ 			LoadLanguageList(NULL);
+ 			languageFile = LoadFileToBuffer(TWRES "languages/en.xml", NULL);
+ 		}
 diff --git a/gui/partitionlist.cpp b/gui/partitionlist.cpp
 index 75568b2..c5a01ac 100755
 --- a/gui/partitionlist.cpp
@@ -535,7 +556,7 @@ index 744a853..5458626 100755
  	{
  		rc = res_create_surface(TMP_RESOURCE_NAME, surface);
 diff --git a/gui/scrolllist.cpp b/gui/scrolllist.cpp
-index cdc6c9e..0f55815 100755
+index cdc6c9e..6fb3787 100755
 --- a/gui/scrolllist.cpp
 +++ b/gui/scrolllist.cpp
 @@ -26,6 +26,7 @@ extern "C" {
@@ -566,10 +587,10 @@ index cdc6c9e..0f55815 100755
 +		} else {
 +			// yoannjap: French item with its English original underneath
 +			int subH = twrpTruetype::gr_ttf_getMaxFontHeight(subFont);
-+			int top = yPos + (iconAndTextH - mFontHeight - subH) / 2;
++			int top = yPos + (iconAndTextH - mFontHeight - subH + subH / 6) / 2;
 +			gr_textEx_scaleW(textX, top, text, mFont->GetResource(), mRenderW, TOP_LEFT, 0);
 +			yj_subtitle_color();
-+			gr_textEx_scaleW(textX, top + mFontHeight, subtext, subFont, mRenderW, TOP_LEFT, 0);
++			gr_textEx_scaleW(textX, top + mFontHeight - subH / 6, subtext, subFont, mRenderW, TOP_LEFT, 0);
 +		}
  	}
  }
@@ -600,7 +621,7 @@ index cdc6c9e..0f55815 100755
  	}
  	return 0;
 diff --git a/gui/text.cpp b/gui/text.cpp
-index d081e0d..af4ae29 100755
+index d081e0d..fdccf47 100755
 --- a/gui/text.cpp
 +++ b/gui/text.cpp
 @@ -43,6 +43,7 @@ extern "C" {
@@ -629,7 +650,7 @@ index d081e0d..af4ae29 100755
  
  	// Load the placement
  	LoadPlacement(FindNode(node, "placement"), &mRenderX, &mRenderY, &mRenderW, &mRenderH, &mPlacement);
-@@ -115,16 +120,88 @@ int GUIText::Render(void)
+@@ -115,16 +120,89 @@ int GUIText::Render(void)
  
  	mVarChanged = 0;
  
@@ -651,7 +672,7 @@ index d081e0d..af4ae29 100755
 +		return 0;
 +	}
  
-+	int total = (int)lines.size() * mFontHeight + (english.empty() ? 0 : subH);
++	int total = (int)lines.size() * mFontHeight + (english.empty() ? 0 : subH - subH / 6);
 +	int top = mRenderY;
 +	if (mPlacement == CENTER || mPlacement == TEXT_ONLY_RIGHT)
 +		top = mRenderY - total / 2;
@@ -673,7 +694,8 @@ index d081e0d..af4ae29 100755
 +			gr_color(mSubColor.red, mSubColor.green, mSubColor.blue, mSubColor.alpha);
 +		else
 +			yj_subtitle_color();
-+		gr_textEx_scaleW(mRenderX, y, english.c_str(), subFont, maxWidth, linePlacement, maxWidth > 0 ? 1 : 0);
++		// the English line sits snugly under the French one (skip the blank top padding of its font)
++		gr_textEx_scaleW(mRenderX, y - subH / 6, english.c_str(), subFont, maxWidth, linePlacement, maxWidth > 0 ? 1 : 0);
 +	}
  	return 0;
  }
@@ -719,7 +741,7 @@ index d081e0d..af4ae29 100755
  int GUIText::Update(void)
  {
  	if (!isConditionTrue())
-@@ -161,6 +238,29 @@ int GUIText::GetCurrentBounds(int& w, int& h)
+@@ -161,6 +239,29 @@ int GUIText::GetCurrentBounds(int& w, int& h)
  	h = mFontHeight;
  	mLastValue = gui_parse_text(mText);
  	w = twrpTruetype::gr_ttf_measureEx(mLastValue.c_str(), fontResource);
@@ -732,7 +754,7 @@ index d081e0d..af4ae29 100755
 +		int subH = 0;
 +		Layout(fontResource, lines, english, subFont, subH);
 +		if (lines.size() > 1 || !english.empty()) {
-+			h = (int)lines.size() * mFontHeight + (english.empty() ? 0 : subH);
++			h = (int)lines.size() * mFontHeight + (english.empty() ? 0 : subH - subH / 6);
 +			w = 0;
 +			for (size_t i = 0; i < lines.size(); i++) {
 +				int lw = twrpTruetype::gr_ttf_measureEx(lines[i].c_str(), fontResource);
@@ -1340,7 +1362,7 @@ literal 0
 HcmV?d00001
 
 diff --git a/gui/theme/common/languages/fr.xml b/gui/theme/common/languages/fr.xml
-index 402ce88..af63470 100644
+index 402ce88..deab6c6 100644
 --- a/gui/theme/common/languages/fr.xml
 +++ b/gui/theme/common/languages/fr.xml
 @@ -8,8 +8,8 @@
@@ -1738,7 +1760,7 @@ index 402ce88..af63470 100644
          <string name="error_opening_strerr">Erreur d'ouverture: '{1}' ({2})</string>
          <string name="unable_locate_part_backup_name">Impossible de localiser la partition nommée: '{1}'</string>
          <string name="unable_find_part_path">Impossible de trouver la partition pour le chemin '{1}'</string>
-@@ -624,5 +624,164 @@
+@@ -624,5 +624,173 @@
          <string name="no_real_sdcard">Cet appareil n'a pas une vraie carte SD! Abandon!</string>
          <string name="cancel_sideload">Annulation du transfert par ADB...</string>
          <string name="change_fs_err">Erreur lors du changement du système de fichier.</string>
@@ -1901,10 +1923,19 @@ index 402ce88..af63470 100644
 +        <string name="yj_theme_auto">Automatique : sombre du coucher au lever du soleil</string>
 +        <string name="yj_theme_light">Toujours clair (Xperia)</string>
 +        <string name="yj_theme_dark">Toujours sombre (noir OLED)</string>
++        <string name="yj_slot">Slot actif : %tw_active_slot%</string>
++        <string name="yj_data_unlocked">Données déchiffrées : mémoire interne accessible</string>
++        <string name="yj_data_locked">Données encore chiffrées (Monter, Déchiffrer)</string>
++        <string name="yj_cpu">Température du processeur : %tw_cpu_temp% °C</string>
++        <string name="yj_hint">Appui long sur un élément pour voir son aide</string>
++        <string name="yj_layout_hdr">Disposition :</string>
++        <string name="yj_layout_right">Une main, à droite (en bas à droite)</string>
++        <string name="yj_layout_left">Une main, à gauche (en bas à gauche)</string>
++        <string name="yj_layout_full">Plein écran</string>
      </resources>
  </language>
 diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
-index 99eeef6..fa3e872 100755
+index 99eeef6..bf855a9 100755
 --- a/gui/theme/common/portrait.xml
 +++ b/gui/theme/common/portrait.xml
 @@ -9,6 +9,26 @@
@@ -1943,7 +1974,7 @@ index 99eeef6..fa3e872 100755
  		</style>
  
  		<style name="console">
-@@ -186,86 +206,208 @@
+@@ -186,86 +206,245 @@
  		<page name="main2">
  			<template name="page"/>
  
@@ -1962,19 +1993,56 @@ index 99eeef6..fa3e872 100755
  
 -			<button style="main_button">
 -				<placement x="%indent%" y="%row2a_y%"/>
++
++			<!-- yoannjap: status lines above the grid (read only) -->
++			<text style="text_m">
++				<placement x="%col1_x_left%" y="330"/>
++				<text>{@yj_slot=Active slot: %tw_active_slot%}</text>
++			</text>
++
++			<text style="text_m_accent">
++				<conditions>
++					<condition var1="tw_is_encrypted" var2="1"/>
++					<condition var1="tw_is_decrypted" var2="1"/>
++				</conditions>
++				<placement x="%col1_x_left%" y="420"/>
++				<text>{@yj_data_unlocked=Data decrypted: internal storage available}</text>
++			</text>
++
++			<text style="text_m_fail">
++				<conditions>
++					<condition var1="tw_is_encrypted" var2="1"/>
++					<condition var1="tw_is_decrypted" var2="0"/>
++				</conditions>
++				<placement x="%col1_x_left%" y="420"/>
++				<text>{@yj_data_locked=Data still encrypted (Mount, Decrypt Data)}</text>
++			</text>
++
++			<text style="text_m">
++				<condition var1="tw_no_cpu_temp" var2="0"/>
++				<placement x="%col1_x_left%" y="510"/>
++				<text>{@yj_cpu=Processor temperature: %tw_cpu_temp% °C}</text>
++			</text>
++
++			<text>
++				<font resource="font_s" color="%subtitle_color%"/>
++				<placement x="%col1_x_left%" y="620"/>
++				<text>{@yj_hint=Long press any item to see its help}</text>
++			</text>
++
 +			<!-- yoannjap: Xperia-style grid of round icons -->
 +			<image>
-+				<placement x="180" y="440" placement="4"/>
++				<placement x="180" y="1040" placement="4"/>
 +				<image resource="ic_install"/>
 +			</image>
 +
 +			<text style="icon_label">
-+				<placement x="180" y="530" placement="5"/>
++				<placement x="180" y="1125" placement="5"/>
  				<text>{@install_btn=Install}</text>
 +			</text>
 +
 +			<button>
-+				<placement x="10" y="290" w="340" h="340"/>
++				<placement x="10" y="900" w="340" h="300"/>
 +				<fill color="%transparent%"/>
 +				<highlight color="%highlight_color%"/>
 +				<help key="install_btn" title="{@install_btn=Install}"/>
@@ -1985,20 +2053,20 @@ index 99eeef6..fa3e872 100755
  				</actions>
  			</button>
 +			<image>
-+				<placement x="540" y="440" placement="4"/>
++				<placement x="540" y="1040" placement="4"/>
 +				<image resource="ic_wipe"/>
 +			</image>
  
 -			<button style="main_button">
 -				<placement x="%center_x%" y="%row2a_y%"/>
 +			<text style="icon_label">
-+				<placement x="540" y="530" placement="5"/>
++				<placement x="540" y="1125" placement="5"/>
  				<text>{@wipe_btn=Wipe}</text>
 -				<action function="page">wipe</action>
 +			</text>
 +
 +			<button>
-+				<placement x="370" y="290" w="340" h="340"/>
++				<placement x="370" y="900" w="340" h="300"/>
 +				<fill color="%transparent%"/>
 +				<highlight color="%highlight_color%"/>
 +				<help key="wipe_btn" title="{@wipe_btn=Wipe}"/>
@@ -2007,20 +2075,20 @@ index 99eeef6..fa3e872 100755
 +				</actions>
  			</button>
 +			<image>
-+				<placement x="900" y="440" placement="4"/>
++				<placement x="900" y="1040" placement="4"/>
 +				<image resource="ic_backup"/>
 +			</image>
  
 -			<button style="main_button">
 -				<placement x="%indent%" y="%row8_y%"/>
 +			<text style="icon_label">
-+				<placement x="900" y="530" placement="5"/>
++				<placement x="900" y="1125" placement="5"/>
  				<text>{@backup_btn=Backup}</text>
 -				<action function="page">backup</action>
 +			</text>
 +
 +			<button>
-+				<placement x="730" y="290" w="340" h="340"/>
++				<placement x="730" y="900" w="340" h="300"/>
 +				<fill color="%transparent%"/>
 +				<highlight color="%highlight_color%"/>
 +				<help key="backup_btn" title="{@backup_btn=Backup}"/>
@@ -2029,20 +2097,20 @@ index 99eeef6..fa3e872 100755
 +				</actions>
  			</button>
 +			<image>
-+				<placement x="180" y="910" placement="4"/>
++				<placement x="180" y="1300" placement="4"/>
 +				<image resource="ic_restore"/>
 +			</image>
  
 -			<button style="main_button">
 -				<placement x="%center_x%" y="%row8_y%"/>
 +			<text style="icon_label">
-+				<placement x="180" y="1000" placement="5"/>
++				<placement x="180" y="1385" placement="5"/>
  				<text>{@restore_btn=Restore}</text>
 -				<action function="page">restore</action>
 +			</text>
 +
 +			<button>
-+				<placement x="10" y="760" w="340" h="340"/>
++				<placement x="10" y="1160" w="340" h="300"/>
 +				<fill color="%transparent%"/>
 +				<highlight color="%highlight_color%"/>
 +				<help key="restore_btn" title="{@restore_btn=Restore}"/>
@@ -2051,20 +2119,20 @@ index 99eeef6..fa3e872 100755
 +				</actions>
  			</button>
 +			<image>
-+				<placement x="540" y="910" placement="4"/>
++				<placement x="540" y="1300" placement="4"/>
 +				<image resource="ic_mount"/>
 +			</image>
  
 -			<button style="main_button">
 -				<placement x="%indent%" y="%row13a_y%"/>
 +			<text style="icon_label">
-+				<placement x="540" y="1000" placement="5"/>
++				<placement x="540" y="1385" placement="5"/>
  				<text>{@mount_btn=Mount}</text>
 -				<action function="page">mount</action>
 +			</text>
 +
 +			<button>
-+				<placement x="370" y="760" w="340" h="340"/>
++				<placement x="370" y="1160" w="340" h="300"/>
 +				<fill color="%transparent%"/>
 +				<highlight color="%highlight_color%"/>
 +				<help key="mount_btn" title="{@mount_btn=Mount}"/>
@@ -2073,20 +2141,20 @@ index 99eeef6..fa3e872 100755
 +				</actions>
  			</button>
 +			<image>
-+				<placement x="900" y="910" placement="4"/>
++				<placement x="900" y="1300" placement="4"/>
 +				<image resource="ic_settings"/>
 +			</image>
  
 -			<button style="main_button">
 -				<placement x="%center_x%" y="%row13a_y%"/>
 +			<text style="icon_label">
-+				<placement x="900" y="1000" placement="5"/>
++				<placement x="900" y="1385" placement="5"/>
  				<text>{@settings_btn=Settings}</text>
 -				<action function="page">settings</action>
 +			</text>
 +
 +			<button>
-+				<placement x="730" y="760" w="340" h="340"/>
++				<placement x="730" y="1160" w="340" h="300"/>
 +				<fill color="%transparent%"/>
 +				<highlight color="%highlight_color%"/>
 +				<help key="settings_btn" title="{@settings_btn=Settings}"/>
@@ -2095,20 +2163,20 @@ index 99eeef6..fa3e872 100755
 +				</actions>
  			</button>
 +			<image>
-+				<placement x="180" y="1380" placement="4"/>
++				<placement x="180" y="1560" placement="4"/>
 +				<image resource="ic_advanced"/>
 +			</image>
  
 -			<button style="main_button">
 -				<placement x="%indent%" y="%row19_y%"/>
 +			<text style="icon_label">
-+				<placement x="180" y="1470" placement="5"/>
++				<placement x="180" y="1645" placement="5"/>
  				<text>{@advanced_btn=Advanced}</text>
 -				<action function="page">advanced</action>
 +			</text>
 +
 +			<button>
-+				<placement x="10" y="1230" w="340" h="340"/>
++				<placement x="10" y="1420" w="340" h="300"/>
 +				<fill color="%transparent%"/>
 +				<highlight color="%highlight_color%"/>
 +				<help key="advanced_btn" title="{@advanced_btn=Advanced}"/>
@@ -2117,20 +2185,20 @@ index 99eeef6..fa3e872 100755
 +				</actions>
  			</button>
 +			<image>
-+				<placement x="540" y="1380" placement="4"/>
++				<placement x="540" y="1560" placement="4"/>
 +				<image resource="ic_reboot"/>
 +			</image>
  
 -			<button style="main_button">
 -				<placement x="%center_x%" y="%row19_y%"/>
 +			<text style="icon_label">
-+				<placement x="540" y="1470" placement="5"/>
++				<placement x="540" y="1645" placement="5"/>
  				<text>{@reboot_btn=Reboot}</text>
 -				<action function="page">reboot</action>
 +			</text>
 +
 +			<button>
-+				<placement x="370" y="1230" w="340" h="340"/>
++				<placement x="370" y="1420" w="340" h="300"/>
 +				<fill color="%transparent%"/>
 +				<highlight color="%highlight_color%"/>
 +				<help key="reboot_btn" title="{@reboot_btn=Reboot}"/>
@@ -2139,17 +2207,17 @@ index 99eeef6..fa3e872 100755
 +				</actions>
 +			</button>
 +			<image>
-+				<placement x="900" y="1380" placement="4"/>
++				<placement x="900" y="1560" placement="4"/>
 +				<image resource="ic_help"/>
 +			</image>
 +
 +			<text style="icon_label">
-+				<placement x="900" y="1470" placement="5"/>
++				<placement x="900" y="1645" placement="5"/>
 +				<text>{@yj_help_btn=Help}</text>
 +			</text>
 +
 +			<button>
-+				<placement x="730" y="1230" w="340" h="340"/>
++				<placement x="730" y="1420" w="340" h="300"/>
 +				<fill color="%transparent%"/>
 +				<highlight color="%highlight_color%"/>
 +				<help key="yj_help_btn" title="{@yj_help_btn=Help}"/>
@@ -2181,7 +2249,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@select_file_from_storage=Select File from %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -358,12 +500,12 @@
+@@ -358,12 +537,12 @@
  		<page name="flash_confirm">
  			<template name="page"/>
  
@@ -2196,7 +2264,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@zip_queue_count=%tw_zip_queue_count% of max of 10 Files queued}</text>
  			</text>
-@@ -466,12 +608,12 @@
+@@ -466,12 +645,12 @@
  		<page name="flash_zip">
  			<template name="page"/>
  
@@ -2211,7 +2279,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>%tw_file%</text>
  			</text>
-@@ -489,18 +631,18 @@
+@@ -489,18 +668,18 @@
  		<page name="flash_done">
  			<template name="page"/>
  
@@ -2233,7 +2301,7 @@ index 99eeef6..fa3e872 100755
  				<condition var1="tw_operation_status" var2="0"/>
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@successful=Successful}</text>
-@@ -595,12 +737,12 @@
+@@ -595,12 +774,12 @@
  		<page name="flash_sleep_and_reboot">
  			<template name="page"/>
  
@@ -2248,7 +2316,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@install_reboot=Rebooting in %tw_sleep% second(s)}</text>
  			</text>
-@@ -643,12 +785,12 @@
+@@ -643,12 +822,12 @@
  		<page name="flashimage_confirm">
  			<template name="page"/>
  
@@ -2263,7 +2331,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@install_sel_target=Select Target Partition}</text>
  			</text>
-@@ -781,12 +923,12 @@
+@@ -781,12 +960,12 @@
  		<page name="confirm_action">
  			<template name="page"/>
  
@@ -2278,7 +2346,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text/>
  			</text>
-@@ -838,12 +980,12 @@
+@@ -838,12 +1017,12 @@
  		<page name="action_page">
  			<template name="page"/>
  
@@ -2293,7 +2361,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>%tw_action_text2%</text>
  			</text>
-@@ -885,12 +1027,12 @@
+@@ -885,12 +1064,12 @@
  		<page name="singleaction_page">
  			<template name="page"/>
  
@@ -2308,7 +2376,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>%tw_action_text2%</text>
  			</text>
-@@ -925,18 +1067,18 @@
+@@ -925,18 +1104,18 @@
  		<page name="action_complete">
  			<template name="page"/>
  
@@ -2330,7 +2398,7 @@ index 99eeef6..fa3e872 100755
  				<condition var1="tw_operation_status" var2="0"/>
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@successful=Successful}</text>
-@@ -1022,12 +1164,12 @@
+@@ -1022,12 +1201,12 @@
  		<page name="wipe">
  			<template name="page"/>
  
@@ -2345,7 +2413,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@factory_reset_hdr=Factory Reset}</text>
  			</text>
-@@ -1145,12 +1287,12 @@
+@@ -1145,12 +1324,12 @@
  				<action function="set">tw_wipe_list=</action>
  			</action>
  
@@ -2360,7 +2428,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@advanced_wipe_hdr=Advanced Wipe}</text>
  			</text>
-@@ -1204,12 +1346,12 @@
+@@ -1204,12 +1383,12 @@
  		<page name="formatdata">
  			<template name="page"/>
  
@@ -2375,7 +2443,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@format_data_hdr=Format Data}</text>
  			</text>
-@@ -1311,12 +1453,12 @@
+@@ -1311,12 +1490,12 @@
  		<page name="partitionoptions">
  			<template name="page"/>
  
@@ -2390,7 +2458,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@part_opt_hdr=Partition Options for: %tw_partition_name%}</text>
  			</text>
-@@ -1453,12 +1595,12 @@
+@@ -1453,12 +1632,12 @@
  		<page name="selectfilesystem">
  			<template name="page"/>
  
@@ -2405,7 +2473,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@change_fs_for_hdr=Change File System for: %tw_partition_name%}</text>
  			</text>
-@@ -1623,19 +1765,19 @@
+@@ -1623,19 +1802,19 @@
  				</actions>
  			</action>
  
@@ -2428,7 +2496,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="0" y="%row_tab_y%" w="%tab3_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -1738,7 +1880,7 @@
+@@ -1738,7 +1917,7 @@
  		<page name="multiuser_warning">
  			<template name="page"/>
  
@@ -2437,7 +2505,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@multiuser_warning_hdr=Multiuser Warning}</text>
  			</text>
-@@ -1781,19 +1923,19 @@
+@@ -1781,19 +1960,19 @@
  		<page name="backup_options">
  			<template name="page"/>
  
@@ -2460,7 +2528,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%tab3_col2_x%" y="%row_tab_y%" w="%tab3_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -1908,19 +2050,19 @@
+@@ -1908,19 +2087,19 @@
  		<page name="backupname2">
  			<template name="page"/>
  
@@ -2483,7 +2551,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="0" y="%row_tab_y%" w="%tab3_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -2024,12 +2166,12 @@
+@@ -2024,12 +2203,12 @@
  		<page name="backupencryption">
  			<template name="page"/>
  
@@ -2498,7 +2566,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@storage_hdr=Storage: %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -2066,7 +2208,7 @@
+@@ -2066,7 +2245,7 @@
  				</actions>
  			</button>
  
@@ -2507,7 +2575,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%tab3_col3_x%" y="%row_tab_y%" w="%tab3_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -2132,12 +2274,12 @@
+@@ -2132,12 +2311,12 @@
  		<page name="backupencryption2">
  			<template name="page"/>
  
@@ -2522,7 +2590,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@storage_hdr=Storage: %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -2174,7 +2316,7 @@
+@@ -2174,7 +2353,7 @@
  				</actions>
  			</button>
  
@@ -2531,7 +2599,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%tab3_col3_x%" y="%row_tab_y%" w="%tab3_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -2252,12 +2394,12 @@
+@@ -2252,12 +2431,12 @@
  		<page name="backup_run">
  			<template name="page"/>
  
@@ -2546,7 +2614,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>%tw_partition% Partition</text>
  			</text>
-@@ -2329,12 +2471,12 @@
+@@ -2329,12 +2508,12 @@
  				</actions>
  			</action>
  
@@ -2561,7 +2629,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@restore_sel_store_hdr=Select Backup from %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -2401,12 +2543,12 @@
+@@ -2401,12 +2580,12 @@
  				</actions>
  			</action>
  
@@ -2576,7 +2644,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@restore_sel_store_hdr=Select Backup from %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -2470,12 +2612,12 @@
+@@ -2470,12 +2649,12 @@
  		<page name="restore_decrypt">
  			<template name="page"/>
  
@@ -2591,7 +2659,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@restore_enc_backup_hdr=Encrypted Backup}</text>
  			</text>
-@@ -2550,12 +2692,12 @@
+@@ -2550,12 +2729,12 @@
  		<page name="try_restore_decrypt">
  			<template name="page"/>
  
@@ -2606,7 +2674,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@restore_try_decrypt=Encrypted Backup - Trying Decryption}</text>
  			</text>
-@@ -2594,12 +2736,12 @@
+@@ -2594,12 +2773,12 @@
  		<page name="restore_select">
  			<template name="page"/>
  
@@ -2621,7 +2689,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@restore_backup_date=Backup made on %tw_restore_file_date%}</text>
  			</text>
-@@ -2678,12 +2820,12 @@
+@@ -2678,12 +2857,12 @@
  		<page name="renamebackup">
  			<template name="page"/>
  
@@ -2636,7 +2704,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@rename_backup_hdr=Rename Backup}</text>
  			</text>
-@@ -2751,12 +2893,12 @@
+@@ -2751,12 +2930,12 @@
  		<page name="restore_run">
  			<template name="page"/>
  
@@ -2651,7 +2719,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>%tw_operation% %tw_partition%</text>
  			</text>
-@@ -2793,12 +2935,12 @@
+@@ -2793,12 +2972,12 @@
  		<page name="mount">
  			<template name="page"/>
  
@@ -2666,7 +2734,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@storage_hdr=Storage: %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -2898,12 +3040,12 @@
+@@ -2898,12 +3077,12 @@
  		<page name="usb_mount">
  			<template name="page"/>
  
@@ -2681,7 +2749,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@usb_storage_hdr=USB Storage}</text>
  			</text>
-@@ -2971,7 +3113,7 @@
+@@ -2971,7 +3150,7 @@
  		<page name="fastbootreboot">
  			<template name="page"/>
  
@@ -2690,7 +2758,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@reboot_hdr=Reboot}</text>
  			</text>
-@@ -3099,7 +3241,7 @@
+@@ -3099,7 +3278,7 @@
  		<page name="reboot">
  			<template name="page"/>
  
@@ -2699,7 +2767,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@reboot_hdr=Reboot}</text>
  			</text>
-@@ -3270,12 +3412,12 @@
+@@ -3270,12 +3449,12 @@
  		<page name="installapp">
  			<template name="page"/>
  
@@ -2714,7 +2782,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@reboot_install_app_hdr=Install TWRP App}</text>
  			</text>
-@@ -3334,7 +3476,7 @@
+@@ -3334,7 +3513,7 @@
  		<page name="system_readonly">
  			<template name="page"/>
  
@@ -2723,7 +2791,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@sys_ro_hdr=Unmodified System Partition}</text>
  			</text>
-@@ -3410,19 +3552,19 @@
+@@ -3410,19 +3589,19 @@
  		<page name="settings">
  			<template name="page"/>
  
@@ -2746,7 +2814,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="0" y="%row_tab_y%" w="%tab5_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -3504,19 +3646,19 @@
+@@ -3504,19 +3683,19 @@
  		<page name="settings_timezone">
  			<template name="page"/>
  
@@ -2769,7 +2837,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%tab5_col2_x%" y="%row_tab_y%" w="%tab5_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -3616,19 +3758,19 @@
+@@ -3616,19 +3795,19 @@
  		<page name="settings_screen">
  			<template name="page"/>
  
@@ -2792,12 +2860,12 @@ index 99eeef6..fa3e872 100755
  				<placement x="%tab5_col3_x%" y="%row_tab_y%" w="%tab5_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -3673,6 +3815,15 @@
+@@ -3673,6 +3852,24 @@
  				</actions>
  			</slidervalue>
  
 +			<listbox style="listbox">
-+				<placement x="%indent%" y="%row14_y%" w="%content_width%" h="420"/>
++				<placement x="%indent%" y="%row12_y%" w="%content_width%" h="380"/>
 +				<text>{@yj_theme_hdr=Theme:}</text>
 +				<data name="tw_yj_theme_mode"/>
 +				<listitem name="{@yj_theme_auto=Automatic: dark from sunset to sunrise}">0<action function="reload"/></listitem>
@@ -2805,10 +2873,19 @@ index 99eeef6..fa3e872 100755
 +				<listitem name="{@yj_theme_dark=Always dark (OLED black)}">2<action function="reload"/></listitem>
 +			</listbox>
 +
++			<listbox style="listbox">
++				<placement x="%indent%" y="1350" w="%content_width%" h="420"/>
++				<text>{@yj_layout_hdr=Layout:}</text>
++				<data name="tw_yj_onehand"/>
++				<listitem name="{@yj_layout_right=One hand, right (lower right)}">1<action function="reload"/></listitem>
++				<listitem name="{@yj_layout_left=One hand, left (lower left)}">2<action function="reload"/></listitem>
++				<listitem name="{@yj_layout_full=Full screen}">0<action function="reload"/></listitem>
++			</listbox>
++
  			<action>
  				<touch key="home"/>
  				<action function="page">main</action>
-@@ -3687,19 +3838,19 @@
+@@ -3687,19 +3884,19 @@
  		<page name="settings_vibration">
  			<template name="page"/>
  
@@ -2831,7 +2908,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%tab5_col4_x%" y="%row_tab_y%" w="%tab5_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -3744,19 +3895,19 @@
+@@ -3744,19 +3941,19 @@
  		<page name="settings_language">
  			<template name="page"/>
  
@@ -2854,7 +2931,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%tab5_col5_x%" y="%row_tab_y%" w="%tab5_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -3787,7 +3938,7 @@
+@@ -3787,7 +3984,7 @@
  		<page name="copylog">
  			<template name="page"/>
  
@@ -2863,7 +2940,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@copying_log=Copy Logs to SD Card}</text>
  			</text>
-@@ -3832,7 +3983,7 @@
+@@ -3832,7 +4029,7 @@
  		<page name="advanced">
  			<template name="page"/>
  
@@ -2872,7 +2949,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@advanced_hdr=Advanced}</text>
  			</text>
-@@ -4017,12 +4168,12 @@
+@@ -4017,12 +4214,12 @@
  		<page name="partsdcardsel">
  			<template name="page"/>
  
@@ -2887,7 +2964,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@part_sd_hdr=Partition SD Card}</text>
  			</text>
-@@ -4081,12 +4232,12 @@
+@@ -4081,12 +4278,12 @@
  		<page name="partsdcard">
  			<template name="page"/>
  
@@ -2902,7 +2979,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@part_sd_hdr=Partition SD Card}</text>
  			</text>
-@@ -4200,12 +4351,12 @@
+@@ -4200,12 +4397,12 @@
  		<page name="repackselect">
  			<template name="page"/>
  
@@ -2917,7 +2994,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@select_file_from_storage=Select File from %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -4251,25 +4402,25 @@
+@@ -4251,25 +4448,25 @@
  		<page name="repackconfirm">
  			<template name="page"/>
  
@@ -2947,7 +3024,7 @@ index 99eeef6..fa3e872 100755
  				<condition var1="tw_repack_kernel" var2="0"/>
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@repack_ramdisk_confirm=Install Recovery?}</text>
-@@ -4353,12 +4504,12 @@
+@@ -4353,12 +4550,12 @@
  		<page name="filemanagerlist">
  			<template name="page"/>
  
@@ -2962,7 +3039,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fm_sel_file=Select a File or Folder}</text>
  			</text>
-@@ -4410,12 +4561,12 @@
+@@ -4410,12 +4607,12 @@
  		<page name="filemanageroptions">
  			<template name="page"/>
  
@@ -2977,7 +3054,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fm_choose_act=Choose Action}</text>
  			</text>
-@@ -4561,12 +4712,12 @@
+@@ -4561,12 +4758,12 @@
  		<page name="choosedestinationfolder">
  			<template name="page"/>
  
@@ -2992,7 +3069,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fm_sel_dest=Select Destination Folder}</text>
  			</text>
-@@ -4607,12 +4758,12 @@
+@@ -4607,12 +4804,12 @@
  		<page name="filemanagerrenamefile">
  			<template name="page"/>
  
@@ -3007,7 +3084,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fm_rename_hdr=Rename} %tw_fm_type%</text>
  			</text>
-@@ -4662,12 +4813,12 @@
+@@ -4662,12 +4859,12 @@
  		<page name="filemanagerrenamefolder">
  			<template name="page"/>
  
@@ -3022,7 +3099,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fm_rename_hdr=Rename} %tw_fm_type%</text>
  			</text>
-@@ -4717,12 +4868,12 @@
+@@ -4717,12 +4914,12 @@
  		<page name="filemanagerchmod">
  			<template name="page"/>
  
@@ -3037,7 +3114,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fm_set_perms_hdr=Set Permissions}</text>
  			</text>
-@@ -4771,12 +4922,12 @@
+@@ -4771,12 +4968,12 @@
  		<page name="filemanagerconfirm">
  			<template name="page"/>
  
@@ -3052,7 +3129,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@confirm_action=Confirm Action}</text>
  			</text>
-@@ -4825,12 +4976,12 @@
+@@ -4825,12 +5022,12 @@
  		<page name="filemanageraction">
  			<template name="page"/>
  
@@ -3067,7 +3144,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>%tw_fm_text1%</text>
  			</text>
-@@ -4886,12 +5037,12 @@
+@@ -4886,12 +5083,12 @@
  				<action function="page">decrypt_pin</action>
  			</action>
  
@@ -3082,7 +3159,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@decrypt_data_hdr=Decrypt Data}</text>
  			</text>
-@@ -4949,12 +5100,12 @@
+@@ -4949,12 +5146,12 @@
  		<page name="decrypt_pattern">
  			<template name="page"/>
  
@@ -3097,7 +3174,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@decrypt_data_hdr=Decrypt Data}</text>
  			</text>
-@@ -5025,12 +5176,12 @@
+@@ -5025,12 +5222,12 @@
  		<page name="decrypt_pin">
  			<template name="page"/>
  
@@ -3112,7 +3189,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@decrypt_data_hdr=Decrypt Data}</text>
  			</text>
-@@ -5088,12 +5239,12 @@
+@@ -5088,12 +5285,12 @@
  		<page name="trydecrypt">
  			<template name="page"/>
  
@@ -3127,7 +3204,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@decrypt_data_trying=Trying Decryption}</text>
  			</text>
-@@ -5132,12 +5283,12 @@
+@@ -5132,12 +5329,12 @@
  		<page name="canceldecrypt">
  			<template name="page"/>
  
@@ -3142,7 +3219,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@refresh_sizes_btn=Refresh Sizes}</text>
  			</text>
-@@ -5182,7 +5333,7 @@
+@@ -5182,7 +5379,7 @@
  
  			<template name="keyboardtemplate"/>
  
@@ -3151,7 +3228,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="0" y="%navbar_y%" w="%screen_width%" h="%navbar_height%" />
  			</fill>
  
-@@ -5295,7 +5446,7 @@
+@@ -5295,7 +5492,7 @@
  		<page name="fastboot">
  			<template name="page"/>
  
@@ -3160,7 +3237,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@fastboot_button=Fastboot}</text>
  			</text>
-@@ -5336,12 +5487,12 @@
+@@ -5336,12 +5533,12 @@
  		<page name="sideload">
  			<template name="page"/>
  
@@ -3175,7 +3252,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@adb_sideload_hdr=ADB Sideload}</text>
  			</text>
-@@ -5387,12 +5538,12 @@
+@@ -5387,12 +5584,12 @@
  		<page name="fixcontexts">
  			<template name="page"/>
  
@@ -3190,7 +3267,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fix_contexts_hdr=Fix Contexts}</text>
  			</text>
-@@ -5487,7 +5638,7 @@
+@@ -5487,7 +5684,7 @@
  				</actions>
  			</button>
  
@@ -3199,7 +3276,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="0" y="row25_y" w="%screen_width%" h="%navbar_height"/>
  			</fill>
  
-@@ -5570,7 +5721,7 @@
+@@ -5570,7 +5767,7 @@
  				</actions>
  			</button>
  
@@ -3208,7 +3285,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="0" y="row25_y" w="%screen_width%" h="%navbar_height"/>
  			</fill>
  
-@@ -5631,7 +5782,7 @@
+@@ -5631,7 +5828,7 @@
  		<page name="decrypt_users">
  			<template name="page"/>
  
@@ -3217,7 +3294,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@decrypt_users=Decrypt Users}</text>
  			</text>
-@@ -5670,12 +5821,12 @@
+@@ -5670,12 +5867,12 @@
  		<page name="changeTwrpFolder">
  			<template name="page"/>
  
@@ -3232,7 +3309,7 @@ index 99eeef6..fa3e872 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@change_twrp_folder_btn=Change TWRP folder}</text>
  			</text>
-@@ -5780,7 +5931,7 @@
+@@ -5780,7 +5977,7 @@
  				<placement x="%center_x%" y="%row3_y%" placement="5"/>
  				<text>{@restore_with_pin_password2=PIN/Password should be disabled before restore}</text>
  			</text>
@@ -3241,7 +3318,7 @@ index 99eeef6..fa3e872 100755
  				<condition var1="tw_crypto_pwtype" var2="1"/>
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@restore_pin_password=Restore While PIN/Password Enabled?}</text>
-@@ -5798,7 +5949,7 @@
+@@ -5798,7 +5995,7 @@
  				<text>{@restore_with_pattern2=Pattern should be disabled before restore}</text>
  			</text>
  
@@ -3250,7 +3327,7 @@ index 99eeef6..fa3e872 100755
  				<condition var1="tw_crypto_pwtype" var2="2"/>
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@restore_pattern=Restore While Pattern Enabled?}</text>
-@@ -5816,7 +5967,7 @@
+@@ -5816,7 +6013,7 @@
  				<text>{@restore_with_pin2=PIN should be disabled before restore}</text>
  			</text>
  
@@ -3259,7 +3336,7 @@ index 99eeef6..fa3e872 100755
  				<condition var1="tw_crypto_pwtype" var2="3"/>
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@restore_pin=Restore While PIN Enabled?}</text>
-@@ -5841,5 +5992,75 @@
+@@ -5841,5 +6038,75 @@
  				</actions>
  			</action>
  		</page>
@@ -3337,10 +3414,10 @@ index 99eeef6..fa3e872 100755
  </recovery>
 diff --git a/gui/theme/portrait_hdpi/help.xml b/gui/theme/portrait_hdpi/help.xml
 new file mode 100644
-index 0000000..6327db2
+index 0000000..8a84286
 --- /dev/null
 +++ b/gui/theme/portrait_hdpi/help.xml
-@@ -0,0 +1,606 @@
+@@ -0,0 +1,623 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- Aide de TWRP yoannjap : appui long sur un élément. Clé = identifiant du libellé.
 +     Une clé peut en regrouper plusieurs (séparées par des virgules).
@@ -3363,6 +3440,8 @@ index 0000000..6327db2
 +Les actions dangereuses demandent toujours de faire glisser un curseur : tant que vous ne glissez pas, rien n'est modifié.
 +
 +Le thème passe tout seul en noir OLED entre le coucher et le lever du soleil (heure de Paris). Vous pouvez le forcer dans Paramètres, onglet Écran.
++
++Par défaut, l'interface est regroupée en bas à droite pour être utilisée d'une main ; Paramètres, onglet Écran, rubrique Disposition, pour la mettre en plein écran ou à gauche.
 +</item>
 +
 +<item key="logo,nav_home">
@@ -3374,9 +3453,24 @@ index 0000000..6327db2
 +</item>
 +
 +<item key="nav_console">
-+Affiche le journal : la liste des messages de TWRP (actions faites, erreurs en rouge).
++Le carré de la barre de navigation affiche le journal : la liste des messages de TWRP (actions faites, erreurs en rouge).
 +Touchez le bas de l'écran pour le refermer.
 +Pour l'envoyer à Claude : Avancé, puis Copier le journal.
++</item>
++
++<item key="yj_layout_right,yj_layout_left,yj_layout_full,list:tw_yj_onehand,yj_layout_hdr">
++Disposition de l'interface :
++- Une main, à droite : toute l'interface est réduite d'environ 15 % et placée en bas à droite, à portée du pouce droit ; une grande horloge occupe le haut de l'écran.
++- Une main, à gauche : pareil, en bas à gauche.
++- Plein écran : l'interface occupe tout l'écran.
++Le changement s'applique immédiatement.
++</item>
++
++<item key="yj_slot,yj_data_unlocked,yj_data_locked,yj_cpu,yj_hint">
++Lignes d'information (rien à toucher) :
++- le slot sur lequel le téléphone démarre (A ou B) ;
++- l'état des données : déchiffrées (mémoire interne lisible) ou encore chiffrées ; dans ce cas, Monter puis Déchiffrer les données ;
++- la température du processeur.
 +</item>
 +
 +<!-- ============================== Accueil ============================== -->
@@ -3948,66 +4042,51 @@ index 0000000..6327db2
 +
 +</help>
 diff --git a/gui/theme/portrait_hdpi/images/back.png b/gui/theme/portrait_hdpi/images/back.png
-index 7369e2baa41fe4fa7b39cff33b3f2f2f4bdbb004..6c8ddfe471088d676488b0055375854dad10863f 100644
+index 7369e2baa41fe4fa7b39cff33b3f2f2f4bdbb004..a4aff8068b0aa28a406bbe525c93993b5d79dfa5 100644
 GIT binary patch
-literal 1851
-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
+delta 1058
+zcmbQt@s4AHaypBtr;B4q#jUq@_xFpWO0a+UKJ(_@y|+`}r#KfKC=_KZp4;l=s>u5w
+ze!)^TwXlDzQe2&LJEf#^)@@yE5_T=(#-tb(mFnrOO}kSkKRsk*{rMJ$Qj=Sc{h?aB
+ztEua&^FEz5eqWxat~zm}%)|ri^*@{~pP#T4S7Wr%RydXZmxrUhLWC<iI{I|^`+I+@
+zs;htdCVnj1Aoi)8d6B4~rP8a586_+4zmJ#aVS7LO%<09cEPE0xL^PL*2!56}&y%sQ
+z`SBrruHW;wH*=<ym6vA=3kltjd#1Ux<oCC?<;st|w%@k3lk1<|kx{jG-fJ(9f`Iz%
+z?Hw6PN&7Z$F5Y!DtM=yWuX;YqFPq5qzh0zqYR+ay)pQ}53(Y4xGS<cIy|u6S`8oHu
+zWxv~x9zDwa_+v#}XsBM-A;zV?P0dl+ZZ30!R&C$D{d}3#T>V{l-`zZ!GAV6yq^#gN
+zMa6@Tcjbb-TwSi1=iiHY`Th6&B~$D)PH)<~eS5vRzvfiI#A*Q{nGek;t4yR~wYnaC
+z&f8vHWh1wIS>~)o8ZqWhOk1C=-<lR0nps}HU9W4APS+vJX%igQ{@fj9Y&k<jXoczg
+z=<HcRL5+*9g=8m9c39gv0TX+Iq>rdIMhPo6MhUmHfN}8JdYD?zpvF(vU0sTQetJ4B
+zN_aNQd8_)4hXoaNnVByy`z`<ctHdfaJ8ANR?cFY`uU45V#jReYb@ut^Tle`C4?e!#
+zGbL#6wr$_8?ydfA_G;I^vdYSxF%c0Rb3Wf`5fEC^al-QXrz<Oi?bohbx9{tNgU#hi
+zNhT6JQI^lup4Z=*A>`x~aK-Yu((@P@>#{eq_wL<mzU=bLXOA8wZQQaY#KbpwwSxyo
+zSBBD}la|w^rKJ}ycJJR89(wiYu65h{WGpXvX)axsnIp=<nJD;G|NqCEQPI)A-~Idh
+zJAK*Zms87j$A10&cTwgntLkEXr$d&mE@z6*Jv}*DU48ZH)$-w?rS*As^FfIzHFDZT
+z6W`n*4$j1n6{{oS<M-FSy|uOY_wV2G+it%-dFqtc%;I&kmu(FF@aXys!6nn*U3@zw
+z=+@1fmUr{E+s8*l>@b;q_R`^Y{^$RX9S*mAzU=yI(ciy+Kfiwc`u_Sy)p{E|KiF3;
+zQ+hh*w6MBg&Ps1Vp%oBZ4`T?e@D6O8bY-blz-*RRL8Y2bOqf_J;8NpC@6ZKioL82<
+z3Q}Zz71YA=KOk00Ffvw4<-yL<%+*&{@yl9;?D)%YNw|G#e|&_E4BvSlwaN1BhaVnY
+zUe7M`W<kfCV(q0<%*@Tj^Y8BZdWvuHd0+O5U%D?C>UV|SPylC2Hi>`U_RODE-hPQJ
+Td%KB&fq}u()z4*}Q$iB}(jN%}
 
-literal 1043
-zcmeAS@N?(olHy`uVBq!ia0y~yVB}<AU})fAV_;yASTN@R0|NtRfk$L90|W1M5N34J
-zm|elZz#v)T8c`CQpH@<ySd_|8US6)3nU`IhoLG>mmtT}V`<;yx0|WB{PZ!6K3dXm0
-zO(&?h3$tDLHPi9TnVxAgPKq9W_vGoCzJubMpUjgn+>!Ln`Hasz8AIdbQkT<Kv-XL8
-z+ao^lv~^rv;M~ihu?)n52j6pwii-AjSS-JG**NXYj~&-;Z+*AkG(9QlQ9P@JfARBk
-zf6LS6#UFmKIqJUt;<%m;SuTUHe-ma-7W^0`%%Xf{_Es|uhyPd8?r*>L*!Oe!8f&f#
-z@iTX3y4<;8^2h7i_QMYgJ~MssHm*2xW^>l$`g<n7O<pfy`f~W9yZqnfXXe~IBW%@j
-z!1rv{!n(LUJ@@BFEf7B=%eUfdNP9trof4n++A}uUnf2HI>|xj+FSyY)E$+Ue%)P!2
-z*R!h@hd3?TFTnTz{F&}7<$A*;i<-#nkDcoCe%!w#By_<!eQxQs`Qb_L3f$B3qN1Fb
-zs<e#xSM~lrv*O`|nf<)&hikpOJ-&#4i_E!M`0hhi+POc4?-W$3xcn?0wuIi=d3d^V
-z+u`)H_pkr*&*bcsYno}C{%`4A>piAP7B$z`m?$MZz9b~{w{7R)Vp%<1xszx1f=m-}
-zIdW~Q=KEIyeCt!5o!NZO>UIB8At77V!w(Ctew+4Uy*p34|LmR4#d<E8oSpNUIxKdY
-zJz`({?!=nX+_ZJkQBI5QZ@B(w6W?^P?<vpTEmc+d#m{J%KBb_eV|tcsY?M=yO@j6J
-z`0USn_cb;ASdw|J<45(%mLn349TrKf#qHWkNpCL+2|Z?4+?XNB_%X!gP0Tb$kA?{q
-zM#kkrLZ_Ma%=fJ<J$mKJm8fK4p@xI17xpTq_x}>h_*-*DqKzd$`okqX^I%@K=DWvq
-zR2t6Ax%qV4n~oi6fAUVVE%#fS)-3*^I9GJO&eA`Q9y;O{C20l{Z*Kmdz#tQUUDjg4
-zF~=PTG<f%fepmkLZgI=cqoMt?%aMDw9GnM||1t3Mu+>f7aAVQqJ&)dYL|n09D%j)1
-z^oG@P!L?x7LyvxTSmg9LF=d3YZ{3()Iw$;&i433l`7_<qKmHEpzMwBGEc`z!oNc~&
-zuif0P4q>hf{>=vyHm5B$=$-ImTV*fPm%6x(`D>4dE2-q^AGq<uInB@QNVYQD5$WLI
-z;Md{_drY1Oq&)k1)~^34%aQKG4-0-X^?Xe<f4%ka+2vWaA+O(_*|WZG-en%U(<Y3>
-b=9dHfiGO%@M?YLS0i?sz)z4*}Q$iB}I+w>{
+delta 955
+zcmV;s14R7p2$KkqBYyx1a7bBm000fw000fw0YWI7cmMzZ8FWQhbW?9;ba!ELWdL_~
+zcP?peYja~^aAhuUa%Y?FJQ@H11E5JnK~#7F?cFtyBu5hl(E6D{%*>3In8_8x?&RgH
+zj=>kR<enTcxMKE0%uJpfF*9RzM9Vswz7_Vo7m>?5UVc%X(*jjpk&zscpbdZE_iS=<
+za=nN+r`FRmX3Y4w*4wr2uQg|4V&Y!~7*BKO&i!|0o?pY@vs&LTqh5@N9SSg3{*alI
+z5%F3R1S8a&wKga~|J7#Sx7OoL^LMN}3eaDfxoJe)*fjh~*0;mqaPtE6OEY-P%(H5f
+zf8I3vH0z`S^uy6dAN{AyoY{ZO6FP*zP0ebdeqOwc-=A8b7t9?FsP$BbaCkl<4lAw9
+zJZoux*ZjNyzh4otMP^>#AspV0h(*n+qf|nozYq@p&&-QzBY!bsIDA=a@rfs%_}|hJ
+z63|0uopsiqS7PpPM`mtXT0#PPDl-qNjr+`~;gFe+4Tr;hN=r!e7xsTyY}s+{@M>nx
+z{BiCeBzg)?IN^j<+PTA*BZk9g&EMDhPiYB>9)g)OXa1#~JG?bwIDFTvG$LZ-(h?H=
+zhPlIY9WE^%$;`b<OGxw-M8wv$DevkK4zFb9%(Koq>yM=p5<LaO;c(UVmguiX42Msf
+zxkGa<L}>|$o`Q%txi){|2cz!DtaWW>u3K6{qTjIB;<65x7WZW4?xiIp`VRpyXOwV=
+zh?i;|U0On7JYYNbUu*NdzJh@Gq-oBG_<N~@#2A5yIAR5Jhbtmt?a~qw;|C$JXc+<V
+zR7C7tmO)5>ka#jPcM=lI11>kdsddHF)YMvI6B2;ICD6SgXODmS7HIu^)EI^YP#f^l
+zE;myR27}$kEF^%;oZ02J?1;E#{BFwzr%tVAgBS2~Z55v^rTjriEEhO*W-u7++5eCL
+z9ADQRIFQCcxWFh4yjAxj^+!0`PDp@<^F+knJqQWFWBvdS3<iFcu-KyGyyESMSkycM
+zaJ)hS>;*ZX)>D5S!s7XeIBbkU0%%qTwXtV)oLAg591b_n%!`-t`%??hFB20J|7uqT
+zpEr#@or;JP3eZo3!C<pyr7(?<__leC0`z`fv2U%%S0W^CFTmLNLuO7!#A_o4#2Zsn
+zQ|lLCyfo)fWajzJK9A)D#EZk>aQgy`^<g*bwZqM)YJCn=>+Q_EuYR7>3_i;=0g;g$
+dk)R9~zz<>k47*$5sgM8w002ovPDHLkV1g9V%(DOh
 
 diff --git a/gui/theme/portrait_hdpi/images/backspace.png b/gui/theme/portrait_hdpi/images/backspace.png
 index cc84f7a4e71d88196f89b6c228b144bebbebdd84..4bf98ba1139be93a065c37ae39d1df1492b65585 100644
@@ -4371,32 +4450,40 @@ literal 0
 HcmV?d00001
 
 diff --git a/gui/theme/portrait_hdpi/images/console.png b/gui/theme/portrait_hdpi/images/console.png
-index 13fce5c5f52fbece40da66d94bf69392cdba0d1c..31d949816b692cdcd51ea9d17356232f03636dd9 100644
+index 13fce5c5f52fbece40da66d94bf69392cdba0d1c..a65f4bc8ccbf7c58ad1511db6882edab2a770cd5 100644
 GIT binary patch
-delta 531
-zcmdnX@`YuBvNw~pr;B4q#jUq@46{NVCE6aA=jreS@+=AP-u{4TO>C3&1v~BwsyhU;
-zuO}#aCO<S{;dV?iG86Vl7W8rAv*C}~@pO)L`M=NS=Nt~7xKN{>p}@EJoZ)ksV`pLw
-zGH+`OR44a*{#v_zru{7m@#&A(>m8H0oO9@{XxCrM=aYH+eqMO<Qf0@{vf8uP3%_o=
-z6?%VlcW=z0?pGUr#q3>Qw}#KzeW6D|aCDF5^TMx%x*Gy*?_7}ix9;4k#jk?DK6_=x
-z;@b58g~Bn3;&YV&wQJ|CXWd?ZJ3#!RRQ}b<uRE$tk6G-kI(F#qmjnJAR_?qN-<`9a
-z>(4#0*Y~8pH)`GuD}DaYPISiW&I9MS&bMFnZ;f73_WaGSGQY01ihQoKP1=ex@4!>1
-zUjeqO<JL3Tn{P^;6Q1X_{OWGQW9u!SpPSiY%$fIm&ZE??8Oh}jH+CJJUdmx@bCaPy
-zU-#c@tDNFep*shaZoj%yd0U793_OfPEB%>HhBTyTl?Zt(^D>&M)R?kLC0G;85&fj1
-z670Fm$!ID_Y~f@Nqp2xcb37Gha!v4Q^<z32V#NV5M&V@06I)J|V8%%+FL)}<)H)f`
-z#WHE-B%h@oV9p7}$rF53XL6kknY0pzITIIZNHDB>tl$0bzxo`T=h7f^Jzf1=);T3K
-F0RRZ6^x*&i
+delta 944
+zcmV;h15f<D1da%hBVq&9Nkl<Zc-rmVKX02w9KiAWJ?EyjX(2>vqr}4LP{hX6i47ry
+zcqa&n4Z)aZWQf$hfi7&3cmphjg^3Xah_nMq(@Mx{C6qe;lRE|+#L_Xg6Fwg)OP1&K
+zoc+x`_e8psk)bGm0000ks&ES~uUhNe<~Jg$I}R5l3=bbZY|S$ev+L$sYhwm3pO#y2
+zdF<`&<%l><DNR#K>BWl|Z$5wiyf#g9F2N|J)LXZ1rIgZNv+Jf>>)9CaxWSUGAex9M
+z`}_MhuV26ZX+(THnM`h%QqFabbIvvA{H&Dn!(=kK-|zQ-f2y^H#}AQU2?O!?@#BxW
+z-R^^H*RE}zoSdZbc$^~Qysw>FtyXHc+i5r)PNvi87n_@#_ftxZ6@^H!9D&FYar)@d
+zqYu~C*1jE$Mrkw}O(UY2<NVf?Qi+IWeSN)o`t<3}*4EZtj~*hylDxfm^5n@{MEsm{
+zzBwL`OGM;<1&ycXoTpc>UTwX6`SSgKzyG~ZTzqz;FZldLM6I=cwz|5yJ{pZq7Zr%v
+zYtWcZr%kKXij>mb?d|Pmw#vXtf(5Q5^1;EukKJzf-QjRpQc8Kz!-|L$5u=pSJH1}-
+zkFz}!GiD{hoC6UN_2A&(^@!M-OeV1;|ECb8l-h28x7)SWxBW2^2^JrVx~xn3TC3HA
+zNB|-Mhy;L003rd11RxTCNB|-Mhy)-KfJgv{1RxTCNB|-Mhy)-KfJgu$0U#29NB|=7
+zzgLY5ks!V5XuXtD{^$6Or5aa?h?W@=2^N3M-!P^0XRFm(nnQXbBF5wKq-mNXD+-Zd
+zabLuLno?@|{r)he^j)XZiIh@VhEu!R?RFZE$NNV|N59XGBXp9NNU+Ff{-$YmkB^T}
+zbIxbS{w>n9+wDfvG+*7hb7$f+CK4=mHBoA<x!3FcIvR~Wzj5P6YxcX-IWO^Rt+muz
+z#~T|PD}%w{n_jQ?b*(i=#HpFO*la9a{7{^K)>@m0xOaGX_(rGGxtnuN$H&L1lv3t2
+zhNjc$M7P^r84Lz{wboB&k+K(Y89rlf!R6V+jEH)8c=*A}%F36el=rS&x$@dP-eQbK
+zqiNGLzm!t$ZES2j`0sekj7YFtq4;-sKNt+&Dy7^$IXOAM&4=kUt*)-7ob$8Y-QC|M
+zc6N5k?2Stj2v|~kdwcopi@JzNnE|*Uwzs#NT5F!uPqU~n0g<678UO&mtNjgcWyU0t
+SX%Hg-0000<MNUMnLSTY;F5;O0
 
-delta 479
-zcmV<50U-YL1ib{1BYyx1a7bBm000fw000fw0YWI7cmMzZ8FWQhbW?9;ba!ELWdL_~
+delta 481
+zcmV<70UrL22)zW5BYyx1a7bBm000fw000fw0YWI7cmMzZ8FWQhbW?9;ba!ELWdL_~
 zcP?peYja~^aAhuUa%Y?FJQ@H10m?~4K~#7F?c6o86j2lg;EP*?+X@Kr6pwI;p7l9T
-z)-ih^CBkJH$U2Z1cc;7RCAjz8;QOlnnsoG^mUC~Re*gdg0FiYfk$?q%WahSrxYg!;
-zn~xQydtSG?=UIS$Ma1gNe9-+EYtQWSTwQ?vWaeb;<?uyOOctOgO5)o9ryGC^mjD0&
-z00000Q&UrGGxJ!}G^hGXW*%rC7niyLnb}0dt0B!o+-VDHQ>hb>nH#!-81h8rjZ!Bd
-zB97EBS$XQzsd=SJpd_|`R8SK4O4UG7TpMCRd}uRK>IDo2gZY^`6A>3P^J-sdn&wPq
-z?k+t500000007(q?Ku%~uFYsEWljMMQ~e;P3t%k!2YEj}KEAO47I^(2I}2c`_;>Pf
-zY;0^<0c<++jXZ6d=1>7_U-xA)^YG;4<cb0S000000Py=Vb6Z3++-mc_(y7btdEM%s
-zX94;Z5vw!vLHA><J+seqbpiU5nUl4b!xu#{S%Cg13Bc(F;KC)5aVC*~1sME4p8#)V
-VB^B~gO5^|l002ovPDHLkV1ipV&Vc{`
+z)-ih^CBkJH$U2Z1cc;7RCAjz8;QOlnnsoG^mUC~Re*gdg0F%`NA(5a4e`Myih`80}
+zeVdOJrh8tuy60JdenrIU%zV)O7;De$^ITnk{$%E4?d9-AQA`$~CraYm0H+&(3zq-@
+z0000008>*_Ycum$(=@00N@gBt9~YOp0h!rE#H%6ALfmN!YE!8bkeM60f*A5d<&9D&
+zAR>;`Fj;x()Tw!;N}wdRe^gKs_e#}3QCu5hL40U4QR)Q@27~#TITH~VGxKU+X`1Ft
+zX6`OM000000002o0_`~wajwm1DP>Lp3{(9erwd>#`v-YHK0dy&02X-tAUg|SsrYyD
+zaBOUBSpjT1^Nl=hn&waeY+v_fGV}1{<m8G100000008j&GILu*Gu&$PzS617?s?tn
+zo@W926%ng5^FjAxtUa^Ob9DjwlbMsXm%|rDF<F5AC<(yn2H?UalhFeuk)Q?`{6C)n
+XZ)GJF@={9V00000NkvXXu0mjfVGYkI
 
 diff --git a/gui/theme/portrait_hdpi/images/enter.png b/gui/theme/portrait_hdpi/images/enter.png
 index 365f99e38ed554ddc184be38dab6e995f102543a..91d371ee639c75c51fe17f8ae7d37863b767d4da 100644
@@ -5093,61 +5180,56 @@ literal 0
 HcmV?d00001
 
 diff --git a/gui/theme/portrait_hdpi/images/home.png b/gui/theme/portrait_hdpi/images/home.png
-index d2d56a5fe4d4aad0c45b7e0517dc3ad2d53aee5d..b28b505f024e2a5747a955c218e71f277518202b 100644
+index d2d56a5fe4d4aad0c45b7e0517dc3ad2d53aee5d..203857d5fac5b56b570cd35a120914c11fac7e52 100644
 GIT binary patch
-delta 2398
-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
-Qw*UYD07*qoM6N<$f|qZ;0ssI2
+delta 2164
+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
 
 delta 847
-zcmV-V1F-za6R`)7BYyx1a7bBm000fw000fw0YWI7cmMzZ8FWQhbW?9;ba!ELWdL_~
+zcmV-V1F-z%5wQo5BYyx1a7bBm000fw000fw0YWI7cmMzZ8FWQhbW?9;ba!ELWdL_~
 zcP?peYja~^aAhuUa%Y?FJQ@H113pPaK~#7F?cD>6tXC8V@LSuqZ3cD2+Sc8j^!dH8
-z*1V{;8z;39*9>agw#{>s2F1+XVzm4FC1?35IRCkG=R=~e0g<68e=s~ey!p`3&`nWq
+z*1V{;8z;39*9>agw#{>s2F1+XVzm4FC1?35IRCkG=R=~e0g<sOe=s~ey!p`3&`nWq
 zMtvXkNc`=jsCm-Z1vHz@nIj0!k5Kp}>es)iH{<`?q_GE>I(6!75dznhFsRh`QTwE^
 z1DG^v(%jMbx0etYVf`F6F^zt}{`>F0Ks5XVrTPD9m3fLZdI34-#iQAusDweSE@(EJ
 zGbR{y1jO>u;4fB2e+sw7_g$jCs4RDNnbSxxY6ytcqq*Oxj1X?wYp=cLNa2t}4%sMv
@@ -5160,8 +5242,8 @@ z@WJb*4r(+So5p@VtelInZvwijoB$OK_<Ebhe5IT<*`?9Uno)1I35qwmd{G!s<`~*E
 z<<l{OSSoc<>~GoF@3U==X{*##AS5QW3W#yz#x0zBf1vC)_Wx9i<C>Vd3QSlY-=Z0(
 z_xQM`w>YljQ}+O^PHHNDcU*vw0EEOy0YU;05`d8C0zgOrLIMyHKnDm3Ku7>W0_XrC
 z0SE~|NOT7vBmf}+2nnD=qVbL@%{M@GR06vD<nRFti5(Nr)mzvvR36_qAOZ1tqtRF}
-zbsd<ODmZcwLZUp(IQ0ZDLyL*ReyX#3|MV^}Ke1=d`R@4sX`ci`IgY!^vq}?@p(+=2
-Z(r*zbBs~9irC<O6002ovPDHLkV1j-PkGcQ=
+zbsd<ODmZcwLZUp(IQ0ZDLyL*ReyX#3|MV^}Ke1=d`R@4sX`ci`IgY!^vq}?@u__mI
+Z(r*zbBs~9irC<O6002ovPDHLkV1fmckM#fm
 
 diff --git a/gui/theme/portrait_hdpi/images/ic_advanced.png b/gui/theme/portrait_hdpi/images/ic_advanced.png
 new file mode 100644
@@ -9392,46 +9474,65 @@ literal 0
 HcmV?d00001
 
 diff --git a/gui/theme/portrait_hdpi/images/kb_hide.png b/gui/theme/portrait_hdpi/images/kb_hide.png
-index 6fa9c6d4d0cff4f248bc023ed9df8e51d68f977e..10debbbfb8c877b1222120eb1c01a137a30dedaf 100644
+index 6fa9c6d4d0cff4f248bc023ed9df8e51d68f977e..44129b9fc0ae2a584a9255ebd058846b2a75ef3c 100644
 GIT binary patch
-literal 1902
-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
-Dzqyvp
+literal 2964
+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
 
 literal 910
 zcmeAS@N?(olHy`uVBq!ia0y~yVB}<AU})fAV_;yASTN@R0|Ns~v6E*A2L}g74M$1`
@@ -9451,44 +9552,65 @@ z5joGY$g-m)fJdthB=C&mXmF#0$}D9O=I(_89nU&goIbiJ%u*KOINI>RML~cwit8wA
 tBc238Vv_4z1$JtK2Lr^-V8#bwJ-MQ+lIiRV85kHCJYD@<);T3K0RUAAKIZ@c
 
 diff --git a/gui/theme/portrait_hdpi/images/kb_show.png b/gui/theme/portrait_hdpi/images/kb_show.png
-index 69a0eedee60676148df2f879a930f344d842781d..d2ce97eefc4be7901f514b0e792367a75241a7a3 100644
+index 69a0eedee60676148df2f879a930f344d842781d..5913002f36bd1e90eb8b48315327df8b665733e1 100644
 GIT binary patch
-literal 1844
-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
+literal 2942
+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
+K&?Y1I<o^Ms?|gLt
 
 literal 912
 zcmeAS@N?(olHy`uVBq!ia0y~yVB}<AU})fAV_;yASTN@R0|Ns~v6E*A2L}g74M$1`
@@ -13271,10 +13393,10 @@ literal 0
 HcmV?d00001
 
 diff --git a/gui/theme/portrait_hdpi/ui.xml b/gui/theme/portrait_hdpi/ui.xml
-index 104c3f6..b2b7647 100755
+index 104c3f6..e60459a 100755
 --- a/gui/theme/portrait_hdpi/ui.xml
 +++ b/gui/theme/portrait_hdpi/ui.xml
-@@ -14,9 +14,12 @@
+@@ -14,9 +14,13 @@
  	</include>
  
  	<resources>
@@ -13287,10 +13409,11 @@ index 104c3f6..b2b7647 100755
 +		<font name="font_en" filename="RobotoCondensed-Italic.ttf" size="24"/>
 +		<font name="font_icon" filename="RobotoCondensed-Regular.ttf" size="30"/>
 +		<font name="font_status" filename="RobotoCondensed-Regular.ttf" size="32"/>
++		<font name="font_clock" filename="RobotoCondensed-Regular.ttf" size="150"/>
  		<font name="fixed" filename="DroidSansMono.ttf" size="30"/>
  
  		<font name="keylabel" filename="RobotoCondensed-Regular.ttf" size="64"/>
-@@ -59,6 +62,17 @@
+@@ -59,6 +63,17 @@
  		<image name="tab_vibration" filename="tab_vibration" retainaspect="1"/>
  		<image name="tab_language" filename="tab_language" retainaspect="1"/>
  
@@ -13308,7 +13431,7 @@ index 104c3f6..b2b7647 100755
  		<image name="backspace" filename="backspace" retainaspect="1"/>
  		<image name="enter" filename="enter" retainaspect="1"/>
  		<image name="shift" filename="shift" retainaspect="1"/>
-@@ -177,22 +191,43 @@
+@@ -177,22 +192,45 @@
  		<variable name="navbar_btn_y" value="1856"/>
  		<variable name="keyboard_y" value="1149"/>
  		<variable name="keyboard_terminal_y" value="1053"/>
@@ -13353,6 +13476,8 @@ index 104c3f6..b2b7647 100755
 +		<variable name="statusbar_text_color" value="#FFFFFF" night="#BDBDBD"/>
 +		<variable name="navbar_color" value="#000000" night="#000000"/>
 +		<variable name="tab_text_color" value="#FFFFFF" night="#E6E6E6"/>
++		<variable name="big_clock_color" value="#01579B" night="#757575"/>
++		<variable name="big_date_color" value="#455A64" night="#616161"/>
 +		<variable name="subtitle_color" value="#78909C" night="#8A8A8A"/>
 +		<variable name="card_color" value="#FFFFFF" night="#121212"/>
 +		<variable name="icon_label_color" value="#263238" night="#E6E6E6"/>
@@ -13367,7 +13492,7 @@ index 104c3f6..b2b7647 100755
  		<variable name="fileselector_separatorheight" value="2"/>
  		<variable name="fileselector_spacing" value="0"/>
  		<variable name="fileselector_install_height" value="1152"/>
-@@ -242,10 +277,15 @@
+@@ -242,10 +280,15 @@
  		<template name="page">
  			<background color="%background_color%"/>
  
@@ -13384,7 +13509,7 @@ index 104c3f6..b2b7647 100755
  			<image>
  				<condition var1="tw_busy" var2="1"/>
  				<image resource="logo"/>
-@@ -256,10 +296,11 @@
+@@ -256,10 +299,11 @@
  				<condition var1="tw_busy" var2="0"/>
  				<placement x="0" y="0"/>
  				<image resource="logo"/>
@@ -13397,7 +13522,7 @@ index 104c3f6..b2b7647 100755
  				<condition var1="tw_simulate_actions" var2="0"/>
  				<placement x="0" y="0" w="%screen_width%" h="%status_height%"/>
  			</fill>
-@@ -269,91 +310,31 @@
+@@ -269,99 +313,82 @@
  				<placement x="0" y="0" w="%screen_width%" h="%status_height%"/>
  			</fill>
  
@@ -13413,19 +13538,86 @@ index 104c3f6..b2b7647 100755
 -				<condition var1="tw_no_cpu_temp" var2="0"/>
 -				<condition var1="tw_cpu_pos_x" var2="0"/>
 -				<font resource="font_m"/>
-+			<!-- yoannjap status bar: 24-hour clock and full date on the left, charge and battery on the right -->
-+			<text color="%statusbar_text_color%">
-+				<font resource="font_status"/>
- 				<placement x="%indent%" y="%row1_header_y%"/>
+-				<placement x="%indent%" y="%row1_header_y%"/>
 -				<text>{@cpu_temp=CPU: %tw_cpu_temp% °C}</text>
-+				<text>%tw_time%   %tw_date_long%</text>
- 			</text>
- 
+-			</text>
+-
 -			<text color="%text_color%">
 -				<condition var1="tw_clock_12_pos_x" var2="0"/>
 -				<condition var1="tw_clock_24_pos_x" var2="0"/>
 -				<font resource="font_m"/>
 -				<placement x="%center_x%" y="%row1_header_y%" placement="5"/>
++			<!-- yoannjap one-handed mode: large clock and date in the band left free above the interface -->
++			<text color="%big_clock_color%">
++				<condition var1="tw_yj_onehand" var2="1"/>
++				<font resource="font_clock"/>
++				<placement x="445" y="-476" placement="5"/>
+ 				<text>%tw_time%</text>
+ 			</text>
+ 
+-			<text color="%text_color%">
+-				<conditions>
+-					<condition var1="tw_no_battery_percent" var2="0"/>
+-					<condition var1="tw_battery" op="&gt;" var2="0"/>
+-					<condition var1="tw_battery" op="&lt;" var2="101"/>
+-					<condition var1="tw_battery_pos_x" var2="0"/>
+-				</conditions>
+-				<font resource="font_m"/>
+-				<placement x="%indent_right%" y="%row1_header_y%" placement="1"/>
+-				<text>{@battery_pct=Battery: %tw_battery%}</text>
++			<text color="%big_date_color%">
++				<condition var1="tw_yj_onehand" var2="1"/>
++				<font resource="font_l"/>
++				<placement x="445" y="-246" placement="5"/>
++				<text>%tw_date_long%</text>
+ 			</text>
+ 
+-			<!-- Custom position for status bar items if defined START -->
+-
+-			<text color="%text_color%">
+-				<condition var1="tw_no_cpu_temp" var2="1"/>
+-				<condition var1="tw_cpu_pos_x" op="!=" var2="0"/>
+-				<font resource="font_m"/>
+-				<placement x="%tw_cpu_pos_x%" y="%row1_header_y%"/>
+-				<text>%tw_version%</text>
++			<text color="%big_clock_color%">
++				<condition var1="tw_yj_onehand" var2="2"/>
++				<font resource="font_clock"/>
++				<placement x="635" y="-476" placement="5"/>
++				<text>%tw_time%</text>
+ 			</text>
+ 
+-			<text color="%text_color%">
+-				<condition var1="tw_no_cpu_temp" var2="0"/>
+-				<condition var1="tw_cpu_pos_x" op="!=" var2="0"/>
+-				<font resource="font_m"/>
+-				<placement x="%tw_cpu_pos_x%" y="%row1_header_y%"/>
+-				<text>{@cpu_temp=CPU: %tw_cpu_temp% °C}</text>
++			<text color="%big_date_color%">
++				<condition var1="tw_yj_onehand" var2="2"/>
++				<font resource="font_l"/>
++				<placement x="635" y="-246" placement="5"/>
++				<text>%tw_date_long%</text>
+ 			</text>
+ 
+-			<text color="%text_color%">
+-				<condition var1="tw_clock_12_pos_x" op="!=" var2="0"/>
+-				<condition var1="tw_military_time" var2="0"/>
+-				<font resource="font_m"/>
+-				<placement x="%tw_clock_12_pos_x%" y="%row1_header_y%"/>
+-				<text>%tw_time%</text>
++			<!-- yoannjap status bar: 24-hour clock and full date on the left, charge and battery on the right -->
++			<text color="%statusbar_text_color%">
++				<font resource="font_status"/>
++				<placement x="%indent%" y="%row1_header_y%"/>
++				<text>%tw_time%   %tw_date_long%</text>
+ 			</text>
+ 
+-			<text color="%text_color%">
+-				<condition var1="tw_clock_24_pos_x" op="!=" var2="0"/>
+-				<condition var1="tw_military_time" var2="1"/>
+-				<font resource="font_m"/>
+-				<placement x="%tw_clock_24_pos_x%" y="%row1_header_y%"/>
 -				<text>%tw_time%</text>
 -			</text>
 +			<image>
@@ -13440,63 +13632,18 @@ index 104c3f6..b2b7647 100755
  					<condition var1="tw_no_battery_percent" var2="0"/>
 -					<condition var1="tw_battery" op="&gt;" var2="0"/>
 -					<condition var1="tw_battery" op="&lt;" var2="101"/>
--					<condition var1="tw_battery_pos_x" var2="0"/>
+-					<condition var1="tw_battery_pos_x" op="!=" var2="0"/>
 +					<condition var1="tw_battery_level" op="&gt;" var2="0"/>
 +					<condition var1="tw_battery_level" op="&lt;" var2="101"/>
  				</conditions>
 -				<font resource="font_m"/>
-+				<font resource="font_status"/>
- 				<placement x="%indent_right%" y="%row1_header_y%" placement="1"/>
+-				<placement x="%tw_battery_pos_x%" y="%row1_header_y%"/>
 -				<text>{@battery_pct=Battery: %tw_battery%}</text>
--			</text>
--
--			<!-- Custom position for status bar items if defined START -->
--
--			<text color="%text_color%">
--				<condition var1="tw_no_cpu_temp" var2="1"/>
--				<condition var1="tw_cpu_pos_x" op="!=" var2="0"/>
--				<font resource="font_m"/>
--				<placement x="%tw_cpu_pos_x%" y="%row1_header_y%"/>
--				<text>%tw_version%</text>
++				<font resource="font_status"/>
++				<placement x="%indent_right%" y="%row1_header_y%" placement="1"/>
 +				<text>%tw_battery_level% %%</text>
  			</text>
  
--			<text color="%text_color%">
--				<condition var1="tw_no_cpu_temp" var2="0"/>
--				<condition var1="tw_cpu_pos_x" op="!=" var2="0"/>
--				<font resource="font_m"/>
--				<placement x="%tw_cpu_pos_x%" y="%row1_header_y%"/>
--				<text>{@cpu_temp=CPU: %tw_cpu_temp% °C}</text>
--			</text>
--
--			<text color="%text_color%">
--				<condition var1="tw_clock_12_pos_x" op="!=" var2="0"/>
--				<condition var1="tw_military_time" var2="0"/>
--				<font resource="font_m"/>
--				<placement x="%tw_clock_12_pos_x%" y="%row1_header_y%"/>
--				<text>%tw_time%</text>
--			</text>
--
--			<text color="%text_color%">
--				<condition var1="tw_clock_24_pos_x" op="!=" var2="0"/>
--				<condition var1="tw_military_time" var2="1"/>
--				<font resource="font_m"/>
--				<placement x="%tw_clock_24_pos_x%" y="%row1_header_y%"/>
--				<text>%tw_time%</text>
--			</text>
--
--			<text color="%text_color%">
--				<conditions>
--					<condition var1="tw_no_battery_percent" var2="0"/>
--					<condition var1="tw_battery" op="&gt;" var2="0"/>
--					<condition var1="tw_battery" op="&lt;" var2="101"/>
--					<condition var1="tw_battery_pos_x" op="!=" var2="0"/>
--				</conditions>
--				<font resource="font_m"/>
--				<placement x="%tw_battery_pos_x%" y="%row1_header_y%"/>
--				<text>{@battery_pct=Battery: %tw_battery%}</text>
--			</text>
--
 -			<!-- Custom position for status bar items if defined END -->
 -
 -			<fill color="#000000">
@@ -13504,7 +13651,21 @@ index 104c3f6..b2b7647 100755
  				<condition var1="tw_busy" var2="0"/>
  				<placement x="0" y="%navbar_y%" w="%screen_width%" h="%navbar_height%"/>
  			</fill>
-@@ -362,6 +343,7 @@
+ 
++			<!-- yoannjap one-handed mode: the navigation bar runs to the screen edge -->
++			<fill color="%navbar_color%">
++				<condition var1="tw_busy" var2="0"/>
++				<condition var1="tw_yj_onehand" var2="1"/>
++				<placement x="-191" y="%navbar_y%" w="191" h="%navbar_height%"/>
++			</fill>
++
++			<fill color="%navbar_color%">
++				<condition var1="tw_busy" var2="0"/>
++				<condition var1="tw_yj_onehand" var2="2"/>
++				<placement x="1080" y="%navbar_y%" w="191" h="%navbar_height%"/>
++			</fill>
++
+ 			<button>
  				<condition var1="tw_samsung_navbar" op="!=" var2="1"/>
  				<placement x="%back_button_x%" y="%navbar_btn_y%" placement="4"/>
  				<image resource="back"/>
@@ -13512,7 +13673,7 @@ index 104c3f6..b2b7647 100755
  				<condition var1="tw_busy" var2="0"/>
  				<action function="key">back</action>
  			</button>
-@@ -370,6 +352,7 @@
+@@ -370,6 +397,7 @@
  				<condition var1="tw_samsung_navbar" op="=" var2="1"/>
  				<placement x="%back_button_x%" y="%navbar_btn_y%" placement="4"/>
  				<image resource="console"/>
@@ -13520,7 +13681,7 @@ index 104c3f6..b2b7647 100755
  				<condition var1="tw_busy" var2="0"/>
  				<action function="overlay">slideout</action>
  			</button>
-@@ -377,6 +360,7 @@
+@@ -377,6 +405,7 @@
  			<button>
  				<placement x="%center_x%" y="%navbar_btn_y%" placement="4"/>
  				<image resource="home"/>
@@ -13528,7 +13689,7 @@ index 104c3f6..b2b7647 100755
  				<condition var1="tw_busy" var2="0"/>
  				<action function="key">home</action>
  			</button>
-@@ -385,6 +369,7 @@
+@@ -385,6 +414,7 @@
  				<condition var1="tw_samsung_navbar" op="!=" var2="1"/>
  				<placement x="%console_button_x%" y="%navbar_btn_y%" placement="4"/>
  				<image resource="console"/>
@@ -13536,7 +13697,7 @@ index 104c3f6..b2b7647 100755
  				<condition var1="tw_busy" var2="0"/>
  				<action function="overlay">slideout</action>
  			</button>
-@@ -393,6 +378,7 @@
+@@ -393,6 +423,7 @@
  				<condition var1="tw_samsung_navbar" op="=" var2="1"/>
  				<placement x="%console_button_x%" y="%navbar_btn_y%" placement="4"/>
  				<image resource="back"/>
@@ -13544,7 +13705,7 @@ index 104c3f6..b2b7647 100755
  				<condition var1="tw_busy" var2="0"/>
  				<action function="key">back</action>
  			</button>
-@@ -540,7 +526,7 @@
+@@ -540,7 +571,7 @@
  		</template>
  
  		<template name="tabs_backup">
@@ -13553,7 +13714,7 @@ index 104c3f6..b2b7647 100755
  				<placement x="0" y="row1_y" w="%screen_width%" h="tab_height"/>
  			</fill>
  
-@@ -558,7 +544,7 @@
+@@ -558,7 +589,7 @@
  		</template>
  
  		<template name="tabs_settings">
@@ -13562,7 +13723,7 @@ index 104c3f6..b2b7647 100755
  				<placement x="0" y="row1_y" w="%screen_width%" h="tab_height"/>
  			</fill>
  
-@@ -626,10 +612,10 @@
+@@ -626,10 +657,10 @@
  				<condition var1="tw_hide_kb" var2="0"/>
  				<placement x="0" y="%keyboard_terminal_y%" w="%screen_width%" h="96"/>
  				<keymargin x="0" y="0"/>
@@ -13577,7 +13738,7 @@ index 104c3f6..b2b7647 100755
  				<keylabel key="0:k:29" text="Ctrl"/>
  				<keylabel key="0:c:27" text="Esc"/>
  				<keylabel key="0:c:9" text="Tab"/>
-@@ -638,7 +624,7 @@
+@@ -638,7 +669,7 @@
  				<keylabel key="0:k:103" text="^" resource="kb_arrow_up"/>
  				<keylabel key="0:k:106" text="&gt;" resource="kb_arrow_right"/>
  				<highlight color="%highlight_color%"/>
@@ -13586,7 +13747,7 @@ index 104c3f6..b2b7647 100755
  				<layout1>
  					<keysize height="96" width="154"/>
  					<row1 key01="155:k:29" key02="155:c:27" long02=":c:3" key03="154:c:9" key04="154:k:105" key05="154:k:108" key06="154:k:103" key07="154:k:106"/>
-@@ -650,11 +636,11 @@
+@@ -650,11 +681,11 @@
  			<keyboard>
  				<condition var1="tw_hide_kb" var2="0"/>
  				<placement x="0" y="%keyboard_y%" w="1080" h="644"/>
@@ -13603,7 +13764,7 @@ index 104c3f6..b2b7647 100755
  				<keylabel key="0:c:8" text="Bksp" resource="backspace"/>
  				<keylabel key="0:action" text="Enter" resource="enter"/>
  				<keylabel key=" " text="Space" resource="space"/>
-@@ -662,18 +648,18 @@
+@@ -662,18 +693,18 @@
  				<capshighlight color="%highlight_color%"/>
  				<layout1>
  					<keysize height="161" width="108"/>
@@ -13628,7 +13789,7 @@ index 104c3f6..b2b7647 100755
  					<row4 key01="162:layout3" key02="/" key03="540: " key04="." key05="162:action"/>
  					<keylabel key="0:layout1" text="Shift" resource="shift_fill"/>
  					<keylabel key="0:layout3" text="?123"/>
-@@ -703,11 +689,11 @@
+@@ -703,11 +734,11 @@
  			<keyboard>
  				<condition var1="tw_hide_kb" var2="0"/>
  				<placement x="0" y="%keyboard_y%" w="1080" h="644"/>
