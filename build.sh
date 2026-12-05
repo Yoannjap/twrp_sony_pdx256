@@ -35,3 +35,9 @@ product_out=$(get_build_var PRODUCT_OUT)
 set -u
 python3 "$port_dir/tools/package.py" --source "$source_dir" \
   --product-out "$product_out" --host-out "$host_out" --output "$output_img"
+# yoannjap: keep the recovery binary with its symbols next to the image (build
+# artifact only, not released) to read the addresses of the startup watchdog.
+symbols="$product_out/symbols/system/bin/recovery"
+if [ -f "$symbols" ]; then
+  xz -T0 -6 -c "$symbols" > "$(dirname -- "$output_img")/recovery-symbols.xz" || true
+fi

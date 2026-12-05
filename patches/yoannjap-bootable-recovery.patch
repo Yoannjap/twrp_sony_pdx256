@@ -1,19 +1,20 @@
 diff --git a/Android.mk b/Android.mk
-index dbcf522..bedff7a 100755
+index dbcf522..71a420d 100755
 --- a/Android.mk
 +++ b/Android.mk
-@@ -50,7 +50,9 @@ LOCAL_SRC_FILES := \
+@@ -50,7 +50,10 @@ LOCAL_SRC_FILES := \
      openrecoveryscript.cpp \
      tarWrite.c \
      twrpAdbBuFifo.cpp \
 -    twrpRepacker.cpp
 +    twrpRepacker.cpp \
 +    yjunique.cpp \
-+    yjtools.cpp
++    yjtools.cpp \
++    yjjournal.cpp
  
  ifeq ($(TW_EXCLUDE_APEX),)
      LOCAL_SRC_FILES += twrpApex.cpp
-@@ -140,7 +142,7 @@ LOCAL_C_INCLUDES += \
+@@ -140,7 +143,7 @@ LOCAL_C_INCLUDES += \
  
  LOCAL_STATIC_LIBRARIES += libguitwrp libvold
  LOCAL_SHARED_LIBRARIES += libz libc libcutils libstdc++ libtar libblkid libminuitwrp libmtdutils libtwadbbu
@@ -23,7 +24,7 @@ index dbcf522..bedff7a 100755
  
  ifneq ($(wildcard system/core/libsparse/Android.mk),)
 diff --git a/data.cpp b/data.cpp
-index c4674cd..afeb3f3 100644
+index c4674cd..bd35c79 100644
 --- a/data.cpp
 +++ b/data.cpp
 @@ -755,7 +755,8 @@ void DataManager::SetDefaultValues()
@@ -45,7 +46,7 @@ index c4674cd..afeb3f3 100644
  	mPersist.SetValue(TW_TIME_ZONE_GUIOFFSET, "0");
  	mPersist.SetValue(TW_TIME_ZONE_GUIDST, "1");
  	mPersist.SetValue(TW_AUTO_REFLASHTWRP_VAR, "0");
-@@ -789,7 +790,10 @@ void DataManager::SetDefaultValues()
+@@ -789,7 +790,11 @@ void DataManager::SetDefaultValues()
  	mData.SetValue("tw_terminal_state", "0");
  	mData.SetValue("tw_background_thread_running", "0");
  	mData.SetValue(TW_RESTORE_FILE_DATE, "0");
@@ -54,10 +55,11 @@ index c4674cd..afeb3f3 100644
 +	mPersist.SetValue("tw_yj_theme_mode", "0");  // yoannjap: 0 = auto (Paris sun), 1 = light, 2 = dark
 +	mData.SetValue("tw_battery_temp", "");  // yoannjap: filled by the battery monitor
 +	mData.SetValue("tw_yj_time_approx", "0");  // yoannjap: 1 when the clock was only estimated
++	mData.SetValue("tw_yj_safe_mode", "0");  // yoannjap: 1 when the previous start of this session failed
  
  #ifdef TW_INCLUDE_CRYPTO
  	mPersist.SetValue(TW_USE_SHA2, "1");
-@@ -974,7 +978,31 @@ void DataManager::SetDefaultValues()
+@@ -974,7 +979,31 @@ void DataManager::SetDefaultValues()
  int DataManager::GetMagicValue(const string& varName, string& value)
  {
  	// Handle special dynamic cases
@@ -354,10 +356,18 @@ index 8bacd8f..1baca32 100755
  	{
  		int lastState;
 diff --git a/gui/gui.cpp b/gui/gui.cpp
-index 354c01b..57fd96c 100755
+index 354c01b..8961dd0 100755
 --- a/gui/gui.cpp
 +++ b/gui/gui.cpp
-@@ -557,8 +557,14 @@ static void loopTimer(int input_timeout_ms)
+@@ -51,6 +51,7 @@ extern "C"
+ #include "../orscmd/orscmd.h"
+ #include "blanktimer.hpp"
+ #include "tw_atomic.hpp"
++#include "../yjjournal.hpp"
+ 
+ // Enable to print render time of each frame to the log file
+ //#define PRINT_RENDER_TIME 1
+@@ -557,8 +558,14 @@ static void loopTimer(int input_timeout_ms)
  		// We need to sleep some period time microseconds
  		//unsigned int sleepTime = 33333 -(diff.tv_nsec / 1000);
  		//usleep(sleepTime); // removed so we can scan for input
@@ -373,6 +383,26 @@ index 354c01b..57fd96c 100755
 +		}
  	} while (1);
  }
+ 
+@@ -627,8 +634,10 @@ static int runPages(const char *page_name, const int stop_on_page_done)
+ 			if (ret > 1)
+ 				PageManager::Render();
+ 
+-			if (ret > 0)
++			if (ret > 0) {
+ 				flip();
++				yj_gui_started();
++			}
+ #else
+ 			if (ret > 1)
+ 			{
+@@ -654,6 +663,7 @@ static int runPages(const char *page_name, const int stop_on_page_done)
+ 			gForceRender.set_value(0);
+ 			PageManager::Render();
+ 			flip();
++			yj_gui_started();
+ 			input_timeout_ms = 0;
+ 		}
  
 diff --git a/gui/listbox.cpp b/gui/listbox.cpp
 index 91cb7a7..11d1682 100644
@@ -1605,10 +1635,10 @@ literal 0
 HcmV?d00001
 
 diff --git a/gui/theme/common/languages/en.xml b/gui/theme/common/languages/en.xml
-index e284006..f79a65f 100755
+index e284006..851f824 100755
 --- a/gui/theme/common/languages/en.xml
 +++ b/gui/theme/common/languages/en.xml
-@@ -776,5 +776,82 @@
+@@ -776,5 +776,84 @@
  		<string name="restore_with_pattern1">Pattern is enabled</string>
  		<string name="restore_with_pattern2">Pattern should be disabled before restore</string>
  		<string name="reboot_after_restore">It is recommended to reboot Android once after first boot.</string>
@@ -1621,6 +1651,8 @@ index e284006..f79a65f 100755
 +		<string name="yj_help_btn">Help</string>
 +		<string name="yj_help_close">Close</string>
 +		<string name="yj_hint">Long press any item to see its help</string>
++		<string name="yj_safe_mode">Safe mode: the previous start failed</string>
++		<string name="yj_safe_mode_log">Log: microSD, TWRP folder, journal-demarrage.log</string>
 +		<string name="yj_kernel_hdr">Kernel and modules</string>
 +		<string name="yj_kernel_sub">KernelSU, Vector (Xposed), rescue</string>
 +		<string name="yj_kernel_ver">Kernel: %tw_yj_kernel%</string>
@@ -1692,7 +1724,7 @@ index e284006..f79a65f 100755
  	</resources>
  </language>
 diff --git a/gui/theme/common/languages/fr.xml b/gui/theme/common/languages/fr.xml
-index 402ce88..acc7a2b 100644
+index 402ce88..f82c39a 100644
 --- a/gui/theme/common/languages/fr.xml
 +++ b/gui/theme/common/languages/fr.xml
 @@ -8,8 +8,8 @@
@@ -2090,7 +2122,7 @@ index 402ce88..acc7a2b 100644
          <string name="error_opening_strerr">Erreur d'ouverture: '{1}' ({2})</string>
          <string name="unable_locate_part_backup_name">Impossible de localiser la partition nommée: '{1}'</string>
          <string name="unable_find_part_path">Impossible de trouver la partition pour le chemin '{1}'</string>
-@@ -624,5 +624,236 @@
+@@ -624,5 +624,238 @@
          <string name="no_real_sdcard">Cet appareil n'a pas une vraie carte SD! Abandon!</string>
          <string name="cancel_sideload">Annulation du transfert par ADB...</string>
          <string name="change_fs_err">Erreur lors du changement du système de fichier.</string>
@@ -2258,6 +2290,8 @@ index 402ce88..acc7a2b 100644
 +        <string name="yj_data_locked">Données encore chiffrées (Monter, Déchiffrer)</string>
 +        <string name="yj_cpu">Température du processeur : %tw_cpu_temp% °C</string>
 +        <string name="yj_hint">Appui long sur un élément pour voir son aide</string>
++        <string name="yj_safe_mode">Mode secours : le démarrage précédent a échoué</string>
++        <string name="yj_safe_mode_log">Journal : microSD, dossier TWRP, journal-demarrage.log</string>
 +        <string name="yj_unique_btn">Sauvegarde unique</string>
 +        <string name="yj_unique_hdr">Sauvegarde unique</string>
 +        <string name="yj_unique_sub">Une seule copie sur la carte microSD, mise à jour sur place</string>
@@ -2328,7 +2362,7 @@ index 402ce88..acc7a2b 100644
      </resources>
  </language>
 diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
-index 99eeef6..5b59f30 100755
+index 99eeef6..3ad0cbc 100755
 --- a/gui/theme/common/portrait.xml
 +++ b/gui/theme/common/portrait.xml
 @@ -9,6 +9,26 @@
@@ -2380,7 +2414,7 @@ index 99eeef6..5b59f30 100755
  		</style>
  
  		<style name="console">
-@@ -186,86 +212,286 @@
+@@ -186,86 +212,300 @@
  		<page name="main2">
  			<template name="page"/>
  
@@ -2434,6 +2468,20 @@ index 99eeef6..5b59f30 100755
 +				<font resource="font_s" color="%subtitle_color%"/>
 +				<placement x="%col1_x_left%" y="590"/>
 +				<text>{@yj_hint=Long press any item to see its help}</text>
++			</text>
++
++			<!-- yoannjap: the previous start of this session died or hung -->
++			<text style="text_m_fail">
++				<condition var1="tw_yj_safe_mode" var2="1"/>
++				<placement x="%col1_x_left%" y="670"/>
++				<text>{@yj_safe_mode=Safe mode: the previous start failed}</text>
++			</text>
++
++			<text>
++				<condition var1="tw_yj_safe_mode" var2="1"/>
++				<font resource="font_s" color="%subtitle_color%"/>
++				<placement x="%col1_x_left%" y="750"/>
++				<text>{@yj_safe_mode_log=Log: microSD, TWRP folder, journal-demarrage.log}</text>
 +			</text>
 +
 +			<!-- yoannjap: Xperia-style grid of round icons, filled from the lower right corner
@@ -2502,14 +2550,12 @@ index 99eeef6..5b59f30 100755
 +				<actions>
 +					<action function="page">backup</action>
 +				</actions>
- 			</button>
++			</button>
 +			<image>
 +				<placement x="900" y="1360" placement="4"/>
 +				<image resource="ic_unique"/>
 +			</image>
- 
--			<button style="main_button">
--				<placement x="%center_x%" y="%row8_y%"/>
++
 +			<text style="icon_label">
 +				<placement x="900" y="1445" placement="5"/>
 +				<text>{@yj_unique_btn=Single backup}</text>
@@ -2524,12 +2570,14 @@ index 99eeef6..5b59f30 100755
 +					<action function="yjuniqueinfo"/>
 +					<action function="page">yj_unique</action>
 +				</actions>
-+			</button>
+ 			</button>
 +			<image>
 +				<placement x="540" y="1360" placement="4"/>
 +				<image resource="ic_restore"/>
 +			</image>
-+
+ 
+-			<button style="main_button">
+-				<placement x="%center_x%" y="%row8_y%"/>
 +			<text style="icon_label">
 +				<placement x="540" y="1445" placement="5"/>
  				<text>{@restore_btn=Restore}</text>
@@ -2696,7 +2744,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@select_file_from_storage=Select File from %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -294,7 +520,7 @@
+@@ -294,7 +534,7 @@
  			</fileselector>
  
  			<button style="main_button_half_height">
@@ -2705,7 +2753,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@select_storage_btn=Select Storage}</text>
  				<actions>
  					<action function="set">tw_back=install</action>
-@@ -304,7 +530,7 @@
+@@ -304,7 +544,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_selectimage" var2="0"/>
@@ -2714,7 +2762,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@install_image_btn=Install Image}</text>
  				<actions>
  					<action function="set">tw_selectimage=1</action>
-@@ -314,7 +540,7 @@
+@@ -314,7 +554,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_selectimage" var2="1"/>
@@ -2723,7 +2771,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@install_zip_btn=Install Zip}</text>
  				<actions>
  					<action function="set">tw_selectimage=0</action>
-@@ -358,12 +584,12 @@
+@@ -358,12 +598,12 @@
  		<page name="flash_confirm">
  			<template name="page"/>
  
@@ -2738,7 +2786,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@zip_queue_count=%tw_zip_queue_count% of max of 10 Files queued}</text>
  			</text>
-@@ -430,13 +656,13 @@
+@@ -430,13 +670,13 @@
  			</listbox>
  
  			<button style="main_button_half_height">
@@ -2754,7 +2802,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@zip_clear_btn=Clear Zip Queue}</text>
  				<actions>
  					<action function="queueclear"/>
-@@ -466,12 +692,12 @@
+@@ -466,12 +706,12 @@
  		<page name="flash_zip">
  			<template name="page"/>
  
@@ -2769,7 +2817,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>%tw_file%</text>
  			</text>
-@@ -489,18 +715,18 @@
+@@ -489,18 +729,18 @@
  		<page name="flash_done">
  			<template name="page"/>
  
@@ -2791,7 +2839,7 @@ index 99eeef6..5b59f30 100755
  				<condition var1="tw_operation_status" var2="0"/>
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@successful=Successful}</text>
-@@ -510,7 +736,7 @@
+@@ -510,7 +750,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_ab_device" var2="0"/>
@@ -2800,7 +2848,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@wipe_cache_dalvik_btn=Wipe Cache/Dalvik}</text>
  				<actions>
  					<action function="set">tw_back=flash_done</action>
-@@ -529,7 +755,7 @@
+@@ -529,7 +769,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_ab_device" var2="1"/>
@@ -2809,7 +2857,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@wipe_dalvik_btn=Wipe Dalvik}</text>
  				<actions>
  					<action function="set">tw_back=flash_done</action>
-@@ -545,7 +771,7 @@
+@@ -545,7 +785,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_ab_device" var2="0"/>
@@ -2818,7 +2866,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@reboot_system_btn=Reboot System}</text>
  				<actions>
  					<action function="set">tw_back=main2</action>
-@@ -555,7 +781,7 @@
+@@ -555,7 +795,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_ab_device" var2="1"/>
@@ -2827,7 +2875,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@reboot_btn=Reboot}</text>
  				<actions>
  					<action function="set">tw_back=main2</action>
-@@ -595,12 +821,12 @@
+@@ -595,12 +835,12 @@
  		<page name="flash_sleep_and_reboot">
  			<template name="page"/>
  
@@ -2842,7 +2890,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@install_reboot=Rebooting in %tw_sleep% second(s)}</text>
  			</text>
-@@ -643,12 +869,12 @@
+@@ -643,12 +883,12 @@
  		<page name="flashimage_confirm">
  			<template name="page"/>
  
@@ -2857,7 +2905,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@install_sel_target=Select Target Partition}</text>
  			</text>
-@@ -781,12 +1007,12 @@
+@@ -781,12 +1021,12 @@
  		<page name="confirm_action">
  			<template name="page"/>
  
@@ -2872,7 +2920,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text/>
  			</text>
-@@ -838,12 +1064,12 @@
+@@ -838,12 +1078,12 @@
  		<page name="action_page">
  			<template name="page"/>
  
@@ -2887,7 +2935,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>%tw_action_text2%</text>
  			</text>
-@@ -885,12 +1111,12 @@
+@@ -885,12 +1125,12 @@
  		<page name="singleaction_page">
  			<template name="page"/>
  
@@ -2902,7 +2950,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>%tw_action_text2%</text>
  			</text>
-@@ -925,18 +1151,18 @@
+@@ -925,18 +1165,18 @@
  		<page name="action_complete">
  			<template name="page"/>
  
@@ -2924,7 +2972,7 @@ index 99eeef6..5b59f30 100755
  				<condition var1="tw_operation_status" var2="0"/>
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@successful=Successful}</text>
-@@ -945,7 +1171,7 @@
+@@ -945,7 +1185,7 @@
  			<template name="console"/>
  
  			<button style="main_button_half_height">
@@ -2933,7 +2981,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@back_btn=Back}</text>
  				<actions>
  					<action function="set">tw_clear_destination=%tw_back%</action>
-@@ -954,7 +1180,7 @@
+@@ -954,7 +1194,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -2942,7 +2990,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@reboot_system_btn=Reboot System}</text>
  				<actions>
  					<action function="set">tw_back=main2</action>
-@@ -1022,12 +1248,12 @@
+@@ -1022,12 +1262,12 @@
  		<page name="wipe">
  			<template name="page"/>
  
@@ -2957,7 +3005,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@factory_reset_hdr=Factory Reset}</text>
  			</text>
-@@ -1079,7 +1305,7 @@
+@@ -1079,7 +1319,7 @@
  			</text>
  
  			<button style="main_button_half_height">
@@ -2966,7 +3014,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@advanced_wipe_btn=Advanced Wipe}</text>
  				<actions>
  					<action function="set">partitionlisterror=0</action>
-@@ -1089,7 +1315,7 @@
+@@ -1089,7 +1329,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_has_data_media" var2="1"/>
@@ -2975,7 +3023,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@format_data_btn=Format Data}</text>
  				<action function="page">formatdata</action>
  			</button>
-@@ -1099,7 +1325,7 @@
+@@ -1099,7 +1339,7 @@
  					<condition var1="tw_is_encrypted" var2="1"/>
  					<condition var1="tw_has_data_media" var2="0"/>
  				</conditions>
@@ -2984,7 +3032,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@wipe_enc_btn=Wipe Encryption}</text>
  				<actions>
  					<action function="set">tw_back=wipe</action>
-@@ -1145,12 +1371,12 @@
+@@ -1145,12 +1385,12 @@
  				<action function="set">tw_wipe_list=</action>
  			</action>
  
@@ -2999,7 +3047,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@advanced_wipe_hdr=Advanced Wipe}</text>
  			</text>
-@@ -1204,12 +1430,12 @@
+@@ -1204,12 +1444,12 @@
  		<page name="formatdata">
  			<template name="page"/>
  
@@ -3014,7 +3062,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@format_data_hdr=Format Data}</text>
  			</text>
-@@ -1311,12 +1537,12 @@
+@@ -1311,12 +1551,12 @@
  		<page name="partitionoptions">
  			<template name="page"/>
  
@@ -3029,7 +3077,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@part_opt_hdr=Partition Options for: %tw_partition_name%}</text>
  			</text>
-@@ -1377,7 +1603,7 @@
+@@ -1377,7 +1617,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_partition_can_resize" op="=" var2="1"/>
@@ -3038,7 +3086,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@resize_btn=Resize File System}</text>
  				<actions>
  					<action function="set">tw_back=partitionoptions</action>
-@@ -1414,7 +1640,7 @@
+@@ -1414,7 +1654,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -3047,7 +3095,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@change_fs_btn=Change File System}</text>
  				<action function="page">selectfilesystem</action>
  			</button>
-@@ -1453,12 +1679,12 @@
+@@ -1453,12 +1693,12 @@
  		<page name="selectfilesystem">
  			<template name="page"/>
  
@@ -3062,7 +3110,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@change_fs_for_hdr=Change File System for: %tw_partition_name%}</text>
  			</text>
-@@ -1485,7 +1711,7 @@
+@@ -1485,7 +1725,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_partition_ext" op="=" var2="1"/>
@@ -3071,7 +3119,7 @@ index 99eeef6..5b59f30 100755
  				<text>EXT2</text>
  				<actions>
  					<action function="set">tw_back=refreshfilesystem</action>
-@@ -1504,7 +1730,7 @@
+@@ -1504,7 +1744,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_partition_ext" op="=" var2="1"/>
@@ -3080,7 +3128,7 @@ index 99eeef6..5b59f30 100755
  				<text>EXT3</text>
  				<actions>
  					<action function="set">tw_back=refreshfilesystem</action>
-@@ -1523,7 +1749,7 @@
+@@ -1523,7 +1763,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_partition_ext" op="=" var2="1"/>
@@ -3089,7 +3137,7 @@ index 99eeef6..5b59f30 100755
  				<text>EXT4</text>
  				<actions>
  					<action function="set">tw_back=refreshfilesystem</action>
-@@ -1542,7 +1768,7 @@
+@@ -1542,7 +1782,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_partition_vfat" op="=" var2="1"/>
@@ -3098,7 +3146,7 @@ index 99eeef6..5b59f30 100755
  				<text>FAT</text>
  				<actions>
  					<action function="set">tw_back=refreshfilesystem</action>
-@@ -1561,7 +1787,7 @@
+@@ -1561,7 +1801,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_partition_exfat" op="=" var2="1"/>
@@ -3107,7 +3155,7 @@ index 99eeef6..5b59f30 100755
  				<text>exFAT</text>
  				<actions>
  					<action function="set">tw_back=refreshfilesystem</action>
-@@ -1580,7 +1806,7 @@
+@@ -1580,7 +1820,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_partition_f2fs" op="=" var2="1"/>
@@ -3116,7 +3164,7 @@ index 99eeef6..5b59f30 100755
  				<text>F2FS</text>
  				<actions>
  					<action function="set">tw_back=refreshfilesystem</action>
-@@ -1623,19 +1849,19 @@
+@@ -1623,19 +1863,19 @@
  				</actions>
  			</action>
  
@@ -3139,7 +3187,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="0" y="%row_tab_y%" w="%tab3_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -1702,7 +1928,7 @@
+@@ -1702,7 +1942,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_enable_adb_backup" op="!=" var2="1"/>
@@ -3148,7 +3196,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@select_storage_btn=Select Storage}</text>
  				<actions>
  					<action function="set">tw_back=backup</action>
-@@ -1711,7 +1937,7 @@
+@@ -1711,7 +1951,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -3157,7 +3205,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@refresh_sizes_btn=Refresh Sizes}</text>
  				<actions>
  					<action function="refreshsizes"/>
-@@ -1738,7 +1964,7 @@
+@@ -1738,7 +1978,7 @@
  		<page name="multiuser_warning">
  			<template name="page"/>
  
@@ -3166,7 +3214,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@multiuser_warning_hdr=Multiuser Warning}</text>
  			</text>
-@@ -1781,19 +2007,19 @@
+@@ -1781,19 +2021,19 @@
  		<page name="backup_options">
  			<template name="page"/>
  
@@ -3189,7 +3237,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%tab3_col2_x%" y="%row_tab_y%" w="%tab3_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -1853,7 +2079,7 @@
+@@ -1853,7 +2093,7 @@
  
  			<button style="main_button">
  				<condition var1="tw_has_boot_slots" var2="1"/>
@@ -3198,7 +3246,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@boot_slot_a=Slot A}</text>
  				<actions>
  					<action function="set">tw_back=backup_options</action>
-@@ -1869,7 +2095,7 @@
+@@ -1869,7 +2109,7 @@
  
  			<button style="main_button">
  				<condition var1="tw_has_boot_slots" var2="1"/>
@@ -3207,7 +3255,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@boot_slot_b=Slot B}</text>
  				<actions>
  					<action function="set">tw_back=backup_options</action>
-@@ -1908,19 +2134,19 @@
+@@ -1908,19 +2148,19 @@
  		<page name="backupname2">
  			<template name="page"/>
  
@@ -3230,7 +3278,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="0" y="%row_tab_y%" w="%tab3_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -1988,7 +2214,7 @@
+@@ -1988,7 +2228,7 @@
  			</text>
  
  			<button style="main_button_half_height">
@@ -3239,7 +3287,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@cancel_btn=Cancel}</text>
  				<actions>
  					<action function="set">tw_backup_name={@auto_generate=(Auto Generate)}</action>
-@@ -1997,7 +2223,7 @@
+@@ -1997,7 +2237,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -3248,7 +3296,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@append_date_btn=Append Date}</text>
  				<action function="appenddatetobackupname"/>
  			</button>
-@@ -2024,12 +2250,12 @@
+@@ -2024,12 +2264,12 @@
  		<page name="backupencryption">
  			<template name="page"/>
  
@@ -3263,7 +3311,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@storage_hdr=Storage: %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -2066,7 +2292,7 @@
+@@ -2066,7 +2306,7 @@
  				</actions>
  			</button>
  
@@ -3272,7 +3320,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%tab3_col3_x%" y="%row_tab_y%" w="%tab3_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -2132,12 +2358,12 @@
+@@ -2132,12 +2372,12 @@
  		<page name="backupencryption2">
  			<template name="page"/>
  
@@ -3287,7 +3335,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@storage_hdr=Storage: %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -2174,7 +2400,7 @@
+@@ -2174,7 +2414,7 @@
  				</actions>
  			</button>
  
@@ -3296,7 +3344,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%tab3_col3_x%" y="%row_tab_y%" w="%tab3_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -2252,12 +2478,12 @@
+@@ -2252,12 +2492,12 @@
  		<page name="backup_run">
  			<template name="page"/>
  
@@ -3311,7 +3359,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>%tw_partition% Partition</text>
  			</text>
-@@ -2329,12 +2555,12 @@
+@@ -2329,12 +2569,12 @@
  				</actions>
  			</action>
  
@@ -3326,7 +3374,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@restore_sel_store_hdr=Select Backup from %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -2401,12 +2627,12 @@
+@@ -2401,12 +2641,12 @@
  				</actions>
  			</action>
  
@@ -3341,7 +3389,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@restore_sel_store_hdr=Select Backup from %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -2470,12 +2696,12 @@
+@@ -2470,12 +2710,12 @@
  		<page name="restore_decrypt">
  			<template name="page"/>
  
@@ -3356,7 +3404,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@restore_enc_backup_hdr=Encrypted Backup}</text>
  			</text>
-@@ -2509,7 +2735,7 @@
+@@ -2509,7 +2749,7 @@
  			</text>
  
  			<button style="main_button_half_height">
@@ -3365,7 +3413,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@cancel_btn=Cancel}</text>
  				<actions>
  					<action function="set">tw_page_done=1</action>
-@@ -2518,7 +2744,7 @@
+@@ -2518,7 +2758,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -3374,7 +3422,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@del_backup_btn=Delete Backup}</text>
  				<actions>
  					<action function="set">tw_back=restore</action>
-@@ -2550,12 +2776,12 @@
+@@ -2550,12 +2790,12 @@
  		<page name="try_restore_decrypt">
  			<template name="page"/>
  
@@ -3389,7 +3437,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@restore_try_decrypt=Encrypted Backup - Trying Decryption}</text>
  			</text>
-@@ -2594,12 +2820,12 @@
+@@ -2594,12 +2834,12 @@
  		<page name="restore_select">
  			<template name="page"/>
  
@@ -3404,7 +3452,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@restore_backup_date=Backup made on %tw_restore_file_date%}</text>
  			</text>
-@@ -2678,12 +2904,12 @@
+@@ -2678,12 +2918,12 @@
  		<page name="renamebackup">
  			<template name="page"/>
  
@@ -3419,7 +3467,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@rename_backup_hdr=Rename Backup}</text>
  			</text>
-@@ -2751,12 +2977,12 @@
+@@ -2751,12 +2991,12 @@
  		<page name="restore_run">
  			<template name="page"/>
  
@@ -3434,7 +3482,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>%tw_operation% %tw_partition%</text>
  			</text>
-@@ -2793,12 +3019,12 @@
+@@ -2793,12 +3033,12 @@
  		<page name="mount">
  			<template name="page"/>
  
@@ -3449,7 +3497,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@storage_hdr=Storage: %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -2834,9 +3060,19 @@
+@@ -2834,9 +3074,19 @@
  				</actions>
  			</button>
  
@@ -3470,7 +3518,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@mount_usb_storage_btn=Mount USB Storage}</text>
  				<action function="page">usb_mount</action>
  			</button>
-@@ -2846,7 +3082,7 @@
+@@ -2846,7 +3096,7 @@
  					<condition var1="tw_is_encrypted" var2="1"/>
  					<condition var1="tw_is_decrypted" var2="0"/>
  				</conditions>
@@ -3479,7 +3527,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@decrypt_data_btn=Decrypt Data}</text>
  				<action function="set">tw_crypto_user_id=0</action>
  				<action function="set">tw_crypto_password=</action>
-@@ -2856,7 +3092,7 @@
+@@ -2856,7 +3106,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -3488,7 +3536,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@select_storage_btn=Select Storage}</text>
  				<actions>
  					<action function="set">tw_back=mount</action>
-@@ -2869,7 +3105,7 @@
+@@ -2869,7 +3119,7 @@
  					<condition var1="tw_has_mtp" var2="1"/>
  					<condition var1="tw_mtp_enabled" var2="0"/>
  				</conditions>
@@ -3497,7 +3545,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@enable_mtp_btn=Enable MTP}</text>
  				<action function="startmtp"/>
  			</button>
-@@ -2879,7 +3115,7 @@
+@@ -2879,7 +3129,7 @@
  					<condition var1="tw_has_mtp" var2="1"/>
  					<condition var1="tw_mtp_enabled" var2="1"/>
  				</conditions>
@@ -3506,7 +3554,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@disable_mtp_btn=Disable MTP}</text>
  				<action function="stopmtp"/>
  			</button>
-@@ -2898,12 +3134,12 @@
+@@ -2898,12 +3148,12 @@
  		<page name="usb_mount">
  			<template name="page"/>
  
@@ -3521,7 +3569,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@usb_storage_hdr=USB Storage}</text>
  			</text>
-@@ -2971,7 +3207,7 @@
+@@ -2971,7 +3221,7 @@
  		<page name="fastbootreboot">
  			<template name="page"/>
  
@@ -3530,7 +3578,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@reboot_hdr=Reboot}</text>
  			</text>
-@@ -2979,7 +3215,7 @@
+@@ -2979,7 +3229,7 @@
  			<listbox style="advanced_listbox">
  				<placement x="%indent%" y="%row2a_y%" w="%content_width%" h="%listbox_advanced_height%"/>
  
@@ -3539,7 +3587,7 @@ index 99eeef6..5b59f30 100755
  					<condition var1="tw_reboot_system" var2="1"/>
  					<actions>
  						<action function="set">tw_back=fastbootreboot</action>
-@@ -2994,7 +3230,7 @@
+@@ -2994,7 +3244,7 @@
  					</actions>
  				</listitem>
  
@@ -3548,7 +3596,7 @@ index 99eeef6..5b59f30 100755
  					<condition var1="tw_reboot_poweroff" var2="1"/>
  					<actions>
  						<action function="set">tw_back=fastbootreboot</action>
-@@ -3009,7 +3245,7 @@
+@@ -3009,7 +3259,7 @@
  					</actions>
  				</listitem>
  
@@ -3557,7 +3605,7 @@ index 99eeef6..5b59f30 100755
  					<condition var1="tw_reboot_recovery" var2="1"/>
  					<actions>
  						<action function="set">tw_back=fastbootreboot</action>
-@@ -3024,7 +3260,7 @@
+@@ -3024,7 +3274,7 @@
  					</actions>
  				</listitem>
  
@@ -3566,7 +3614,7 @@ index 99eeef6..5b59f30 100755
  					<condition var1="tw_reboot_bootloader" var2="1"/>
  					<actions>
  						<action function="set">tw_back=fastbootreboot</action>
-@@ -3039,7 +3275,7 @@
+@@ -3039,7 +3289,7 @@
  					</actions>
  				</listitem>
  
@@ -3575,7 +3623,7 @@ index 99eeef6..5b59f30 100755
  					<condition var1="tw_download_mode" var2="1"/>
  					<actions>
  						<action function="set">tw_back=fastbootreboot</action>
-@@ -3054,7 +3290,7 @@
+@@ -3054,7 +3304,7 @@
  					</actions>
  				</listitem>
  
@@ -3584,7 +3632,7 @@ index 99eeef6..5b59f30 100755
  					<condition var1="tw_fastboot_mode" var2="1"/>
  					<actions>
  						<action function="set">tw_back=fastbootreboot</action>
-@@ -3069,7 +3305,7 @@
+@@ -3069,7 +3319,7 @@
  					</actions>
  				</listitem>
  
@@ -3593,7 +3641,7 @@ index 99eeef6..5b59f30 100755
  					<condition var1="tw_edl_mode" var2="1"/>
  					<actions>
  						<action function="set">tw_back=fastbootreboot</action>
-@@ -3099,7 +3335,7 @@
+@@ -3099,7 +3349,7 @@
  		<page name="reboot">
  			<template name="page"/>
  
@@ -3602,7 +3650,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@reboot_hdr=Reboot}</text>
  			</text>
-@@ -3107,7 +3343,7 @@
+@@ -3107,7 +3357,7 @@
  			<listbox style="advanced_listbox">
  				<placement x="%indent%" y="%row2a_y%" w="%content_width%" h="%listbox_advanced_height%"/>
  
@@ -3611,7 +3659,7 @@ index 99eeef6..5b59f30 100755
  					<condition var1="tw_reboot_system" var2="1"/>
  					<actions>
  						<action function="set">tw_back=reboot</action>
-@@ -3115,7 +3351,7 @@
+@@ -3115,7 +3365,7 @@
  					</actions>
  				</listitem>
  
@@ -3620,7 +3668,7 @@ index 99eeef6..5b59f30 100755
  					<condition var1="tw_reboot_poweroff" var2="1"/>
  					<actions>
  						<action function="set">tw_back=reboot</action>
-@@ -3132,7 +3368,7 @@
+@@ -3132,7 +3382,7 @@
  					</actions>
  				</listitem>
  
@@ -3629,7 +3677,7 @@ index 99eeef6..5b59f30 100755
  					<condition var1="tw_reboot_recovery" var2="1"/>
  					<actions>
  						<action function="set">tw_back=reboot</action>
-@@ -3149,7 +3385,7 @@
+@@ -3149,7 +3399,7 @@
  					</actions>
  				</listitem>
  
@@ -3638,7 +3686,7 @@ index 99eeef6..5b59f30 100755
  					<condition var1="tw_reboot_bootloader" var2="1"/>
  					<actions>
  						<action function="set">tw_back=reboot</action>
-@@ -3166,7 +3402,7 @@
+@@ -3166,7 +3416,7 @@
  					</actions>
  				</listitem>
  
@@ -3647,7 +3695,7 @@ index 99eeef6..5b59f30 100755
  					<condition var1="tw_download_mode" var2="1"/>
  					<actions>
  						<action function="set">tw_back=reboot</action>
-@@ -3183,7 +3419,7 @@
+@@ -3183,7 +3433,7 @@
  					</actions>
  				</listitem>
  
@@ -3656,7 +3704,7 @@ index 99eeef6..5b59f30 100755
  					<condition var1="tw_fastboot_mode" var2="1"/>
  					<actions>
  						<action function="set">tw_back=reboot</action>
-@@ -3200,7 +3436,7 @@
+@@ -3200,7 +3450,7 @@
  					</actions>
  				</listitem>
  
@@ -3665,7 +3713,7 @@ index 99eeef6..5b59f30 100755
  					<condition var1="tw_edl_mode" var2="1"/>
  					<actions>
  						<action function="set">tw_back=reboot</action>
-@@ -3226,7 +3462,7 @@
+@@ -3226,7 +3476,7 @@
  
  			<button style="main_button">
  				<condition var1="tw_has_boot_slots" var2="1"/>
@@ -3674,7 +3722,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@boot_slot_a=Slot A}</text>
  				<actions>
  					<action function="set">tw_back=reboot</action>
-@@ -3242,7 +3478,7 @@
+@@ -3242,7 +3492,7 @@
  
  			<button style="main_button">
  				<condition var1="tw_has_boot_slots" var2="1"/>
@@ -3683,7 +3731,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@boot_slot_b=Slot B}</text>
  				<actions>
  					<action function="set">tw_back=reboot</action>
-@@ -3270,12 +3506,12 @@
+@@ -3270,12 +3520,12 @@
  		<page name="installapp">
  			<template name="page"/>
  
@@ -3698,7 +3746,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@reboot_install_app_hdr=Install TWRP App}</text>
  			</text>
-@@ -3334,7 +3570,7 @@
+@@ -3334,7 +3584,7 @@
  		<page name="system_readonly">
  			<template name="page"/>
  
@@ -3707,7 +3755,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@sys_ro_hdr=Unmodified System Partition}</text>
  			</text>
-@@ -3382,7 +3618,7 @@
+@@ -3382,7 +3632,7 @@
  			</checkbox>
  
  			<button style="main_button_half_height">
@@ -3716,7 +3764,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@sys_ro_keep_ro_btn=Keep Read Only}</text>
  				<actions>
  					<action function="mountsystemtoggle">1</action>
-@@ -3392,7 +3628,7 @@
+@@ -3392,7 +3642,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -3725,7 +3773,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@sel_lang_btn=Select Language}</text>
  				<action function="overlay">select_language</action>
  			</button>
-@@ -3410,19 +3646,19 @@
+@@ -3410,19 +3660,19 @@
  		<page name="settings">
  			<template name="page"/>
  
@@ -3748,7 +3796,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="0" y="%row_tab_y%" w="%tab5_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -3504,19 +3740,19 @@
+@@ -3504,19 +3754,19 @@
  		<page name="settings_timezone">
  			<template name="page"/>
  
@@ -3771,7 +3819,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%tab5_col2_x%" y="%row_tab_y%" w="%tab5_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -3593,6 +3829,12 @@
+@@ -3593,6 +3843,12 @@
  				<text>{@curr_tz=Current Time Zone: %tw_time_zone%}</text>
  			</text>
  
@@ -3784,7 +3832,7 @@ index 99eeef6..5b59f30 100755
  			<button>
  				<highlight color="%highlight_color%"/>
  				<placement x="%center_x%" y="%row21a_y%"/>
-@@ -3616,19 +3858,19 @@
+@@ -3616,19 +3872,19 @@
  		<page name="settings_screen">
  			<template name="page"/>
  
@@ -3807,7 +3855,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%tab5_col3_x%" y="%row_tab_y%" w="%tab5_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -3673,6 +3915,16 @@
+@@ -3673,6 +3929,16 @@
  				</actions>
  			</slidervalue>
  
@@ -3824,7 +3872,7 @@ index 99eeef6..5b59f30 100755
  			<action>
  				<touch key="home"/>
  				<action function="page">main</action>
-@@ -3687,19 +3939,19 @@
+@@ -3687,19 +3953,19 @@
  		<page name="settings_vibration">
  			<template name="page"/>
  
@@ -3847,7 +3895,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%tab5_col4_x%" y="%row_tab_y%" w="%tab5_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -3744,19 +3996,19 @@
+@@ -3744,19 +4010,19 @@
  		<page name="settings_language">
  			<template name="page"/>
  
@@ -3870,7 +3918,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%tab5_col5_x%" y="%row_tab_y%" w="%tab5_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -3787,20 +4039,20 @@
+@@ -3787,20 +4053,20 @@
  		<page name="copylog">
  			<template name="page"/>
  
@@ -3894,7 +3942,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@include_kernel_log=Include Kernel Log}</text>
  				<data variable="tw_include_kernel_log" value="1"/>
  			</checkbox>
-@@ -3832,43 +4084,43 @@
+@@ -3832,43 +4098,43 @@
  		<page name="advanced">
  			<template name="page"/>
  
@@ -3946,7 +3994,7 @@ index 99eeef6..5b59f30 100755
  					<conditions>
  						<condition var1="tw_is_fbe" var2="1"/>
  						<condition var1="tw_all_users_decrypted" var2="0"/>
-@@ -3878,21 +4130,21 @@
+@@ -3878,21 +4144,21 @@
  						<action function="page">decrypt_users</action>
  					</actions>
  				</listitem>
@@ -3972,7 +4020,7 @@ index 99eeef6..5b59f30 100755
  					<condition var1="tw_has_injecttwrp" var2="1"/>
  					<actions>
  						<action function="set">tw_back=advanced</action>
-@@ -3904,7 +4156,7 @@
+@@ -3904,7 +4170,7 @@
  						<action function="page">confirm_action</action>
  					</actions>
  				</listitem>
@@ -3981,7 +4029,7 @@ index 99eeef6..5b59f30 100755
  					<conditions>
  						<condition var1="tw_has_boot_slots" var2="1"/>
  						<condition var1="tw_has_repack_tools" var2="1"/>
-@@ -3914,7 +4166,7 @@
+@@ -3914,7 +4180,7 @@
  						<action function="page">repackselect</action>
  					</actions>
  				</listitem>
@@ -3990,7 +4038,7 @@ index 99eeef6..5b59f30 100755
  					<conditions>
  						<condition var1="tw_has_boot_slots" var2="1"/>
  						<condition var1="tw_has_repack_tools" var2="1"/>
-@@ -3931,7 +4183,7 @@
+@@ -3931,7 +4197,7 @@
  						<action function="page">confirm_action</action>
  						</actions>
  				</listitem>
@@ -3999,7 +4047,7 @@ index 99eeef6..5b59f30 100755
  					<conditions>
  						<condition var1="tw_has_boot_slots" var2="1"/>
  						<condition var1="tw_has_repack_tools" var2="1"/>
-@@ -3941,7 +4193,7 @@
+@@ -3941,7 +4207,7 @@
  						<action function="page">repackselect</action>
  					</actions>
  				</listitem>
@@ -4008,7 +4056,7 @@ index 99eeef6..5b59f30 100755
  					<conditions>
  						<condition var1="tw_has_boot_slots" var2="1"/>
  						<condition var1="tw_has_repack_tools" var2="1"/>
-@@ -3957,7 +4209,7 @@
+@@ -3957,7 +4223,7 @@
  						<action function="page">confirm_action</action>
  					</actions>
  				</listitem>
@@ -4017,7 +4065,7 @@ index 99eeef6..5b59f30 100755
  					<condition var1="tw_app_install_status" var2="1"/>
  					<actions>
  						<action function="set">tw_back=advanced</action>
-@@ -3965,7 +4217,7 @@
+@@ -3965,7 +4231,7 @@
  						<action function="page">installapp</action>
  					</actions>
  				</listitem>
@@ -4026,7 +4074,7 @@ index 99eeef6..5b59f30 100755
  					<condition var1="tw_app_installed_in_system" var2="1"/>
  					<actions>
  						<action function="set">tw_back=advanced</action>
-@@ -3977,7 +4229,7 @@
+@@ -3977,7 +4243,7 @@
  						<action function="page">confirm_action</action>
  					</actions>
  				</listitem>
@@ -4035,7 +4083,7 @@ index 99eeef6..5b59f30 100755
  					<condition var1="tw_is_super" op="=" var2="1"/>
  					<actions>
  						<action function="set">tw_back=advanced</action>
-@@ -3989,7 +4241,7 @@
+@@ -3989,7 +4255,7 @@
  						<action function="page">confirm_action</action>
  					</actions>
  				</listitem>
@@ -4044,7 +4092,7 @@ index 99eeef6..5b59f30 100755
  					<condition var1="tw_virtual_ab.enabled" op="=" var2="1"/>
  					<actions>
  						<action function="set">tw_back=advanced</action>
-@@ -4017,12 +4269,12 @@
+@@ -4017,12 +4283,12 @@
  		<page name="partsdcardsel">
  			<template name="page"/>
  
@@ -4059,7 +4107,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@part_sd_hdr=Partition SD Card}</text>
  			</text>
-@@ -4081,12 +4333,12 @@
+@@ -4081,12 +4347,12 @@
  		<page name="partsdcard">
  			<template name="page"/>
  
@@ -4074,7 +4122,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@part_sd_hdr=Partition SD Card}</text>
  			</text>
-@@ -4200,12 +4452,12 @@
+@@ -4200,12 +4466,12 @@
  		<page name="repackselect">
  			<template name="page"/>
  
@@ -4089,7 +4137,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@select_file_from_storage=Select File from %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -4251,25 +4503,25 @@
+@@ -4251,25 +4517,25 @@
  		<page name="repackconfirm">
  			<template name="page"/>
  
@@ -4119,7 +4167,7 @@ index 99eeef6..5b59f30 100755
  				<condition var1="tw_repack_kernel" var2="0"/>
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@repack_ramdisk_confirm=Install Recovery?}</text>
-@@ -4353,12 +4605,12 @@
+@@ -4353,12 +4619,12 @@
  		<page name="filemanagerlist">
  			<template name="page"/>
  
@@ -4134,7 +4182,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fm_sel_file=Select a File or Folder}</text>
  			</text>
-@@ -4410,12 +4662,12 @@
+@@ -4410,12 +4676,12 @@
  		<page name="filemanageroptions">
  			<template name="page"/>
  
@@ -4149,7 +4197,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fm_choose_act=Choose Action}</text>
  			</text>
-@@ -4435,7 +4687,7 @@
+@@ -4435,7 +4701,7 @@
  					<condition var1="tw_include_nano" var2="1"/>
  					<condition var1="tw_fm_isfolder" var2="0"/>
  				</conditions>
@@ -4158,7 +4206,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@fm_edit_file=Edit File}</text>
  				<actions>
  					<action function="editfile">nano "%tw_filename1%"</action>
-@@ -4445,14 +4697,14 @@
+@@ -4445,14 +4711,14 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_fm_isfolder" var2="1"/>
@@ -4175,7 +4223,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@fm_copy_file_btn=Copy File}</text>
  				<actions>
  					<action function="set">tw_filemanager_command=cp</action>
-@@ -4463,7 +4715,7 @@
+@@ -4463,7 +4729,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_fm_isfolder" var2="1"/>
@@ -4184,7 +4232,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@fm_copy_folder_btn=Copy Folder}</text>
  				<actions>
  					<action function="set">tw_filemanager_command=cd "%tw_file_location1%" &amp;&amp; cd .. &amp;&amp; cp -R</action>
-@@ -4473,7 +4725,7 @@
+@@ -4473,7 +4739,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -4193,7 +4241,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@fm_move_btn=Move}</text>
  				<actions>
  					<action function="set">tw_filemanager_command=mv</action>
-@@ -4483,7 +4735,7 @@
+@@ -4483,7 +4749,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -4202,7 +4250,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@fm_chmod755_btn=chmod 755}</text>
  				<actions>
  					<action function="set">tw_filemanager_command=chmod 755</action>
-@@ -4497,7 +4749,7 @@
+@@ -4497,7 +4763,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -4211,7 +4259,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@fm_chmod_btn=chmod}</text>
  				<actions>
  					<action function="set">tw_filemanager_rename=0000</action>
-@@ -4510,7 +4762,7 @@
+@@ -4510,7 +4776,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -4220,7 +4268,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@fm_delete_btn=Delete}</text>
  				<actions>
  					<action function="set">tw_filemanager_command=rm -rf</action>
-@@ -4525,7 +4777,7 @@
+@@ -4525,7 +4791,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_fm_isfolder" var2="0"/>
@@ -4229,7 +4277,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@fm_rename_file_btn=Rename File}</text>
  				<actions>
  					<action function="set">tw_filemanager_rename=tw_selection1</action>
-@@ -4537,7 +4789,7 @@
+@@ -4537,7 +4803,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_fm_isfolder" var2="1"/>
@@ -4238,7 +4286,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@fm_rename_folder_btn=Rename Folder}</text>
  				<actions>
  					<action function="set">tw_filemanager_rename=tw_selection1</action>
-@@ -4561,12 +4813,12 @@
+@@ -4561,12 +4827,12 @@
  		<page name="choosedestinationfolder">
  			<template name="page"/>
  
@@ -4253,7 +4301,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fm_sel_dest=Select Destination Folder}</text>
  			</text>
-@@ -4607,12 +4859,12 @@
+@@ -4607,12 +4873,12 @@
  		<page name="filemanagerrenamefile">
  			<template name="page"/>
  
@@ -4268,7 +4316,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fm_rename_hdr=Rename} %tw_fm_type%</text>
  			</text>
-@@ -4662,12 +4914,12 @@
+@@ -4662,12 +4928,12 @@
  		<page name="filemanagerrenamefolder">
  			<template name="page"/>
  
@@ -4283,7 +4331,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fm_rename_hdr=Rename} %tw_fm_type%</text>
  			</text>
-@@ -4717,12 +4969,12 @@
+@@ -4717,12 +4983,12 @@
  		<page name="filemanagerchmod">
  			<template name="page"/>
  
@@ -4298,7 +4346,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fm_set_perms_hdr=Set Permissions}</text>
  			</text>
-@@ -4771,12 +5023,12 @@
+@@ -4771,12 +5037,12 @@
  		<page name="filemanagerconfirm">
  			<template name="page"/>
  
@@ -4313,7 +4361,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@confirm_action=Confirm Action}</text>
  			</text>
-@@ -4825,12 +5077,12 @@
+@@ -4825,12 +5091,12 @@
  		<page name="filemanageraction">
  			<template name="page"/>
  
@@ -4328,7 +4376,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>%tw_fm_text1%</text>
  			</text>
-@@ -4886,12 +5138,12 @@
+@@ -4886,12 +5152,12 @@
  				<action function="page">decrypt_pin</action>
  			</action>
  
@@ -4343,7 +4391,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@decrypt_data_hdr=Decrypt Data}</text>
  			</text>
-@@ -4932,13 +5184,13 @@
+@@ -4932,13 +5198,13 @@
  			</text>
  
  			<button style="main_button_half_height">
@@ -4359,7 +4407,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@sel_lang_btn=Select Language}</text>
  				<action function="overlay">select_language</action>
  			</button>
-@@ -4949,12 +5201,12 @@
+@@ -4949,12 +5215,12 @@
  		<page name="decrypt_pattern">
  			<template name="page"/>
  
@@ -4374,7 +4422,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@decrypt_data_hdr=Decrypt Data}</text>
  			</text>
-@@ -5010,13 +5262,13 @@
+@@ -5010,13 +5276,13 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -4390,7 +4438,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@sel_lang_btn=Select Language}</text>
  				<action function="overlay">select_language</action>
  			</button>
-@@ -5025,12 +5277,12 @@
+@@ -5025,12 +5291,12 @@
  		<page name="decrypt_pin">
  			<template name="page"/>
  
@@ -4405,7 +4453,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@decrypt_data_hdr=Decrypt Data}</text>
  			</text>
-@@ -5071,13 +5323,13 @@
+@@ -5071,13 +5337,13 @@
  			</text>
  
  			<button style="main_button_half_height">
@@ -4421,7 +4469,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@sel_lang_btn=Select Language}</text>
  				<action function="overlay">select_language</action>
  			</button>
-@@ -5088,12 +5340,12 @@
+@@ -5088,12 +5354,12 @@
  		<page name="trydecrypt">
  			<template name="page"/>
  
@@ -4436,7 +4484,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@decrypt_data_trying=Trying Decryption}</text>
  			</text>
-@@ -5132,12 +5384,12 @@
+@@ -5132,12 +5398,12 @@
  		<page name="canceldecrypt">
  			<template name="page"/>
  
@@ -4451,7 +4499,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@refresh_sizes_btn=Refresh Sizes}</text>
  			</text>
-@@ -5182,7 +5434,7 @@
+@@ -5182,7 +5448,7 @@
  
  			<template name="keyboardtemplate"/>
  
@@ -4460,7 +4508,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="0" y="%navbar_y%" w="%screen_width%" h="%navbar_height%" />
  			</fill>
  
-@@ -5295,7 +5547,7 @@
+@@ -5295,7 +5561,7 @@
  		<page name="fastboot">
  			<template name="page"/>
  
@@ -4469,7 +4517,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@fastboot_button=Fastboot}</text>
  			</text>
-@@ -5306,7 +5558,7 @@
+@@ -5306,7 +5572,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_enable_fastboot" op="=" var2="1" />
@@ -4478,7 +4526,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@enable_adb=Enable ADB}</text>
  				<actions>
  					<action function="enableadb"/>
-@@ -5317,7 +5569,7 @@
+@@ -5317,7 +5583,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_enable_adb" op="=" var2="1" />
@@ -4487,7 +4535,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@enable_fastboot=Enable Fastboot}</text>
  				<actions>
  					<action function="enablefastboot"/>
-@@ -5327,7 +5579,7 @@
+@@ -5327,7 +5593,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -4496,7 +4544,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@reboot_btn=Reboot}</text>
  				<action function="page">fastbootreboot</action>
  			</button>
-@@ -5336,24 +5588,24 @@
+@@ -5336,24 +5602,24 @@
  		<page name="sideload">
  			<template name="page"/>
  
@@ -4525,7 +4573,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@sideload_wipe_cache_chk=Wipe Cache}</text>
  				<data variable="tw_wipe_cache"/>
  			</checkbox>
-@@ -5387,12 +5639,12 @@
+@@ -5387,12 +5653,12 @@
  		<page name="fixcontexts">
  			<template name="page"/>
  
@@ -4540,7 +4588,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fix_contexts_hdr=Fix Contexts}</text>
  			</text>
-@@ -5487,7 +5739,7 @@
+@@ -5487,7 +5753,7 @@
  				</actions>
  			</button>
  
@@ -4549,7 +4597,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="0" y="row25_y" w="%screen_width%" h="%navbar_height"/>
  			</fill>
  
-@@ -5570,7 +5822,7 @@
+@@ -5570,7 +5836,7 @@
  				</actions>
  			</button>
  
@@ -4558,7 +4606,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="0" y="row25_y" w="%screen_width%" h="%navbar_height"/>
  			</fill>
  
-@@ -5631,7 +5883,7 @@
+@@ -5631,7 +5897,7 @@
  		<page name="decrypt_users">
  			<template name="page"/>
  
@@ -4567,7 +4615,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@decrypt_users=Decrypt Users}</text>
  			</text>
-@@ -5670,12 +5922,12 @@
+@@ -5670,12 +5936,12 @@
  		<page name="changeTwrpFolder">
  			<template name="page"/>
  
@@ -4582,7 +4630,7 @@ index 99eeef6..5b59f30 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@change_twrp_folder_btn=Change TWRP folder}</text>
  			</text>
-@@ -5722,7 +5974,7 @@
+@@ -5722,7 +5988,7 @@
  			</text>
  
  			<button style="main_button_half_height">
@@ -4591,7 +4639,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@cancel_btn=Cancel}</text>
  				<actions>
  					<action function="page">advanced</action>
-@@ -5731,7 +5983,7 @@
+@@ -5731,7 +5997,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_recovery_folder" op="!=" var2="/TWRP"/>
@@ -4600,7 +4648,7 @@ index 99eeef6..5b59f30 100755
  				<text>{@restore_defaults_btn=Restore Defaults}</text>
  				<actions>
  					<action function="set">tw_back=changeTwrpFolder</action>
-@@ -5780,7 +6032,7 @@
+@@ -5780,7 +6046,7 @@
  				<placement x="%center_x%" y="%row3_y%" placement="5"/>
  				<text>{@restore_with_pin_password2=PIN/Password should be disabled before restore}</text>
  			</text>
@@ -4609,7 +4657,7 @@ index 99eeef6..5b59f30 100755
  				<condition var1="tw_crypto_pwtype" var2="1"/>
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@restore_pin_password=Restore While PIN/Password Enabled?}</text>
-@@ -5798,7 +6050,7 @@
+@@ -5798,7 +6064,7 @@
  				<text>{@restore_with_pattern2=Pattern should be disabled before restore}</text>
  			</text>
  
@@ -4618,7 +4666,7 @@ index 99eeef6..5b59f30 100755
  				<condition var1="tw_crypto_pwtype" var2="2"/>
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@restore_pattern=Restore While Pattern Enabled?}</text>
-@@ -5816,7 +6068,7 @@
+@@ -5816,7 +6082,7 @@
  				<text>{@restore_with_pin2=PIN should be disabled before restore}</text>
  			</text>
  
@@ -4627,7 +4675,7 @@ index 99eeef6..5b59f30 100755
  				<condition var1="tw_crypto_pwtype" var2="3"/>
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@restore_pin=Restore While PIN Enabled?}</text>
-@@ -5841,5 +6093,728 @@
+@@ -5841,5 +6107,728 @@
  				</actions>
  			</action>
  		</page>
@@ -20665,7 +20713,7 @@ literal 0
 HcmV?d00001
 
 diff --git a/gui/theme/portrait_hdpi/ui.xml b/gui/theme/portrait_hdpi/ui.xml
-index 104c3f6..8af454b 100755
+index 104c3f6..6ea41b5 100755
 --- a/gui/theme/portrait_hdpi/ui.xml
 +++ b/gui/theme/portrait_hdpi/ui.xml
 @@ -14,9 +14,12 @@
@@ -20816,7 +20864,7 @@ index 104c3f6..8af454b 100755
  				<condition var1="tw_simulate_actions" var2="0"/>
  				<placement x="0" y="0" w="%screen_width%" h="%status_height%"/>
  			</fill>
-@@ -269,91 +335,64 @@
+@@ -269,99 +335,73 @@
  				<placement x="0" y="0" w="%screen_width%" h="%status_height%"/>
  			</fill>
  
@@ -20882,9 +20930,8 @@ index 104c3f6..8af454b 100755
 +				<font resource="font_status"/>
  				<placement x="%indent_right%" y="%row1_header_y%" placement="1"/>
 -				<text>{@battery_pct=Battery: %tw_battery%}</text>
-+				<text>%tw_battery_level% %%</text>
- 			</text>
- 
+-			</text>
+-
 -			<!-- Custom position for status bar items if defined START -->
 -
 -			<text color="%text_color%">
@@ -20893,12 +20940,7 @@ index 104c3f6..8af454b 100755
 -				<font resource="font_m"/>
 -				<placement x="%tw_cpu_pos_x%" y="%row1_header_y%"/>
 -				<text>%tw_version%</text>
-+			<!-- yoannjap: battery temperature, left of the charge icon -->
-+			<text color="%statusbar_text_color%">
-+				<condition var1="tw_battery_temp" op="!=" var2=""/>
-+				<font resource="font_status"/>
-+				<placement x="872" y="%row1_header_y%" placement="1"/>
-+				<text>%tw_battery_temp%</text>
++				<text>%tw_battery_level% %%</text>
  			</text>
  
 -			<text color="%text_color%">
@@ -20907,11 +20949,11 @@ index 104c3f6..8af454b 100755
 -				<font resource="font_m"/>
 -				<placement x="%tw_cpu_pos_x%" y="%row1_header_y%"/>
 -				<text>{@cpu_temp=CPU: %tw_cpu_temp% °C}</text>
-+			<!-- yoannjap: signature in the bottom right corner of the navigation bar -->
-+			<text color="%subtitle_color%">
-+				<font resource="font_en"/>
-+				<placement x="%indent_right%" y="1886" placement="1"/>
-+				<text>yoannjap</text>
++			<!-- yoannjap: battery temperature, left of the charge icon (an empty value draws nothing) -->
++			<text color="%statusbar_text_color%">
++				<font resource="font_status"/>
++				<placement x="872" y="%row1_header_y%" placement="1"/>
++				<text>%tw_battery_temp%</text>
  			</text>
  
 -			<text color="%text_color%">
@@ -20949,7 +20991,16 @@ index 104c3f6..8af454b 100755
  				<condition var1="tw_busy" var2="0"/>
  				<placement x="0" y="%navbar_y%" w="%screen_width%" h="%navbar_height%"/>
  			</fill>
-@@ -362,6 +401,7 @@
+ 
++			<!-- yoannjap: signature drawn on the navigation bar, bottom right -->
++			<text color="%subtitle_color%">
++				<font resource="font_en"/>
++				<placement x="%indent_right%" y="1886" placement="1"/>
++				<text>yoannjap</text>
++			</text>
++
++
+ 			<button>
  				<condition var1="tw_samsung_navbar" op="!=" var2="1"/>
  				<placement x="%back_button_x%" y="%navbar_btn_y%" placement="4"/>
  				<image resource="back"/>
@@ -21484,15 +21535,44 @@ index 0000000..29bcf24
 +bool yj_long_press_elapsed();
 +
 +#endif // _YOANNJAP_GUI_HEADER
+diff --git a/minuitwrp/truetype.cpp b/minuitwrp/truetype.cpp
+index d224fbb..dcb3841 100644
+--- a/minuitwrp/truetype.cpp
++++ b/minuitwrp/truetype.cpp
+@@ -185,8 +185,6 @@ void twrpTruetype::gr_ttf_freeFont(void *font) {
+ 	TrueTypeFont *d = (TrueTypeFont *)font;
+ 	if(--d->refcount == 0)
+ 	{
+-		delete d->key;
+-
+ 		FT_Done_Face(d->face);
+ 
+ 		StringCacheMap::iterator stringCacheEntryIt = d->string_cache.begin();
+@@ -203,9 +201,13 @@ void twrpTruetype::gr_ttf_freeFont(void *font) {
+ 
+ 		pthread_mutex_destroy(&d->mutex);
+ 
++		// yoannjap: look the font up before its key is freed (the key used to be
++		// deleted first, so the lookup read freed memory)
+ 		TrueTypeFontMap::iterator trueTypeFontIt = font_data.fonts.find(*(d->key));
++		if (trueTypeFontIt != font_data.fonts.end())
++			font_data.fonts.erase(trueTypeFontIt);
++		delete d->key;
+ 		delete d;
+-		font_data.fonts.erase(trueTypeFontIt);
+ 
+ 	}
+ 
 diff --git a/twrp.cpp b/twrp.cpp
-index 95200c2..047d8e3 100644
+index 95200c2..010ae7a 100644
 --- a/twrp.cpp
 +++ b/twrp.cpp
-@@ -53,10 +53,12 @@ extern "C" {
+@@ -53,10 +53,13 @@ extern "C" {
  #include "gui/objects.hpp"
  #include "twcommon.h"
  #include "twrp-functions.hpp"
 +#include "yjtools.hpp"
++#include "yjjournal.hpp"
  #include "data.hpp"
  
  #include "partitions.hpp"
@@ -21501,7 +21581,7 @@ index 95200c2..047d8e3 100644
  #include <android-base/strings.h>
  #else
  #include <base/strings.h>
-@@ -86,6 +88,7 @@ extern "C" {
+@@ -86,6 +89,7 @@ extern "C" {
  #include <spawn.h>
  #include <sys/socket.h>
  #include <sys/wait.h>
@@ -21509,29 +21589,45 @@ index 95200c2..047d8e3 100644
  #include <fstream>
  #include <fcntl.h>
  #include <inttypes.h>
-@@ -303,6 +306,7 @@ static void process_recovery_mode(twrpAdbBuFifo* adb_bu_fifo, bool skip_decrypti
+@@ -293,7 +297,9 @@ static void process_recovery_mode(twrpAdbBuFifo* adb_bu_fifo, bool skip_decrypti
+ 	if (access("/xperia_ce_local_ui", F_OK) != 0)
+ 		android::keystore::copySqliteDb();
+ #endif
++	yj_stage("deverrouillage");
+ 	Decrypt_Page(skip_decryption, datamedia);
++	yj_stage("apres-deverrouillage");
+ 
+ 	// Check for and load custom theme if present
+ 	TWFunc::check_selinux_support();
+@@ -301,8 +307,13 @@ static void process_recovery_mode(twrpAdbBuFifo* adb_bu_fifo, bool skip_decrypti
+ 	PartitionManager.Output_Partition_Logging();
+ 
  	// Fixup the RTC clock on devices which require it
- 	if (crash_counter == 0)
+-	if (crash_counter == 0)
++	// yoannjap: only while the clock is still unset. The stock fix first resets
++	// the clock to the PMIC counter (1971), which would undo a date already read
++	// from the phone's offset.
++	if (crash_counter == 0 && time(NULL) < 1704067200)
  		TWFunc::Fixup_Time_On_Boot();
-+	yj_time_after_fix();  // yoannjap: estimate the date when the phone's offset is still locked
++	if (!yj_safe_mode())
++		yj_time_after_fix();  // yoannjap: estimate the date when the phone's offset is still locked
  
  	DataManager::LoadTWRPFolderInfo();
  	DataManager::ReadSettingsFile();
-@@ -1080,6 +1084,13 @@ static bool MountSonyEncryptedData(SonyCeProbe* ce = nullptr) {
- 		printf("Sony metadata probe: metadata-encrypted F2FS writable=%d\n", writable);
- 		if (writable) {
- 			verified = ProbeSonyDeKeys(target, ce);
-+			// yoannjap: the PMIC clock starts in 1970; Android keeps the offset in
-+			// device-encrypted storage, readable as soon as the DE keys are in.
-+			if (verified)
-+			{
-+				TWFunc::Fixup_Time_On_Boot("/data/vendor/time/ /data/system/time/ /data/time/");
-+				yj_time_after_fix();
-+			}
- 			if (ce)
- 				ce->data_capacity = SonyStorageCapacity(info);
- 		}
-@@ -1183,6 +1194,63 @@ static void LogSonyHealthKernel() {
+@@ -876,6 +887,12 @@ static bool ProbeSonyDeKeys(const char* target, SonyCeProbe* ce) {
+ 	                               reference.peek() == std::char_traits<char>::eof() &&
+ 	                               expected == device_policy.key_raw_ref;
+ 	printf("Sony DE probe: system key matches existing filesystem reference=%d\n", reference_matches);
++	// yoannjap: the PMIC clock starts in 1970; Android keeps the offset in
++	// /data/vendor/time, readable only while this device key is installed.
++	if (reference_matches) {
++		yj_stage("horloge-du-telephone");
++		yj_time_from_ats(mount_path);
++	}
+ 
+ 	android::fscrypt::EncryptionPolicy user_policy;
+ 	const bool user_installed =
+@@ -1183,6 +1200,63 @@ static void LogSonyHealthKernel() {
      }
  }
  
@@ -21595,7 +21691,7 @@ index 95200c2..047d8e3 100644
  static void ProbeSonyFbeServices() {
  	if (access("/tmp/xperia-fbe-startup-failed", F_OK) == 0) {
  		printf("Sony FBE disabled after startup failure\n");
-@@ -1205,6 +1273,8 @@ static void ProbeSonyFbeServices() {
+@@ -1205,6 +1279,8 @@ static void ProbeSonyFbeServices() {
  	if (storage_status && statvfs("/vendor", &vendor) == 0 && (vendor.f_flag & ST_RDONLY))
  		DataManager::SetValue("tw_xperia_storage_vendor", "Read-only mount verified");
  	const bool services_started = property_get_bool("sys.xperia.fbe_probe", false);
@@ -21604,7 +21700,31 @@ index 95200c2..047d8e3 100644
  	if (!services_started && property_set("sys.xperia.fbe_probe", "1") != 0) {
  		printf("Sony FBE probe could not trigger security services\n");
  		return;
-@@ -1421,6 +1491,7 @@ int main(int argc, char **argv) {
+@@ -1247,7 +1323,10 @@ static void ProbeSonyFbeServices() {
+ 				{"android.system.keystore2.IKeystoreService/default", "init.svc.xperia_keystore2"},
+ 				{"android.security.authorization", "init.svc.xperia_keystore2"},
+ 			}, 30);
+-			if (services_started && keystore_ready) {
++			if (services_started && keystore_ready && yj_safe_mode()) {
++				printf("yoannjap: safe mode, Data key probe and startup unlock skipped\n");
++			} else if (services_started && keystore_ready) {
++				yj_stage("cles-donnees");
+ 				if (access("/xperia_ce_local_ui", F_OK) == 0) {
+ 					SonyCeProbe ce;
+ 					if (MountSonyEncryptedData(&ce)) {
+@@ -1264,8 +1343,10 @@ static void ProbeSonyFbeServices() {
+ 			printf("Sony FBE probe could not start Keystore2 after the HALs\n");
+ 		}
+ 	}
+-	if (services_started)
++	if (services_started) {
++		yj_stage("carte-microsd");
+ 		ProbeSonyMicroSd();
++	}
+ 	ExportSonyStockKeystore();
+ 	LogSonyFbeProbeDiagnostics();
+ }
+@@ -1421,6 +1502,7 @@ int main(int argc, char **argv) {
  			printf("Sony bootstrap: vendor is not verified read-only\n");
  			return EXIT_FAILURE;
  		}
@@ -21612,7 +21732,47 @@ index 95200c2..047d8e3 100644
  		if (property_set("sys.xperia.fbe_probe", "1") != 0)
  			return EXIT_FAILURE;
  		printf("Sony bootstrap: security service startup requested\n");
-@@ -1530,6 +1601,28 @@ int main(int argc, char **argv) {
+@@ -1452,6 +1534,13 @@ int main(int argc, char **argv) {
+ 		LOGERR("Failing out of recovery due to problem with fstab.\n");
+ 		return -1;
+ 	}
++	// yoannjap: startup journal on the microSD card, watchdog and safe mode
++	{
++		TWPartition* card = PartitionManager.Find_Partition_By_Path("/external_sd");
++		yj_journal_start(card ? card->Actual_Block_Device : std::string());
++		if (yj_safe_mode())
++			DataManager::SetValue("tw_yj_safe_mode", 1);
++	}
+ 
+ #ifdef TW_LOAD_VENDOR_MODULES
+ 	if (startup.Get_Fastboot_Mode()) {
+@@ -1464,10 +1553,13 @@ int main(int argc, char **argv) {
+ #endif
+ 
+ #ifdef TW_INCLUDE_CRYPTO
++	yj_stage("services-de-securite");
+ 	ProbeSonyFbeServices();
+ 	LogSonyHealthKernel();
+ #endif
++	yj_journal_go();
+ 
++	yj_stage("affichage");
+ 	printf("Starting the UI...\n");
+ #if defined(__aarch64__)
+ 	EnableDisplayCrashTrace();
+@@ -1475,9 +1567,11 @@ int main(int argc, char **argv) {
+ 	if (gui_init() != 0)
+ 		return EXIT_FAILURE;
+ 
++	yj_stage("partitions");
+ 	if (!startup.Get_Fastboot_Mode()) PartitionManager.Setup_Fstab_Partitions(true);
+ 
+ 	// Load up all the resources
++	yj_stage("theme");
+ 	gui_loadResources();
+ 
+ 	std::string value;
+@@ -1530,6 +1624,28 @@ int main(int argc, char **argv) {
  			// Format the value based on the background updates
  			value = std::to_string(lastVal) + "%" + charging;
  			DataManager::SetValue("tw_battery", value);
@@ -21641,12 +21801,377 @@ index 95200c2..047d8e3 100644
  
  			// Sleep for a specified interval (e.g., 1 second) before checking again
  			SampleRecoveryCpuBounded();
+@@ -1550,6 +1666,7 @@ int main(int argc, char **argv) {
+ 		reboot();
+ 		return 0;
+ 	} else {
++		yj_stage("mode-recovery");
+ 		process_recovery_mode(adb_bu_fifo, startup.Should_Skip_Decryption());
+ 	}
+ 
+@@ -1559,6 +1676,7 @@ int main(int argc, char **argv) {
+ 	TWFunc::checkforapp(); //Checking compatibility for TWRP app
+ 
+ 	// Launch the main GUI
++	yj_stage("interface");
+ 	gui_start();
+ 	delete adb_bu_fifo;
+ 	TWFunc::Update_Intent_File(startup.Get_Intent());
+diff --git a/yjjournal.cpp b/yjjournal.cpp
+new file mode 100644
+index 0000000..a1db05e
+--- /dev/null
++++ b/yjjournal.cpp
+@@ -0,0 +1,304 @@
++/*
++	yoannjap: startup journal and watchdog for TWRP on the Xperia 1 VII.
++
++	This file is part of TWRP/TeamWin Recovery Project.
++
++	TWRP is free software: you can redistribute it and/or modify
++	it under the terms of the GNU General Public License as published by
++	the Free Software Foundation, either version 3 of the License, or
++	(at your option) any later version.
++*/
++
++#include <errno.h>
++#include <fcntl.h>
++#include <pthread.h>
++#include <signal.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/klog.h>
++#include <sys/mount.h>
++#include <sys/stat.h>
++#include <time.h>
++#include <ucontext.h>
++#include <unistd.h>
++
++#include <atomic>
++#include <string>
++#include <thread>
++#include <vector>
++
++#include <cutils/properties.h>
++
++#include "yjjournal.hpp"
++
++static const char* kMount = "/tmp/yj-journal";
++static const char* kLog = "/tmp/recovery.log";
++#ifndef YJ_WATCHDOG_SECONDS
++#define YJ_WATCHDOG_SECONDS 120  // a normal start draws its first frame in about 30 s
++#endif
++#ifndef YJ_AFTER_GUI_SECONDS
++#define YJ_AFTER_GUI_SECONDS 15  // write the journal this long after the first frame
++#endif
++static const int kWatchdogSeconds = YJ_WATCHDOG_SECONDS;
++static const int kAfterGuiSeconds = YJ_AFTER_GUI_SECONDS;
++static const int kMaxSeconds = 900;  // the thread ends after this anyway
++
++static std::atomic<bool> g_go(false);
++static std::atomic<bool> g_gui(false);
++static std::atomic<const char*> g_stage("debut");
++static bool g_safe = false;
++static int g_start_number = 1;
++static pthread_t g_main_thread;
++static long long g_t0 = 0;
++
++static long long now_ms()
++{
++	struct timespec ts;
++	clock_gettime(CLOCK_MONOTONIC, &ts);
++	return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
++}
++
++bool yj_safe_mode()
++{
++	return g_safe;
++}
++
++void yj_stage(const char* name)
++{
++	g_stage.store(name);
++	printf("yoannjap etape : %s (+%.1f s)\n", name, (now_ms() - g_t0) / 1000.0);
++}
++
++void yj_journal_go()
++{
++	g_go.store(true);
++	yj_stage("sondes-terminees");
++}
++
++void yj_gui_started()
++{
++	if (!g_gui.exchange(true))
++		printf("yoannjap etape : premiere image affichee (+%.1f s)\n", (now_ms() - g_t0) / 1000.0);
++}
++
++// ---------------------------------------------------------- stuck thread
++
++// Async-signal-safe: writes "label 0x<hex>" to stderr (the log).
++static void write_hex(const char* label, unsigned long long value)
++{
++	char line[64];
++	size_t n = 0;
++	while (label[n] && n < 40) {
++		line[n] = label[n];
++		n++;
++	}
++	line[n++] = '0';
++	line[n++] = 'x';
++	for (int shift = 60; shift >= 0; shift -= 4)
++		line[n++] = "0123456789abcdef"[(value >> shift) & 0xf];
++	line[n++] = '\n';
++	write(STDERR_FILENO, line, n);
++}
++
++// Run on the stuck main thread: where it is, and the return addresses of its
++// callers (frame-pointer chain), to read against the build's symbols.
++static void where_handler(int, siginfo_t*, void* context)
++{
++#if defined(__aarch64__)
++	const mcontext_t& m = static_cast<const ucontext_t*>(context)->uc_mcontext;
++	write_hex("yoannjap surveillance pc=", m.pc);
++	write_hex("yoannjap surveillance lr=", m.regs[30]);
++	unsigned long long sp = m.sp, fp = m.regs[29];
++	for (int i = 0; i < 24; i++) {
++		if (fp < sp || fp > sp + 8 * 1024 * 1024 || (fp & 0xf))
++			break;
++		const unsigned long long* frame = reinterpret_cast<const unsigned long long*>(fp);
++		write_hex("yoannjap surveillance appelant=", frame[1]);
++		if (frame[0] <= fp)
++			break;
++		fp = frame[0];
++	}
++#else
++	(void)context;
++	static const char msg[] = "yoannjap surveillance: pile non disponible sur cette architecture\n";
++	write(STDERR_FILENO, msg, sizeof(msg) - 1);
++#endif
++}
++
++// ----------------------------------------------------------------- files
++
++static bool write_all(int fd, const char* data, size_t size)
++{
++	while (size > 0) {
++		ssize_t w = write(fd, data, size);
++		if (w < 0) {
++			if (errno == EINTR)
++				continue;
++			return false;
++		}
++		data += w;
++		size -= (size_t)w;
++	}
++	return true;
++}
++
++// Copies src into dst (create or truncate). exFAT on this phone allows
++// create, write and delete, but not rename (SELinux).
++static void copy_file(const std::string& src, const std::string& dst)
++{
++	int in = open(src.c_str(), O_RDONLY | O_CLOEXEC);
++	if (in < 0)
++		return;
++	int out = open(dst.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
++	if (out >= 0) {
++		char buf[65536];
++		ssize_t r;
++		while ((r = read(in, buf, sizeof(buf))) > 0)
++			if (!write_all(out, buf, (size_t)r))
++				break;
++		fsync(out);
++		close(out);
++	}
++	close(in);
++}
++
++// The last 256 KiB of the kernel log.
++static void save_kernel_log(const std::string& path)
++{
++	int size = klogctl(10, NULL, 0);
++	if (size <= 0)
++		size = 1024 * 1024;
++	if (size > 16 * 1024 * 1024)
++		size = 16 * 1024 * 1024;
++	std::vector<char> buf((size_t)size);
++	int n = klogctl(3, buf.data(), size);
++	if (n <= 0)
++		return;
++	int keep = n > 256 * 1024 ? 256 * 1024 : n;
++	int out = open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
++	if (out < 0)
++		return;
++	write_all(out, buf.data() + (n - keep), (size_t)keep);
++	fsync(out);
++	close(out);
++}
++
++// The card is mounted only for the moment of each write, on a private mount
++// point: TWRP's own mounts of the card (read-only for its size checks) never
++// find it held.
++static bool mount_card(const std::string& device)
++{
++	mkdir(kMount, 0700);
++	const unsigned long flags = MS_NOSUID | MS_NODEV | MS_NOEXEC | MS_NOATIME;
++	for (int attempt = 0; attempt < 3; attempt++) {
++		for (const char* fs : { "exfat", "vfat" }) {
++			if (mount(device.c_str(), kMount, fs, flags, NULL) == 0)
++				return true;
++		}
++		sleep(1);
++	}
++	printf("yoannjap journal: carte non montee (%s, errno %d)\n", device.c_str(), errno);
++	rmdir(kMount);
++	return false;
++}
++
++// Writes the whole log of this session (all starts since the phone booted
++// into recovery: /tmp/recovery.log is kept across restarts) and the kernel
++// log to the card. The first write of a start keeps the previous journal.
++static void write_journal(const std::string& device, bool first)
++{
++	if (!mount_card(device))
++		return;
++	std::string dir = std::string(kMount) + "/TWRP";
++	mkdir(dir.c_str(), 0755);
++	if (first) {
++		copy_file(dir + "/journal-demarrage.log", dir + "/journal-demarrage-precedent.log");
++		copy_file(dir + "/journal-noyau.log", dir + "/journal-noyau-precedent.log");
++	}
++	int out = open((dir + "/journal-demarrage.log").c_str(),
++		O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
++	if (out >= 0) {
++		char head[200];
++		int n = snprintf(head, sizeof(head),
++			"=== Journal TWRP yoannjap : demarrage %d de cette session%s, ecrit a +%lld s ===\n",
++			g_start_number, g_safe ? " (mode secours)" : "", (now_ms() - g_t0) / 1000);
++		write_all(out, head, (size_t)n);
++		int in = open(kLog, O_RDONLY | O_CLOEXEC);
++		if (in >= 0) {
++			char buf[65536];
++			ssize_t r;
++			while ((r = read(in, buf, sizeof(buf))) > 0)
++				if (!write_all(out, buf, (size_t)r))
++					break;
++			close(in);
++		}
++		fsync(out);
++		close(out);
++	}
++	save_kernel_log(dir + "/journal-noyau.log");
++	sync();
++	if (umount2(kMount, MNT_DETACH) == 0)
++		rmdir(kMount);
++	printf("yoannjap journal: ecrit sur la carte (TWRP/journal-demarrage.log)\n");
++}
++
++static void journal_thread(std::string device)
++{
++	if (device.empty())
++		device = "/dev/block/mmcblk1p1";  // the card slot of the Xperia 1 VII
++	bool written = false;
++	bool fired = false;
++	long long gui_at = 0;
++	for (;;) {
++		usleep(1000000);
++		long long t = now_ms() - g_t0;
++		if (g_gui.load()) {
++			if (!gui_at)
++				gui_at = t;
++			// a little after the first frame, so the journal also shows the
++			// first page (the startup unlock or the home screen)
++			if (t - gui_at >= kAfterGuiSeconds * 1000LL) {
++				write_journal(device, !written);
++				return;
++			}
++		} else if (!fired && t >= kWatchdogSeconds * 1000LL) {
++			fired = true;
++			printf("yoannjap surveillance : demarrage bloque a l'etape '%s' depuis %lld s\n",
++				g_stage.load(), t / 1000);
++			pthread_kill(g_main_thread, SIGUSR1);
++			usleep(500000);
++			if (!g_safe)
++				printf("yoannjap surveillance : arret, le prochain demarrage sera en mode secours\n");
++			write_journal(device, !written);
++			written = true;
++			if (!g_safe)
++				_exit(1);  // init restarts the recovery service; that start runs in safe mode
++		}
++		if (t >= kMaxSeconds * 1000LL)
++			return;
++	}
++}
++
++void yj_journal_start(const std::string& sd_device)
++{
++	g_t0 = now_ms();
++	g_main_thread = pthread_self();
++
++	char value[PROPERTY_VALUE_MAX];
++	property_get("twrp.yj_starts", value, "0");
++	g_start_number = atoi(value) + 1;
++	snprintf(value, sizeof(value), "%d", g_start_number);
++	property_set("twrp.yj_starts", value);
++	g_safe = g_start_number > 1;
++	printf("yoannjap journal: demarrage %d de cette session%s\n", g_start_number,
++		g_safe ? " -> mode secours (le precedent a echoue)" : "");
++
++	struct sigaction where = {};
++	where.sa_sigaction = where_handler;
++	where.sa_flags = SA_SIGINFO | SA_RESTART;
++	sigemptyset(&where.sa_mask);
++	sigaction(SIGUSR1, &where, NULL);
++
++	std::thread(journal_thread, sd_device).detach();
++}
+diff --git a/yjjournal.hpp b/yjjournal.hpp
+new file mode 100644
+index 0000000..55128e2
+--- /dev/null
++++ b/yjjournal.hpp
+@@ -0,0 +1,33 @@
++/*
++	yoannjap: startup journal and watchdog for TWRP on the Xperia 1 VII.
++	This file is part of TWRP/TeamWin Recovery Project (GPLv3 or later).
++*/
++
++#ifndef _YJJOURNAL_HPP
++#define _YJJOURNAL_HPP
++
++#include <string>
++
++// Called once at the start of the interface process. Counts the starts of
++// this boot (property twrp.yj_starts): from the second one on, the previous
++// start died or hung, and safe mode is on. A thread then writes the whole
++// session log (/tmp/recovery.log, kept across restarts) and the kernel log to
++// the microSD card (TWRP/journal-demarrage.log and journal-noyau.log, the
++// previous ones kept as ...-precedent.log): 15 s after the first frame, or
++// when the start is still stuck after two minutes; in that case the start
++// is ended so that init restarts it in safe mode.
++void yj_journal_start(const std::string& sd_device);
++
++// The security probes are done (logged as a step).
++void yj_journal_go();
++
++// Writes a startup step to the log and remembers it for the watchdog.
++void yj_stage(const char* name);
++
++// First frame of the interface drawn: the start went through.
++void yj_gui_started();
++
++// This start follows a failed one in the same boot.
++bool yj_safe_mode();
++
++#endif
 diff --git a/yjtools.cpp b/yjtools.cpp
 new file mode 100644
-index 0000000..e3835db
+index 0000000..3571214
 --- /dev/null
 +++ b/yjtools.cpp
-@@ -0,0 +1,421 @@
+@@ -0,0 +1,491 @@
 +/*
 +	yoannjap: clock and KernelSU helpers for TWRP on the Xperia 1 VII.
 +
@@ -21659,6 +22184,7 @@ index 0000000..e3835db
 +*/
 +
 +#include <dirent.h>
++#include <inttypes.h>
 +#include <errno.h>
 +#include <fcntl.h>
 +#include <stdio.h>
@@ -21682,25 +22208,90 @@ index 0000000..e3835db
 +
 +// ------------------------------------------------------------------ clock
 +
-+static void newest_in(const std::string& dir, int depth, time_t& best)
++static long long mono_ms()
 +{
++	struct timespec ts;
++	clock_gettime(CLOCK_MONOTONIC, &ts);
++	return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
++}
++
++// Qualcomm phones keep the date as an offset (in ms) from the PMIC clock, in
++// /data/vendor/time/ats_2. That folder is device-encrypted: this is called
++// while the device key is installed, during the Sony key probe.
++bool yj_time_from_ats(const std::string& data_root)
++{
++	if (time(NULL) >= kSaneTime)
++		return true;
++	static const char* const dirs[] = { "/vendor/time/", "/system/time/", "/time/" };
++	std::string path;
++	for (const char* d : dirs) {
++		std::string dir = data_root + d;
++		if (access((dir + "ats_2").c_str(), R_OK) == 0) {
++			path = dir + "ats_2";
++			break;
++		}
++		if (path.empty() && access((dir + "ats_1").c_str(), R_OK) == 0)
++			path = dir + "ats_1";
++	}
++	if (path.empty()) {
++		printf("yoannjap clock: no offset file readable under %s\n", data_root.c_str());
++		return false;
++	}
++	uint64_t offset_ms = 0;
++	FILE* f = fopen(path.c_str(), "re");
++	bool ok = f && fread(&offset_ms, sizeof(offset_ms), 1, f) == 1;
++	if (f)
++		fclose(f);
++	unsigned long long rtc = 0;
++	FILE* r = fopen("/sys/class/rtc/rtc0/since_epoch", "re");
++	ok = ok && r && fscanf(r, "%llu", &rtc) == 1;
++	if (r)
++		fclose(r);
++	if (!ok) {
++		printf("yoannjap clock: offset file %s or the RTC unreadable\n", path.c_str());
++		return false;
++	}
++	time_t when = (time_t)(rtc + offset_ms / 1000);
++	if (when < kSaneTime || when >= kLateTime) {
++		printf("yoannjap clock: offset from %s gives an implausible date, ignored\n", path.c_str());
++		return false;
++	}
++	struct timeval tv;
++	tv.tv_sec = when;
++	tv.tv_usec = (offset_ms % 1000) * 1000;
++	if (settimeofday(&tv, NULL) != 0) {
++		printf("yoannjap clock: settimeofday failed (errno %d)\n", errno);
++		return false;
++	}
++	DataManager::SetValue("tw_yj_time_approx", 0);
++	printf("yoannjap clock: set from %s (RTC %llu s + %llu ms)\n", path.c_str(), rtc,
++		(unsigned long long)offset_ms);
++	return true;
++}
++
++// Newest modification date among a few folders of the card: the folder
++// itself, its direct entries, and the direct entries of /Backups and /TWRP.
++// Folder dates change whenever a file is added in them, so one level is
++// enough; it is bounded both in entries and in time (a big card is never
++// walked).
++static void newest_entries(const std::string& dir, time_t& best, int& budget, long long deadline)
++{
++	struct stat st;
++	if (lstat(dir.c_str(), &st) == 0 && st.st_mtime > best && st.st_mtime < kLateTime)
++		best = st.st_mtime;
 +	DIR* d = opendir(dir.c_str());
 +	if (!d)
 +		return;
 +	struct dirent* e;
-+	int seen = 0;
-+	while ((e = readdir(d)) != NULL && seen < 400) {
++	while (budget > 0 && (e = readdir(d)) != NULL) {
 +		if (e->d_name[0] == '.')
 +			continue;
-+		seen++;
++		if (mono_ms() > deadline)
++			break;
++		budget--;
 +		std::string p = dir + "/" + e->d_name;
-+		struct stat st;
-+		if (lstat(p.c_str(), &st) != 0)
-+			continue;
-+		if (st.st_mtime > best && st.st_mtime < kLateTime)
++		if (lstat(p.c_str(), &st) == 0 && st.st_mtime > best && st.st_mtime < kLateTime)
 +			best = st.st_mtime;
-+		if (depth > 0 && S_ISDIR(st.st_mode))
-+			newest_in(p, depth - 1, best);
 +	}
 +	closedir(d);
 +}
@@ -21708,14 +22299,18 @@ index 0000000..e3835db
 +void yj_time_after_fix()
 +{
 +	if (time(NULL) >= kSaneTime) {
-+		DataManager::SetValue("tw_yj_time_approx", 0);
++		if (DataManager::GetIntValue("tw_yj_time_approx") != 1)
++			DataManager::SetValue("tw_yj_time_approx", 0);
 +		return;
 +	}
 +	time_t best = 0;
 +	if (PartitionManager.Mount_By_Path("/external_sd", false)) {
-+		newest_in("/external_sd", 1, best);
-+		newest_in("/external_sd/Backups", 2, best);
-+		newest_in("/external_sd/TWRP", 2, best);
++		int budget = 600;
++		long long deadline = mono_ms() + 1500;
++		newest_entries("/external_sd", best, budget, deadline);
++		newest_entries("/external_sd/Backups", best, budget, deadline);
++		newest_entries("/external_sd/TWRP", best, budget, deadline);
++		printf("yoannjap clock: card checked in %d entries\n", 600 - budget);
 +	}
 +	if (best < kSaneTime) {
 +		LOGINFO("yoannjap clock: no recent date found, clock left as is\n");
@@ -22070,10 +22665,10 @@ index 0000000..e3835db
 +}
 diff --git a/yjtools.hpp b/yjtools.hpp
 new file mode 100644
-index 0000000..113c346
+index 0000000..04c9374
 --- /dev/null
 +++ b/yjtools.hpp
-@@ -0,0 +1,25 @@
+@@ -0,0 +1,29 @@
 +/*
 +	yoannjap: clock and KernelSU helpers for TWRP on the Xperia 1 VII.
 +	This file is part of TWRP/TeamWin Recovery Project (GPLv3 or later).
@@ -22084,9 +22679,13 @@ index 0000000..113c346
 +
 +#include <string>
 +
-+// After the stock time fix: when the clock still reads before 2024 (the phone's
-+// own offset is in its locked data), estimate it from the newest file dates on
-+// the microSD card and flag it as approximate (tw_yj_time_approx).
++// Sets the clock from the phone's own offset (ats file under data_root, which
++// must be readable: device key installed). true when the clock is now right.
++bool yj_time_from_ats(const std::string& data_root);
++
++// Last resort, once the interface runs: when the clock still reads before 2024,
++// estimate it from the folder dates of the microSD card (bounded to a few
++// hundred entries and 1.5 s) and flag it as approximate (tw_yj_time_approx).
 +void yj_time_after_fix();
 +
 +// Moves the clock by "delta" seconds (manual setting page).
