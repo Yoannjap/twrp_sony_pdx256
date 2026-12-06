@@ -25,7 +25,7 @@ index dbcf522..4e943fb 100755
  
  ifneq ($(wildcard system/core/libsparse/Android.mk),)
 diff --git a/data.cpp b/data.cpp
-index c4674cd..5d4e466 100644
+index c4674cd..8055f88 100644
 --- a/data.cpp
 +++ b/data.cpp
 @@ -755,7 +755,8 @@ void DataManager::SetDefaultValues()
@@ -47,7 +47,7 @@ index c4674cd..5d4e466 100644
  	mPersist.SetValue(TW_TIME_ZONE_GUIOFFSET, "0");
  	mPersist.SetValue(TW_TIME_ZONE_GUIDST, "1");
  	mPersist.SetValue(TW_AUTO_REFLASHTWRP_VAR, "0");
-@@ -789,7 +790,20 @@ void DataManager::SetDefaultValues()
+@@ -789,7 +790,22 @@ void DataManager::SetDefaultValues()
  	mData.SetValue("tw_terminal_state", "0");
  	mData.SetValue("tw_background_thread_running", "0");
  	mData.SetValue(TW_RESTORE_FILE_DATE, "0");
@@ -62,6 +62,8 @@ index c4674cd..5d4e466 100644
 +	mData.SetValue("tw_yj_unlock_from", "main");  // yoannjap: page to go back to if the code is cancelled
 +	mData.SetValue("tw_yj_u_media", "0");  // yoannjap: single backup includes internal storage (asked each time)
 +	mData.SetValue("tw_yj_unique_date_media", "jamais");
++	mData.SetValue("tw_yj_unique_compat", "");
++	mData.SetValue("tw_yj_unique_compat_warn", 0);
 +	mData.SetValue("tw_yj_p_pct", "");  // yoannjap: single backup progress (percent, amount, step, time left)
 +	mData.SetValue("tw_yj_p_amount", "");
 +	mData.SetValue("tw_yj_p_detail", "");
@@ -69,7 +71,7 @@ index c4674cd..5d4e466 100644
  
  #ifdef TW_INCLUDE_CRYPTO
  	mPersist.SetValue(TW_USE_SHA2, "1");
-@@ -974,7 +988,31 @@ void DataManager::SetDefaultValues()
+@@ -974,7 +990,31 @@ void DataManager::SetDefaultValues()
  int DataManager::GetMagicValue(const string& varName, string& value)
  {
  	// Handle special dynamic cases
@@ -3019,7 +3021,7 @@ index 402ce88..246fa7b 100644
      </resources>
  </language>
 diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
-index 99eeef6..0b82ea8 100755
+index 99eeef6..ddc01e5 100755
 --- a/gui/theme/common/portrait.xml
 +++ b/gui/theme/common/portrait.xml
 @@ -9,6 +9,26 @@
@@ -5397,7 +5399,7 @@ index 99eeef6..0b82ea8 100755
  				<condition var1="tw_crypto_pwtype" var2="3"/>
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@restore_pin=Restore While PIN Enabled?}</text>
-@@ -5841,5 +6147,1553 @@
+@@ -5841,5 +6147,1571 @@
  				</actions>
  			</action>
  		</page>
@@ -5505,6 +5507,24 @@ index 99eeef6..0b82ea8 100755
 +				<placement x="%col1_x_left%" y="610"/>
 +				<text>{@yj_unique_hint=Only what changed is written; app data stay encrypted}</text>
 +			</text>
++
++			<textbox>
++				<condition var1="tw_yj_unique_compat_warn" var2="1"/>
++				<placement x="%indent%" y="700" w="%content_width%" h="250"/>
++				<background color="%background_color%"/>
++				<font resource="font_m" color="%warning%"/>
++				<color foreground="%warning%" background="%background_color%"/>
++				<text>%tw_yj_unique_compat%</text>
++			</textbox>
++
++			<textbox>
++				<condition var1="tw_yj_unique_compat_warn" op="!=" var2="1"/>
++				<placement x="%indent%" y="700" w="%content_width%" h="250"/>
++				<background color="%background_color%"/>
++				<font resource="font_m" color="%text_color%"/>
++				<color foreground="%text_color%" background="%background_color%"/>
++				<text>%tw_yj_unique_compat%</text>
++			</textbox>
 +
 +			<!-- choices, first one lowest -->
 +			<checkbox>
@@ -6953,10 +6973,10 @@ index 99eeef6..0b82ea8 100755
  </recovery>
 diff --git a/gui/theme/portrait_hdpi/help.xml b/gui/theme/portrait_hdpi/help.xml
 new file mode 100644
-index 0000000..3af6975
+index 0000000..f9f24f4
 --- /dev/null
 +++ b/gui/theme/portrait_hdpi/help.xml
-@@ -0,0 +1,899 @@
+@@ -0,0 +1,912 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- Aide de TWRP yoannjap : appui long sur un élément. Clé = identifiant du libellé.
 +     Une clé peut en regrouper plusieurs (séparées par des virgules).
@@ -7658,7 +7678,7 @@ index 0000000..3af6975
 +
 +Petites (quelques centaines de Mo) : leur mise à jour est rapide.
 +
-+À la restauration, elles ne sont réécrites que si la sauvegarde a été faite sur le même slot (_a ou _b) que celui du téléphone, pour ne jamais mélanger deux versions d'Android.
++À la restauration, elles sont réécrites sur le slot actuel (_a ou _b, peu importe celui de la sauvegarde), à condition que le téléphone ait exactement le même système que la sauvegarde : sinon rien n'est écrit, pour ne jamais mélanger deux versions d'Android (voir l'aide de « Restaurer… »).
 +</item>
 +
 +<item key="yj_u_sys_chk,yj_u_sys_short">
@@ -7677,6 +7697,8 @@ index 0000000..3af6975
 +Un morceau identique n'est rangé qu'une fois, même s'il sert à plusieurs fichiers. Les morceaux devenus inutiles sont retirés, et les paquets à moitié vides sont regroupés : la sauvegarde ne grossit pas au fil du temps.
 +
 +Les données doivent d'abord être déchiffrées (Monter, puis Déchiffrer les données, avec votre code de verrouillage). Elles sont ensuite chiffrées par votre mot de passe dédié, demandé à chaque fois et jamais enregistré.
++
++Elles se remettent aussi après une réinitialisation du téléphone ou sur un Android plus récent (voir l'aide de « Restaurer… »).
 +</item>
 +
 +<item key="yj_unique_update_btn,yj_unique_confirm_backup,yj_unique_swipe_backup">
@@ -7692,13 +7714,24 @@ index 0000000..3af6975
 +
 +Conséquences :
 +• les applis installées depuis la sauvegarde disparaissent, celles supprimées reviennent, leurs données reviennent à l'état de la sauvegarde ;
-+• vos photos, musiques et téléchargements (stockage interne) ne sont pas touchés ;
-+• une sauvegarde faite sur l'autre slot (_a ou _b) est refusée pour les partitions ;
-+• le code de verrouillage redevient celui du moment de la sauvegarde.
++• le stockage interne n'est remis que si vous répondez oui à la question, et rien n'y est jamais supprimé ;
++• restent toujours ceux du téléphone : code de verrouillage, clés de chiffrement, coffre de clés d'Android, empreintes, données sécurisées du constructeur, état des mises à jour. Des copies plus anciennes bloqueraient les données.
 +
-+Avant d'écrire quoi que ce soit, toute la sauvegarde est relue et vérifiée : si un seul morceau est abîmé ou manquant, rien n'est modifié.
++Avant d'écrire quoi que ce soit, tout est contrôlé (versions, puis chaque morceau de la sauvegarde) : au moindre problème, rien n'est modifié.
 +
-+À faire sur le même Android qu'au moment de la sauvegarde : après une réinitialisation (effacement complet), les clés de chiffrement ont changé et la restauration des données empêcherait Android de démarrer.
++PARTITIONS : elles se remettent sur l'un ou l'autre slot, si le téléphone a exactement le même système que la sauvegarde (version Sony lue dans vbmeta, affichée sur la page). Sinon tout est refusé, même sur le même slot : deux systèmes mélangés empêcheraient le téléphone de démarrer.
++Après une mise à jour Sony : « Mettre à jour » la sauvegarde ; ses partitions suivent le nouveau système.
++Pour revenir au système plus ancien de la sauvegarde :
++1. réinstaller ce firmware Sony avec un ordinateur (newflasher ou Emma), puis TWRP avec fastboot ;
++2. dans TWRP, restaurer les partitions (même système : accepté) : noyau, root et TWRP reviennent ;
++3. Effacer > Configuration d'usine : un Android plus ancien ne relit pas les données d'un plus récent ;
++4. démarrer Android une fois, puis restaurer les données comme ci-dessous.
++
++DONNÉES : elles se remettent sur le même système ou sur un plus récent (Android les met à niveau au démarrage), jamais sur un plus ancien.
++Après une réinitialisation (Configuration d'usine ici, ou depuis Android) :
++1. démarrer Android une fois : passer la configuration (inutile d'ajouter un compte), choisir un code de verrouillage ;
++2. revenir dans TWRP, taper ce code, puis Restaurer les données (et le stockage interne si besoin) ;
++3. redémarrer : applis, données, réglages, comptes, Wi-Fi, Bluetooth, root et modules reviennent. À refaire : les empreintes. À reconnecter : les applis qui gardaient un secret dans le coffre de clés d'Android (banques, messageries chiffrées, double authentification…).
 +
 +Après une restauration des données, redémarrez directement sur Android.
 +</item>
@@ -27976,10 +28009,10 @@ index 0000000..b27e9d2
 +#endif
 diff --git a/yjunique.cpp b/yjunique.cpp
 new file mode 100644
-index 0000000..65d2135
+index 0000000..44afe03
 --- /dev/null
 +++ b/yjunique.cpp
-@@ -0,0 +1,2232 @@
+@@ -0,0 +1,2605 @@
 +/*
 +	yoannjap: single backup kept up to date ("sauvegarde unique").
 +
@@ -27991,14 +28024,18 @@ index 0000000..65d2135
 +	  by file like rsync (new and changed files only, changed 1 MiB pieces only
 +	  inside big files, vanished files dropped), stored encrypted with
 +	  AES-256-GCM in packs on the card. When internal storage is left out, the
-+	  part of the backup that holds it is kept as it was.
++	  part of the backup that holds it is kept as it was. The key comes from a
++	  dedicated password (scrypt); neither the key nor the password is stored.
 +	- Progress: percentage, amount done out of the total, current step and the
 +	  time left, refreshed four times a second; a backup can be cancelled and
 +	  then leaves the previous app data backup untouched.
 +	- Check: reads everything back (block sums of the images, every sealed
 +	  piece of the app data) like a restore does first, without writing.
-+	  The key comes from a dedicated password (PBKDF2-HMAC-SHA256, 600 000
-+	  rounds); neither the key nor the password is ever stored.
++	- Restore: partitions go back onto either slot when the phone runs the
++	  very system they come from (AVB fingerprints of vbmeta), never onto
++	  another system; app data go back onto the same or a newer system, also
++	  after a reset, while the keys and lock-screen secrets of the phone as it
++	  is now are left alone. Every check runs before anything is written.
 +
 +	This file is part of TWRP/TeamWin Recovery Project.
 +
@@ -28032,6 +28069,8 @@ index 0000000..65d2135
 +#include <set>
 +#include <string>
 +#include <vector>
++
++#include <android-base/properties.h>
 +
 +#include <openssl/aead.h>
 +#include <openssl/crypto.h>
@@ -28128,6 +28167,7 @@ index 0000000..65d2135
 +
 +// Run options and the cancel request (set from the GUI thread).
 +static std::atomic<bool> g_cancel(false);
++static bool g_not_here = false;  // check: intact, but not restorable on the phone as it is now
 +static bool g_media = false;  // internal storage (/data/media) is part of this run
 +
 +static bool cancelled()
@@ -28480,6 +28520,176 @@ index 0000000..65d2135
 +	return size;
 +}
 +
++// ------------------------------------------------------------ system version
++//
++// Which exact system a backup comes from, and which one the phone runs, is
++// read from the AVB metadata of vbmeta and vbmeta_system: their property
++// descriptors carry the build fingerprints (com.android.build.*.fingerprint).
++// Without fingerprints, the hash and hashtree descriptors (one per partition,
++// with its root digest) are compared instead. The partitions of one build are
++// never written over another build: kernel, modules, vendor and system would no
++// longer match, and the firmware partitions (modem, TrustZone...) are not in the
++// backup. Within one build, the slot does not matter.
++
++struct BuildId {
++	std::string id;       // what is compared
++	std::string label;    // Sony build number, e.g. 71.1.A.2.248
++	std::string android;  // Android version, e.g. 16
++	std::string patch;    // security patch, YYYY-MM-DD
++	bool known() const { return !id.empty(); }
++	std::string text() const
++	{
++		if (!known())
++			return "inconnue";
++		std::string t = label.empty() ? "?" : label;
++		if (!android.empty())
++			t += " (Android " + android + ")";
++		return t;
++	}
++};
++
++static uint64_t be64(const unsigned char* p)
++{
++	uint64_t v = 0;
++	for (int i = 0; i < 8; i++)
++		v = (v << 8) | p[i];
++	return v;
++}
++
++// Reads the descriptors of one vbmeta image (a partition or a backed-up copy):
++// properties into props, hash and hashtree descriptors into the digest.
++static bool read_vbmeta(const std::string& path, std::map<std::string, std::string>& props, SHA256_CTX& digest)
++{
++	int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
++	if (fd < 0)
++		return false;
++	unsigned char h[256];
++	bool ok = pread(fd, h, sizeof(h), 0) == (ssize_t)sizeof(h) && memcmp(h, "AVB0", 4) == 0;
++	uint64_t authSize = ok ? be64(h + 12) : 0, auxSize = ok ? be64(h + 20) : 0;
++	uint64_t descOff = ok ? be64(h + 96) : 0, descSize = ok ? be64(h + 104) : 0;
++	if (ok && (authSize > (1u << 20) || auxSize > (4u << 20) || descOff > auxSize || descSize > auxSize - descOff))
++		ok = false;
++	std::vector<unsigned char> d;
++	if (ok && descSize) {
++		d.resize(descSize);
++		ok = pread(fd, d.data(), descSize, (off_t)(256 + authSize + descOff)) == (ssize_t)descSize;
++	}
++	close(fd);
++	if (!ok)
++		return false;
++	size_t pos = 0;
++	while (d.size() - pos >= 16) {
++		uint64_t tag = be64(&d[pos]), len = be64(&d[pos + 8]);
++		if (len > d.size() - pos - 16)
++			break;
++		const unsigned char* body = &d[pos + 16];
++		if (tag == 0 && len >= 16) {
++			uint64_t kl = be64(body), vl = be64(body + 8);
++			if (kl < len && vl < len && 16 + kl + 1 + vl + 1 <= len)
++				props[std::string((const char*)body + 16, kl)] = std::string((const char*)body + 16 + kl + 1, vl);
++		} else if (tag == 1 || tag == 2) {
++			SHA256_Update(&digest, &d[pos], 16 + len);
++		}
++		pos += 16 + len;
++	}
++	return true;
++}
++
++static BuildId build_of(const std::vector<std::string>& images)
++{
++	std::map<std::string, std::string> props;
++	SHA256_CTX digest;
++	SHA256_Init(&digest);
++	int read = 0;
++	for (const std::string& image : images)
++		if (!image.empty() && read_vbmeta(image, props, digest))
++			read++;
++	BuildId b;
++	unsigned char md[SHA256_DIGEST_LENGTH];
++	SHA256_Final(md, &digest);
++	if (!read)
++		return b;
++	std::string fingerprints, system;
++	for (const auto& kv : props)
++		if (kv.first.find("fingerprint") != std::string::npos) {
++			fingerprints += kv.first + "=" + kv.second + "\n";
++			if (system.empty() || kv.first == "com.android.build.system.fingerprint")
++				system = kv.second;
++		}
++	if (!fingerprints.empty()) {
++		unsigned char f[SHA256_DIGEST_LENGTH];
++		SHA256((const unsigned char*)fingerprints.data(), fingerprints.size(), f);
++		b.id = "f" + hex(f, 16);
++	} else {
++		b.id = "d" + hex(md, 16);
++	}
++	// brand/product/device:android/build/incremental:type/tags
++	std::vector<std::string> field;
++	size_t start = 0;
++	for (size_t i = 0; i <= system.size(); i++)
++		if (i == system.size() || system[i] == '/') {
++			field.push_back(system.substr(start, i - start));
++			start = i + 1;
++		}
++	if (field.size() >= 4) {
++		size_t colon = field[2].find(':');
++		if (colon != std::string::npos)
++			b.android = field[2].substr(colon + 1);
++		b.label = field[3];
++	}
++	auto patch = props.find("com.android.build.system.security_patch");
++	if (patch != props.end())
++		b.patch = patch->second;
++	return b;
++}
++
++static std::string device_of(const char* mountPoint)
++{
++	TWPartition* p = PartitionManager.Find_Partition_By_Path(mountPoint);
++	return p && p->Is_Present ? p->Actual_Block_Device : "";
++}
++
++// The system the phone runs now (current slot).
++static BuildId phone_build()
++{
++	BuildId b = build_of({ device_of("/vbmeta"), device_of("/vbmeta_system") });
++	if (b.android.empty())
++		b.android = android::base::GetProperty("ro.build.version.release", "");
++	if (b.patch.empty())
++		b.patch = android::base::GetProperty("ro.build.version.security_patch", "");
++	return b;
++}
++
++static std::string build_lines(const BuildId& b)
++{
++	if (!b.known())
++		return "";
++	return "systeme=" + b.id + "\nversion=" + b.label + "\nandroid=" + b.android + "\ncorrectif=" + b.patch + "\n";
++}
++
++static BuildId build_from_info(const std::string& info)
++{
++	BuildId b;
++	b.id = value_of(info, "systeme");
++	b.label = value_of(info, "version");
++	b.android = value_of(info, "android");
++	b.patch = value_of(info, "correctif");
++	return b;
++}
++
++// -1: a is older than b, 1: newer, 0: same or not known.
++static int compare_versions(const BuildId& a, const BuildId& b)
++{
++	if (a.android.empty() || b.android.empty())
++		return 0;
++	double va = atof(a.android.c_str()), vb = atof(b.android.c_str());
++	if (va != vb)
++		return va < vb ? -1 : 1;
++	if (a.patch.empty() || b.patch.empty() || a.patch == b.patch)
++		return 0;
++	return a.patch < b.patch ? -1 : 1;
++}
++
 +static std::vector<TWPartition*> selected_partitions(bool boot, bool system)
 +{
 +	std::vector<TWPartition*> parts;
@@ -28606,7 +28816,8 @@ index 0000000..65d2135
 +		written_all += written;
 +		gui_print("  %s, dont %s réécrits.\n", human(size).c_str(), human(written).c_str());
 +	}
-+	std::string info = "slot=" + PartitionManager.Get_Active_Slot_Suffix() + "\ndate=" + now_text() + "\n";
++	std::string info = "slot=" + PartitionManager.Get_Active_Slot_Suffix() + "\ndate=" + now_text() + "\n" +
++		build_lines(phone_build());
 +	write_text_file(folder + "/sauvegarde_unique.info", info);
 +	gui_print("Partitions : %s écrits sur la carte.\n", human(written_all).c_str());
 +	return ok;
@@ -28659,6 +28870,55 @@ index 0000000..65d2135
 +	return total;
 +}
 +
++// The system the partition images come from: written down since version 11,
++// read from the backed-up vbmeta images for older backups.
++static BuildId partitions_build(const std::string& folder, const std::string& info)
++{
++	BuildId b = build_from_info(info);
++	if (!b.known())
++		b = build_of({ folder + "/vbmeta.emmc.win", folder + "/vbmeta_system.emmc.win" });
++	return b;
++}
++
++enum Compat { kSameBuild, kSameSlotOnly, kOtherBuild, kUnknownOtherSlot };
++
++// Can the images go back on this phone? Yes when it runs the very same system,
++// on either slot (they are written to the current one). An older backup with no
++// version to compare falls back to the slot it was made on.
++static Compat partitions_compat(const std::string& folder, const std::string& info, BuildId& backup, BuildId& phone)
++{
++	backup = partitions_build(folder, info);
++	phone = phone_build();
++	if (backup.known() && phone.known())
++		return backup.id == phone.id ? kSameBuild : kOtherBuild;
++	std::string slot = value_of(info, "slot");
++	return slot.empty() || slot == PartitionManager.Get_Active_Slot_Suffix() ? kSameSlotOnly : kUnknownOtherSlot;
++}
++
++static void explain_compat(Compat c, const BuildId& backup, const BuildId& phone, const std::string& info, bool verify)
++{
++	std::string slot = value_of(info, "slot"), now = PartitionManager.Get_Active_Slot_Suffix();
++	if (c == kSameBuild) {
++		if (!slot.empty() && slot != now)
++			gui_print("Partitions : même système que le téléphone, %s ; sauvegarde faite sur le slot %s, "
++				"remise sur le slot actuel %s.\n", phone.text().c_str(), slot.c_str(), now.c_str());
++		else
++			gui_print("Partitions : même système que le téléphone, %s.\n", phone.text().c_str());
++	} else if (c == kOtherBuild) {
++		int age = compare_versions(backup, phone);
++		gui_print_color(verify ? "warning" : "error", "Partitions : la sauvegarde vient du système %s, le téléphone a le "
++			"système %s%s. Les remettre mélangerait deux systèmes et le téléphone ne démarrerait plus.\n",
++			backup.text().c_str(), phone.text().c_str(), age < 0 ? ", plus récent" : age > 0 ? ", plus ancien" : "");
++		gui_print_color(verify ? "warning" : "error", "  Pour garder le système actuel : « Mettre à jour » la sauvegarde. "
++			"Pour revenir au système %s : réinstaller d'abord ce firmware Sony, puis restaurer ici "
++			"(voir l'aide, appui long sur « Restaurer… »).\n", backup.text().c_str());
++	} else if (c == kUnknownOtherSlot) {
++		gui_print_color(verify ? "warning" : "error", "Partitions : sauvegarde faite sur le slot %s sans version notée, "
++			"téléphone sur le slot %s : remise impossible à contrôler. « Mettre à jour » la sauvegarde la rendra "
++			"restaurable sur n'importe quel slot.\n", slot.c_str(), now.c_str());
++	}
++}
++
 +// Bytes read by a check of the partitions: each image once.
 +static uint64_t verify_partitions_work(bool boot, bool system)
 +{
@@ -28675,11 +28935,11 @@ index 0000000..65d2135
 +		gui_print_color("error", "Aucune sauvegarde unique de partitions sur la carte.\n");
 +		return false;
 +	}
-+	std::string slot = value_of(info, "slot");
-+	if (!slot.empty() && slot != PartitionManager.Get_Active_Slot_Suffix())
-+		gui_print_color("warning", "Sauvegarde faite sur le slot %s, téléphone sur le slot %s : elle ne pourra être "
-+			"remise qu'après retour sur le slot %s.\n", slot.c_str(), PartitionManager.Get_Active_Slot_Suffix().c_str(),
-+			slot.c_str());
++	BuildId backup, phone;
++	Compat compat = partitions_compat(folder, info, backup, phone);
++	explain_compat(compat, backup, phone, info, true);
++	if (compat == kOtherBuild || compat == kUnknownOtherSlot)
++		g_not_here = true;
 +	bool ok = true;
 +	int good = 0, missing = 0;
 +	for (TWPartition* p : selected_partitions(boot, system)) {
@@ -28717,6 +28977,21 @@ index 0000000..65d2135
 +	return ok;
 +}
 +
++// Checked before anything is written: a refused set of partitions stops the
++// whole restore, so the phone is never left half restored.
++static bool restore_partitions_allowed()
++{
++	std::string folder = partitions_folder(), info;
++	if (!read_text_file(folder + "/sauvegarde_unique.info", info)) {
++		gui_print_color("error", "Aucune sauvegarde unique de partitions sur la carte.\n");
++		return false;
++	}
++	BuildId backup, phone;
++	Compat c = partitions_compat(folder, info, backup, phone);
++	explain_compat(c, backup, phone, info, false);
++	return c == kSameBuild || c == kSameSlotOnly;
++}
++
 +static bool restore_partitions(bool boot, bool system)
 +{
 +	std::string folder = partitions_folder();
@@ -28725,12 +29000,10 @@ index 0000000..65d2135
 +		gui_print_color("error", "Aucune sauvegarde unique de partitions sur la carte.\n");
 +		return false;
 +	}
-+	std::string slot = value_of(info, "slot");
-+	if (!slot.empty() && slot != PartitionManager.Get_Active_Slot_Suffix()) {
-+		gui_print_color("error", "Sauvegarde faite sur le slot %s, téléphone sur le slot %s : restauration refusée.\n",
-+			slot.c_str(), PartitionManager.Get_Active_Slot_Suffix().c_str());
-+		return false;
-+	}
++	BuildId backup, phone;
++	Compat c = partitions_compat(folder, info, backup, phone);
++	if (c == kOtherBuild || c == kUnknownOtherSlot)
++		return false;  // explained by restore_partitions_allowed, nothing written
 +	std::vector<TWPartition*> parts = selected_partitions(boot, system);
 +	bool ok = true;
 +	for (TWPartition* p : parts) {
@@ -29255,6 +29528,58 @@ index 0000000..65d2135
 +
 +// ------------------------------------------------------------ /data walk
 +
++// Paths of /data a restore neither writes nor removes, kept as they are on the
++// phone today: the keys of the file encryption and of Android's key store, the
++// lock-screen secrets (all tied to the phone's security chip and to the code in
++// use), fingerprint and face templates, the vendor's secure stores (older
++// copies would trip the chip's anti-replay checks) and the state of system
++// updates. Older copies would lock the data; after a reset they would not even
++// belong to this installation. Everything else comes back: apps and their
++// data, settings, accounts, Wi-Fi networks, Bluetooth pairings, root and its
++// modules, internal storage.
++static bool kept_on_phone(const std::string& rel)
++{
++	static const char* trees[] = { "misc/vold", "unencrypted", "misc/keystore", "misc/gatekeeper", "misc/credstore",
++		"misc/odsign", "system_de/0/spblob", "system/users/0/fpdata", "system/users/0/facedata", "vendor",
++		"vendor_de", "vendor_ce", "misc/update_engine", "misc/update_engine_log", "ota", "ota_package",
++		"misc/snapuserd" };
++	for (const char* t : trees) {
++		size_t n = strlen(t);
++		if (rel.compare(0, n, t) == 0 && (rel.size() == n || rel[n] == '/'))
++			return true;
++	}
++	static const char* files[] = { "system/locksettings.db", "system/gatekeeper.", "system/password.key",
++		"system/gesture.key" };
++	for (const char* f : files)
++		if (rel.compare(0, strlen(f), f) == 0 && rel.find('/', 7) == std::string::npos)
++			return true;
++	return false;
++}
++
++// A formatted /data gets its keys and its encrypted folders from Android's
++// first start; restored files must go into those folders.
++static bool data_set_up()
++{
++	return access((std::string(kDataRoot) + "/system/users/0.xml").c_str(), F_OK) == 0 &&
++		access((std::string(kDataRoot) + "/misc/vold/user_keys/ce/0").c_str(), F_OK) == 0;
++}
++
++// Tells this installation of Android from another one (a reset makes new
++// keys): a short digest of an encrypted key blob, which reveals nothing.
++static std::string installation_id()
++{
++	for (const char* rel : { "unencrypted/key/encrypted_key", "misc/vold/user_keys/de/0/encrypted_key" }) {
++		std::string blob;
++		if (read_text_file(std::string(kDataRoot) + "/" + rel, blob) && !blob.empty()) {
++			unsigned char md[SHA256_DIGEST_LENGTH];
++			SHA256((const unsigned char*)blob.data(), blob.size(), md);
++			OPENSSL_cleanse(&blob[0], blob.size());
++			return hex(md, 8);
++		}
++	}
++	return "";
++}
++
 +// Paths of /data left out, as in the stock TWRP backup, plus other users
 +// (their files cannot be read without their own code).
 +static bool excluded(const std::string& rel)
@@ -29723,7 +30048,7 @@ index 0000000..65d2135
 +				mediaDate = "date inconnue";
 +		}
 +		write_text_file(s.dir + "/sauvegarde_unique.info", "date=" + now_text() + "\nstockage_interne=" +
-+			mediaDate + "\n");
++			mediaDate + "\n" + build_lines(phone_build()) + "installation=" + installation_id() + "\n");
 +	} else {
 +		if (s.curFd >= 0) {
 +			close(s.curFd);
@@ -29799,7 +30124,7 @@ index 0000000..65d2135
 +	for (const std::string& name : names) {
 +		std::string r = rel.empty() ? name : rel + "/" + name;
 +		// Internal storage: personal files missing from the backup (a newer photo...) are never removed.
-+		if (excluded(r) || r == "media")
++		if (excluded(r) || r == "media" || kept_on_phone(r))
 +			continue;
 +		std::string p = path + "/" + name;
 +		struct stat ss;
@@ -29883,9 +30208,46 @@ index 0000000..65d2135
 +	return g_media || !is_media(e.path);
 +}
 +
++// Before any key is derived: can these data go onto /data as it is now?
++static bool restore_data_allowed()
++{
++	if (!data_set_up()) {
++		gui_print_color("error", "Data a été formatée et Android n'y a pas encore démarré : rien n'a été modifié.\n");
++		gui_print_color("error", "  Démarrer Android une fois (passer la configuration, code de verrouillage au "
++			"choix), revenir ici et restaurer : tout revient, sauf les clés du téléphone.\n");
++		return false;
++	}
++	std::string info;
++	read_text_file(data_folder() + "/sauvegarde_unique.info", info);
++	BuildId backup = build_from_info(info), phone = phone_build();
++	int age = compare_versions(backup, phone);
++	if (age > 0) {
++		gui_print_color("error", "Données : la sauvegarde vient du système %s, plus récent que celui du téléphone, "
++			"%s. Un Android plus ancien ne relit pas ces données : rien n'a été modifié.\n", backup.text().c_str(),
++			phone.text().c_str());
++		gui_print_color("error", "  Installer d'abord un système au moins aussi récent, puis restaurer.\n");
++		return false;
++	}
++	if (age < 0)
++		gui_print("Données : sauvegarde du système %s, téléphone sur %s, plus récent : Android mettra les données "
++			"des applis à niveau au premier démarrage.\n", backup.text().c_str(), phone.text().c_str());
++	std::string then = value_of(info, "installation"), now = installation_id();
++	if (!then.empty() && !now.empty() && then != now)
++		gui_print_color("warning", "Données : le téléphone a été réinitialisé depuis cette sauvegarde. Tout revient, "
++			"sauf ce qui dépend de sa puce de sécurité : le code de verrouillage reste celui d'aujourd'hui, les "
++			"empreintes sont à refaire, et les applis qui gardaient un secret dans le coffre de clés d'Android "
++			"(banques, messageries chiffrées, double authentification…) demanderont de se reconnecter.\n");
++	gui_print("Données : clés, code de verrouillage et empreintes restent ceux du téléphone.\n");
++	return true;
++}
++
 +static bool restore_data_prepare(std::string& password, std::string& confirm, RestoreJob& job)
 +{
 +	Store& s = job.s;
++	if (!job.verifyOnly && !restore_data_allowed()) {
++		forget_passwords(password, confirm);
++		return false;
++	}
 +	bool wrong = false;
 +	meter_detail("Calcul de la clé à partir du code");
 +	bool ok = store_open(s, password, false, wrong);
@@ -29933,7 +30295,7 @@ index 0000000..65d2135
 +			}
 +		}
 +		// what will be written back: files that differ from the phone
-+		if (job.verifyOnly)
++		if (job.verifyOnly || kept_on_phone(e.path))
 +			continue;
 +		job.writeWork += 4096;
 +		if (e.type == 'f') {
@@ -29987,6 +30349,16 @@ index 0000000..65d2135
 +		gui_print("Données : %llu fichiers, %llu éléments au total, %s vérifiés, état du %s.\n",
 +			(unsigned long long)files, (unsigned long long)job.entries.size(), human(job.verifyWork).c_str(),
 +			job.date.c_str());
++		std::string info;
++		read_text_file(data_folder() + "/sauvegarde_unique.info", info);
++		BuildId backup = build_from_info(info), phone = phone_build();
++		if (backup.known())
++			gui_print("Données : faites sous le système %s.\n", backup.text().c_str());
++		if (compare_versions(backup, phone) > 0) {
++			gui_print_color("warning", "Données : système plus récent que celui du téléphone, %s : à remettre "
++				"seulement sur un système au moins aussi récent.\n", phone.text().c_str());
++			g_not_here = true;
++		}
 +	} else {
 +		gui_print_color("error", "La sauvegarde des données est abîmée : une restauration serait refusée.\n");
 +	}
@@ -30017,7 +30389,7 @@ index 0000000..65d2135
 +		: "Données : remise en place des seuls changements…\n");
 +	std::vector<const Entry*> dirs;
 +	for (const Entry& e : job.entries) {
-+		if (!restored(e))
++		if (!restored(e) || kept_on_phone(e.path))
 +			continue;
 +		std::string path = join(kDataRoot, e.path);
 +		st.entries++;
@@ -30087,6 +30459,30 @@ index 0000000..65d2135
 +		}
 +		hasData = access((data_folder() + "/donnees.entete").c_str(), F_OK) == 0;
 +	}
++	std::string note;
++	int warn = 0;
++	std::string folder = partitions_folder(), info;
++	if (parts != "jamais" && read_text_file(folder + "/sauvegarde_unique.info", info)) {
++		BuildId backup, phone;
++		switch (partitions_compat(folder, info, backup, phone)) {
++			case kSameBuild:
++				note = "Système de la sauvegarde : " + backup.text() + ", celui du téléphone.";
++				break;
++			case kOtherBuild:
++				note = "Système de la sauvegarde : " + backup.text() + " ; téléphone : " + phone.text() +
++					". Mettre à jour la sauvegarde.";
++				warn = 1;
++				break;
++			case kUnknownOtherSlot:
++				note = "Sauvegarde sans version notée, faite sur l'autre slot : la mettre à jour.";
++				warn = 1;
++				break;
++			default:
++				break;
++		}
++	}
++	DataManager::SetValue("tw_yj_unique_compat", note);
++	DataManager::SetValue("tw_yj_unique_compat_warn", warn);
 +	DataManager::SetValue("tw_yj_unique_date_parts", parts);
 +	DataManager::SetValue("tw_yj_unique_date_data", data);
 +	DataManager::SetValue("tw_yj_unique_date_media", media);
@@ -30114,12 +30510,19 @@ index 0000000..65d2135
 +	// a check looks at everything the backup holds, internal storage included
 +	g_media = data && (verify || DataManager::GetIntValue("tw_yj_u_media") != 0);
 +	g_cancel = false;
++	g_not_here = false;
 +	std::string password = take_password("tw_yj_unique_pass");
 +	std::string confirm = take_password("tw_yj_unique_pass2");
 +	meter_start(0);
 +	if (!sd_ready() || (data && !data_precheck(password, confirm, backup, !verify))) {
 +		forget_passwords(password, confirm);
 +		gui_print_color("error", verify ? "Vérification impossible.\n" : "Rien n'a été modifié.\n");
++		return 1;
++	}
++	if (mode == kRestore && (boot || system) && !restore_partitions_allowed()) {
++		forget_passwords(password, confirm);
++		gui_print_color("error", "Rien n'a été modifié.\n");
++		meter_detail("Arrêté : rien n'a été modifié");
 +		return 1;
 +	}
 +	bool partsOk = true, dataOk = true, dataReady = true;
@@ -30176,7 +30579,10 @@ index 0000000..65d2135
 +		meter_detail(verify ? "Vérification annulée" : "Sauvegarde annulée");
 +		DataManager::SetValue("tw_yj_p_eta", "");
 +	} else {
-+		if (verify && partsOk && dataOk)
++		if (verify && partsOk && dataOk && g_not_here)
++			gui_print_color("warning", "La sauvegarde est complète et intacte, et ce code l'ouvre, mais elle ne va pas "
++				"avec le système actuel du téléphone (détail plus haut).\n");
++		else if (verify && partsOk && dataOk)
 +			gui_print_color("highlight", "La sauvegarde est complète et intacte, et ce code l'ouvre : elle peut être "
 +				"remise.\n");
 +		else if (verify)
