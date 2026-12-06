@@ -1,5 +1,5 @@
 diff --git a/BoardConfig.mk b/BoardConfig.mk
-index bd5f7cc..56369a8 100644
+index bd5f7cc..8baf0e9 100644
 --- a/BoardConfig.mk
 +++ b/BoardConfig.mk
 @@ -63,6 +63,12 @@ TW_USES_VENDOR_LIBS := true
@@ -10,7 +10,7 @@ index bd5f7cc..56369a8 100644
 +TW_DEFAULT_LANGUAGE := fr
 +
 +# yoannjap: identify this build and accept zips that assert the EU or Asian model.
-+TW_DEVICE_VERSION := yoannjap-15
++TW_DEVICE_VERSION := yoannjap-16
 +TARGET_OTA_ASSERT_DEVICE := pdx256,XQ-FS54,XQ-FS72,XQ-FS44
  
  TW_INCLUDE_FASTBOOTD := true
@@ -169,7 +169,7 @@ index f4bc80e..888d414 100644
  
  subsystem graphics
 diff --git a/ramdisk-recipe.json b/ramdisk-recipe.json
-index 5376bd9..0e2f7a0 100644
+index 5376bd9..f1a532a 100644
 --- a/ramdisk-recipe.json
 +++ b/ramdisk-recipe.json
 @@ -310,7 +310,7 @@
@@ -208,7 +208,7 @@ index 5376bd9..0e2f7a0 100644
      "source": "overlay",
      "path": "system/etc/twrp.fstab"
    },
-@@ -4864,6 +4864,944 @@
+@@ -4864,6 +4864,972 @@
      "source": "build-ramdisk",
      "path": "twres/fonts/Sinhala.ttf"
    },
@@ -1128,6 +1128,34 @@ index 5376bd9..0e2f7a0 100644
 +    "reference_sha256": "df45aa593f6afe7f99ce777ef851a9f21a41a72657eebed9a40e866ac3bb9260",
 +    "source": "build-ramdisk",
 +    "path": "twres/images/yj_moon.png"
++  },
++  {
++    "name": "twres/images/yj_root_no.png",
++    "header": "303730373031303037313030383930303030383161343030303030303030303030303030303030303030303030313030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303163303030303030303074777265732f696d616765732f796a5f726f6f745f6e6f2e706e6700",
++    "reference_sha256": "b31a1203dcf6a477c0f995284470c0a98b598e4876b9fcb7a5fbfa8b83b336c1",
++    "source": "build-ramdisk",
++    "path": "twres/images/yj_root_no.png"
++  },
++  {
++    "name": "twres/images/yj_root_no_night.png",
++    "header": "303730373031303037313030386130303030383161343030303030303030303030303030303030303030303030313030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303232303030303030303074777265732f696d616765732f796a5f726f6f745f6e6f5f6e696768742e706e6700",
++    "reference_sha256": "4483b517e12f29b9a8e0fde273e1d041f4cbd87df1b85b8b1114db0d244f31b3",
++    "source": "build-ramdisk",
++    "path": "twres/images/yj_root_no_night.png"
++  },
++  {
++    "name": "twres/images/yj_root_ok.png",
++    "header": "303730373031303037313030386230303030383161343030303030303030303030303030303030303030303030313030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303163303030303030303074777265732f696d616765732f796a5f726f6f745f6f6b2e706e6700",
++    "reference_sha256": "1b8894bc8a80059bc7dc3364a0a3e87c37d9e68b6dfa70906d45687d9897944b",
++    "source": "build-ramdisk",
++    "path": "twres/images/yj_root_ok.png"
++  },
++  {
++    "name": "twres/images/yj_root_ok_night.png",
++    "header": "303730373031303037313030386330303030383161343030303030303030303030303030303030303030303030313030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303232303030303030303074777265732f696d616765732f796a5f726f6f745f6f6b5f6e696768742e706e6700",
++    "reference_sha256": "77fbae631c20cc4bc10b9d3c5b99cab8734c27d36f9d072e2af7be9ccf58f557",
++    "source": "build-ramdisk",
++    "path": "twres/images/yj_root_ok_night.png"
 +  },
 +  {
 +    "name": "twres/images/yj_sun.png",
