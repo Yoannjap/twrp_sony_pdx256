@@ -128,7 +128,7 @@ index db982c7..ba8ebd1 100644
      shared_libs: [
          "libminuitwrp",
 diff --git a/gui/action.cpp b/gui/action.cpp
-index 31d2c05..7702b5a 100755
+index 31d2c05..58ee098 100755
 --- a/gui/action.cpp
 +++ b/gui/action.cpp
 @@ -36,6 +36,7 @@
@@ -184,7 +184,7 @@ index 31d2c05..7702b5a 100755
  		ADD_ACTION(fixpermissions);
  		ADD_ACTION(dd);
  		ADD_ACTION(partitionsd);
-@@ -597,6 +622,307 @@ int GUIAction::reload(std::string arg __unused)
+@@ -597,6 +622,309 @@ int GUIAction::reload(std::string arg __unused)
  	return 0;
  }
  
@@ -266,6 +266,8 @@ index 31d2c05..7702b5a 100755
 +		op_status = yj_wifi_start();
 +		if (op_status == 0)
 +			op_status = yj_wifi_scan();
++		if (op_status != 0)
++			DataManager::SetValue("tw_back", "yj_wifi");  // no list to show: back to the Wi-Fi page
 +	} else if (arg == "connect") {
 +		op_status = yj_wifi_connect();
 +	} else if (arg == "stop") {
@@ -492,7 +494,7 @@ index 31d2c05..7702b5a 100755
  int GUIAction::savesettings(std::string arg __unused)
  {
  	DataManager::Flush();
-@@ -647,7 +973,8 @@ int GUIAction::mount(std::string arg)
+@@ -647,7 +975,8 @@ int GUIAction::mount(std::string arg)
  	} else if (!simulate) {
          TWPartition* part = PartitionManager.Find_Partition_By_Path(arg);
          if (part && part->Sony_FBE_Adopted && !part->Is_Decrypted) {
@@ -502,7 +504,7 @@ index 31d2c05..7702b5a 100755
                  gui_err("decrypt_before_mount=Unlock Data before mounting it.");
          } else if (PartitionManager.Mount_By_Path(arg, true)) {
              PartitionManager.Add_MTP_Storage(arg);
-@@ -706,6 +1033,16 @@ int GUIAction::copylog(std::string arg __unused)
+@@ -706,6 +1035,16 @@ int GUIAction::copylog(std::string arg __unused)
  			TWFunc::copy_kernel_log(curr_storage);
  		if (copy_logcat)
  			TWFunc::copy_logcat(curr_storage);
@@ -519,7 +521,7 @@ index 31d2c05..7702b5a 100755
  		sync();
  		gui_msg(Msg("copy_log=Copied recovery log to {1}")(dst));
  	} else
-@@ -1292,7 +1629,10 @@ int GUIAction::nandroid(std::string arg)
+@@ -1292,7 +1631,10 @@ int GUIAction::nandroid(std::string arg)
  
  			DataManager::GetValue("tw_restore", Restore_Name);
  			DataManager::GetValue("tw_enable_adb_backup", gui_adb_backup);
@@ -31832,10 +31834,10 @@ index 0000000..acc2be2
 +#endif
 diff --git a/yjwifi.cpp b/yjwifi.cpp
 new file mode 100644
-index 0000000..8b3cf62
+index 0000000..681002d
 --- /dev/null
 +++ b/yjwifi.cpp
-@@ -0,0 +1,1588 @@
+@@ -0,0 +1,1597 @@
 +/*
 +	yoannjap: Wi-Fi and kDrive in TWRP for the Xperia 1 VII (pdx256).
 +
@@ -32728,9 +32730,24 @@ index 0000000..8b3cf62
 +	set_status("Wi-Fi allumé, pas connecté", 1);
 +}
 +
++// Empty list of networks: the list page never falls back to the content of /tmp.
++static void clear_list()
++{
++	mkdir(at(kList).c_str(), 0700);
++	DIR* d = opendir(at(kList).c_str());
++	if (d) {
++		struct dirent* e;
++		while ((e = readdir(d)) != NULL)
++			if (e->d_name[0] != '.')
++				unlink((at(kList) + "/" + e->d_name).c_str());
++		closedir(d);
++	}
++}
++
 +int yj_wifi_start()
 +{
 +	g_cancel = false;
++	clear_list();
 +	if (pinged()) {
 +		gui_print("Wi-Fi : déjà allumé.\n");
 +		yj_wifi_status();
@@ -32861,15 +32878,7 @@ index 0000000..8b3cf62
 +	std::stable_sort(nets.begin(), nets.end(), [](const Net& a, const Net& b) {
 +		return a.saved != b.saved ? a.saved : a.level > b.level;
 +	});
-+	mkdir(at(kList).c_str(), 0700);
-+	DIR* d = opendir(at(kList).c_str());
-+	if (d) {
-+		struct dirent* e;
-+		while ((e = readdir(d)) != NULL)
-+			if (e->d_name[0] != '.')
-+				unlink((at(kList) + "/" + e->d_name).c_str());
-+		closedir(d);
-+	}
++	clear_list();
 +	for (size_t i = 0; i < nets.size() && i < 60; i++) {
 +		const Net& n = nets[i];
 +		bool open = n.flags.find("WPA") == std::string::npos && n.flags.find("RSN") == std::string::npos &&
@@ -32898,6 +32907,8 @@ index 0000000..8b3cf62
 +	std::lock_guard<std::mutex> lk(g_mu);
 +	if (i < 0 || i >= (int)g_nets.size()) {
 +		g_choice = -1;
++		DataManager::SetValue("tw_yj_wifi_ssid", "");
++		DataManager::SetValue("tw_yj_wifi_known", 0);
 +		return;
 +	}
 +	g_choice = i;
