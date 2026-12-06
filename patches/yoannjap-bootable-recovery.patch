@@ -31834,7 +31834,7 @@ index 0000000..acc2be2
 +#endif
 diff --git a/yjwifi.cpp b/yjwifi.cpp
 new file mode 100644
-index 0000000..681002d
+index 0000000..87fc183
 --- /dev/null
 +++ b/yjwifi.cpp
 @@ -0,0 +1,1597 @@
@@ -32230,7 +32230,7 @@ index 0000000..681002d
 +	dest.sun_family = AF_UNIX;
 +	std::string path = at(kWpaSockets) + "/" + kIface;
 +	strncpy(dest.sun_path, path.c_str(), sizeof(dest.sun_path) - 1);
-+	if (bind(fd, (struct sockaddr*)&local, llen) != 0 || connect(fd, (struct sockaddr*)&dest, sizeof(dest)) != 0) {
++	if (::bind(fd, (struct sockaddr*)&local, llen) != 0 || connect(fd, (struct sockaddr*)&dest, sizeof(dest)) != 0) {
 +		LOGINFO("yjwifi: socket de commande : %s\n", strerror(errno));
 +		close(fd);
 +		return false;
@@ -32502,7 +32502,7 @@ index 0000000..681002d
 +	memset(&me, 0, sizeof(me));
 +	me.sin_family = AF_INET;
 +	me.sin_port = htons(68);
-+	if (bind(fd, (struct sockaddr*)&me, sizeof(me)) != 0) {
++	if (::bind(fd, (struct sockaddr*)&me, sizeof(me)) != 0) {
 +		LOGINFO("yjwifi: DHCP, port 68 : %s\n", strerror(errno));
 +		close(fd);
 +		return -1;
