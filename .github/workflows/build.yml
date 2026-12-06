@@ -120,7 +120,7 @@ jobs:
 
       - name: Prepare named release assets
         id: release
-        run: python3 port/tools/prepare-release.py "$RUNNER_TEMP/artifacts" --version 3.7.1_14-yoannjap16
+        run: python3 port/tools/prepare-release.py "$RUNNER_TEMP/artifacts" --version 3.7.1_14-yoannjap17
 
       - name: Upload build and diagnostics
         if: always()

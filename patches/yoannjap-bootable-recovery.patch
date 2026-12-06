@@ -35072,10 +35072,10 @@ index 0000000..3434a05
 +#endif
 diff --git a/yjwifi.cpp b/yjwifi.cpp
 new file mode 100644
-index 0000000..41c911e
+index 0000000..24f9a62
 --- /dev/null
 +++ b/yjwifi.cpp
-@@ -0,0 +1,1997 @@
+@@ -0,0 +1,2146 @@
 +/*
 +	yoannjap: Wi-Fi and kDrive in TWRP for the Xperia 1 VII (pdx256).
 +
@@ -36149,14 +36149,25 @@ index 0000000..41c911e
 +	return all;
 +}
 +
-+static std::string wlan_module()
++static bool is_dir(const std::string& p)
++{
++	struct stat st;
++	return stat(at(p).c_str(), &st) == 0 && S_ISDIR(st.st_mode);
++}
++
++// Wi-Fi driver modules of vendor_dlkm, best first. Both qca_cld3_peach and
++// qca_cld3_peach_v2 are listed in modules.load and Android tries both: only
++// the one made for this chip revision stays loaded (peach_v2 on Yoann's phone,
++// v16 journal: peach loaded silently and nothing happened). Called once
++// /mnt/vendor/persist is mounted: the folders Android keeps there for the
++// driver in use (wifi/<variant>, <variant>/wlan_mac.bin) count most.
++static std::vector<std::string> wlan_modules()
 +{
 +	std::string scripts = vendor_scripts();
 +	std::string dep, load;
 +	read_file("/vendor/lib/modules/modules.dep", dep);
 +	read_file("/vendor/lib/modules/modules.load", load);
-+	std::string best, all;
-+	int bestScore = -1;
++	std::vector<std::pair<int, std::string>> found;
 +	size_t p = 0;
 +	while (p < dep.size()) {
 +		size_t e = dep.find('\n', p);
@@ -36187,17 +36198,36 @@ index 0000000..41c911e
 +					f == std::string::npos ? "?" : scripts.substr(f + 6, fe - f - 6).c_str());
 +			}
 +		}
-+		int score = (named ? 8 : 0) + (load.find(base) != std::string::npos ? 4 : 0) +
-+			(name.find("peach") != std::string::npos ? 2 : 0);
-+		all += (all.empty() ? "" : ", ") + name;
-+		if (score > bestScore) {
-+			bestScore = score;
-+			best = name;
-+		}
++		std::string variant = name.compare(0, 9, "qca_cld3_") == 0 ? name.substr(9) : name;
++		bool persistDir = is_dir("/mnt/vendor/persist/wifi/" + variant);
++		bool persistMac = exists("/mnt/vendor/persist/" + variant + "/wlan_mac.bin");
++		bool newer = variant.size() > 3 && variant.compare(variant.size() - 3, 2, "_v") == 0 &&
++			isdigit((unsigned char)variant.back());
++		int score = (named ? 8 : 0) + (persistDir ? 8 : 0) + (persistMac ? 8 : 0) +
++			(load.find(base) != std::string::npos ? 4 : 0) + (name.find("peach") != std::string::npos ? 2 : 0) +
++			(newer ? 1 : 0);
++		LOGINFO("yjwifi: pilote %s : score %d (scripts %d, persist/wifi/%s %d, wlan_mac.bin %d)\n", name.c_str(), score,
++			named ? 1 : 0, variant.c_str(), persistDir ? 1 : 0, persistMac ? 1 : 0);
++		found.push_back(std::make_pair(-score, name));
 +	}
-+	LOGINFO("yjwifi: modules Wi-Fi trouvés : %s ; choisi : %s\n", all.empty() ? "aucun" : all.c_str(),
-+		best.empty() ? "aucun" : best.c_str());
-+	return best;
++	std::stable_sort(found.begin(), found.end(),
++		[](const std::pair<int, std::string>& a, const std::pair<int, std::string>& b) { return a.first < b.first; });
++	std::vector<std::string> out;
++	std::string all;
++	for (const auto& f : found) {
++		out.push_back(f.second);
++		all += (all.empty() ? "" : ", ") + f.second;
++	}
++	LOGINFO("yjwifi: pilotes à essayer dans l'ordre : %s\n", all.empty() ? "aucun" : all.c_str());
++	return out;
++}
++
++// The driver stayed in memory after modprobe (an unsuitable variant refuses to
++// load). Only a missing /sys/module entry counts as refused.
++static bool module_resident(const std::string& name)
++{
++	struct stat st;
++	return stat(at("/sys/module/" + name).c_str(), &st) == 0 || errno != ENOENT;
 +}
 +
 +// Where the chip's board files (bdwlan.elf, regdb.bin) are: the kernel looks
@@ -36259,27 +36289,70 @@ index 0000000..41c911e
 +	return dir;
 +}
 +
-+// Makes "peach/<file>" resolvable from the folder that holds the board files.
-+static void show_board_files(const std::string& dir)
++// Read-only bind mount of a vendor folder into the firmware tree of TWRP.
++static bool bind_ro(const std::string& from, const std::string& to)
++{
++	if (!kRoot.empty())
++		return true;
++	umount2(to.c_str(), MNT_DETACH);
++	if (mount(from.c_str(), to.c_str(), NULL, MS_BIND, NULL) != 0 ||
++			mount(NULL, to.c_str(), NULL, MS_BIND | MS_REMOUNT | MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL) != 0) {
++		LOGINFO("yjwifi: montage de %s sur %s impossible (%s)\n", from.c_str(), to.c_str(), strerror(errno));
++		return false;
++	}
++	return true;
++}
++
++static void mkdirs(const std::string& path)
++{
++	for (size_t i = 1; i <= path.size(); i++)
++		if (i == path.size() || path[i] == '/')
++			mkdir(at(path.substr(0, i)).c_str(), 0755);
++}
++
++// Gives the kernel an extra firmware folder (firmware_class.path, empty until
++// now, kept in memory): "peach/<file>" for the board files, and
++// "wlan/qca_cld/<variant>/WCNSS_qcom_cfg.ini" for the driver settings. The
++// latter leads to /mnt/vendor/persist under Android; when that copy is
++// missing, the original of /vendor/etc/wifi/<variant> is shown instead.
++static void show_board_files(const std::string& dir, const std::vector<std::string>& modules)
 +{
 +	const char* kParam = "/sys/module/firmware_class/parameters/path";
++	std::vector<std::string> noIni;
++	for (const std::string& m : modules) {
++		std::string variant = m.compare(0, 9, "qca_cld3_") == 0 ? m.substr(9) : m;
++		std::string ini = "/vendor/firmware/wlan/qca_cld/" + variant + "/WCNSS_qcom_cfg.ini";
++		int fd = open(at(ini).c_str(), O_RDONLY | O_CLOEXEC);
++		int err = fd < 0 ? errno : 0;
++		if (fd >= 0)
++			close(fd);
++		LOGINFO("yjwifi: réglages du pilote %s : %s\n", variant.c_str(),
++			err == 0 ? "lisibles" : err == ENOENT ? "absents de persist" : strerror(err));
++		if (err == ENOENT && exists("/vendor/etc/wifi/" + variant + "/WCNSS_qcom_cfg.ini"))
++			noIni.push_back(variant);
++	}
 +	std::string search;
 +	size_t slash = dir.rfind('/');
-+	if (slash != std::string::npos && dir.compare(slash + 1, std::string::npos, "peach") == 0) {
-+		search = dir.substr(0, slash);  // .../peach/bdwlan.elf found as-is
++	bool named = slash != std::string::npos && dir.compare(slash + 1, std::string::npos, "peach") == 0;
++	if (named && noIni.empty() && dir.substr(0, slash) == "/vendor/firmware") {
++		search = "/vendor/firmware";  // .../peach/bdwlan.elf and wlan/qca_cld/... found as-is
 +	} else {
-+		// other folder name: shown as /tmp/yj-fw/peach (bind mount, read-only)
++		// own tree, read-only bind mounts: /tmp/yj-fw/peach (board files),
++		// /tmp/yj-fw/wlan (the vendor one, links to persist included) and, over
++		// it, wlan/qca_cld/<variant> from /vendor/etc/wifi when persist lacks it
 +		search = "/tmp/yj-fw";
-+		std::string target = search + "/peach";
-+		mkdir(at(search).c_str(), 0755);
-+		mkdir(at(target).c_str(), 0755);
-+		if (kRoot.empty()) {
-+			umount2(target.c_str(), MNT_DETACH);
-+			if (mount(dir.c_str(), target.c_str(), NULL, MS_BIND, NULL) != 0 ||
-+					mount(NULL, target.c_str(), NULL, MS_BIND | MS_REMOUNT | MS_RDONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC, NULL) != 0) {
-+				LOGINFO("yjwifi: montage de %s sur %s impossible (%s)\n", dir.c_str(), target.c_str(), strerror(errno));
-+				return;
-+			}
++		mkdirs(search + "/peach");
++		if (!bind_ro(dir, search + "/peach"))
++			return;
++		if (is_dir("/vendor/firmware/wlan")) {
++			mkdirs(search + "/wlan");
++			bind_ro("/vendor/firmware/wlan", search + "/wlan");
++		}
++		for (const std::string& v : noIni) {
++			std::string to = search + "/wlan/qca_cld/" + v;
++			if (!is_dir(to))
++				mkdirs(to);
++			bind_ro("/vendor/etc/wifi/" + v, to);
 +		}
 +	}
 +	bool ok = sysfs_write(at(kParam).c_str(), search.c_str());
@@ -36287,6 +36360,67 @@ index 0000000..41c911e
 +		access(at(search + "/peach/bdwlan.bin").c_str(), F_OK) == 0;
 +	LOGINFO("yjwifi: dossier de recherche du noyau %s %s (%s), fichiers %s\n", kParam,
 +		ok ? "réglé sur" : "impossible à régler sur", search.c_str(), seen ? "visibles" : "non visibles");
++}
++
++// Names of every network interface, for the journal when wlan0 does not come.
++static std::string link_names()
++{
++	if (!kRoot.empty())
++		return "(banc)";
++	int fd = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_ROUTE);
++	if (fd < 0)
++		return "?";
++	NlReq r;
++	memset(&r, 0, sizeof(r));
++	r.h.nlmsg_len = NLMSG_LENGTH(sizeof(struct ifinfomsg));
++	r.h.nlmsg_type = RTM_GETLINK;
++	r.h.nlmsg_flags = NLM_F_REQUEST | NLM_F_DUMP;
++	r.h.nlmsg_seq = (uint32_t)time(NULL);
++	r.link.ifi_family = AF_UNSPEC;
++	struct sockaddr_nl to;
++	memset(&to, 0, sizeof(to));
++	to.nl_family = AF_NETLINK;
++	std::string names;
++	if (sendto(fd, &r, r.h.nlmsg_len, 0, (struct sockaddr*)&to, sizeof(to)) == (ssize_t)r.h.nlmsg_len) {
++		static char buf[32768];
++		bool done = false;
++		while (!done) {
++			struct pollfd pf = { fd, POLLIN, 0 };
++			ssize_t n = poll(&pf, 1, 2000) > 0 ? recv(fd, buf, sizeof(buf), 0) : -1;
++			if (n <= 0)
++				break;
++			for (struct nlmsghdr* h = (struct nlmsghdr*)buf; NLMSG_OK(h, (size_t)n); h = NLMSG_NEXT(h, n)) {
++				if (h->nlmsg_type == NLMSG_DONE || h->nlmsg_type == NLMSG_ERROR) {
++					done = true;
++					break;
++				}
++				if (h->nlmsg_type != RTM_NEWLINK)
++					continue;
++				struct ifinfomsg* ifi = (struct ifinfomsg*)NLMSG_DATA(h);
++				int len = (int)IFLA_PAYLOAD(h);
++				for (struct rtattr* a = IFLA_RTA(ifi); RTA_OK(a, len); a = RTA_NEXT(a, len))
++					if (a->rta_type == IFLA_IFNAME && names.size() < 400)
++						names += (names.empty() ? "" : " ") + std::string((const char*)RTA_DATA(a));
++			}
++		}
++	}
++	close(fd);
++	return names.empty() ? "aucune" : names;
++}
++
++// What the Wi-Fi service of Android writes when Wi-Fi is switched on; tried
++// once if the driver is in memory without its interface (result in the journal).
++static void wlan_on()
++{
++	int fd = open(at("/dev/wlan").c_str(), O_WRONLY | O_CLOEXEC);
++	if (fd < 0) {
++		LOGINFO("yjwifi: /dev/wlan : %s\n", strerror(errno));
++		return;
++	}
++	bool ok = write(fd, "ON", 2) == 2;
++	int err = errno;
++	close(fd);
++	LOGINFO("yjwifi: /dev/wlan ON %s\n", ok ? "écrit" : strerror(err));
 +}
 +
 +static bool wait_prop(const char* name, const char* value, double seconds)
@@ -36360,26 +36494,24 @@ index 0000000..41c911e
 +	}
 +	// the driver stays loaded after « Éteindre », but the CNSS daemon is started again
 +	if (!iface_present() || android::base::GetProperty("twrp.yj.wifi", "") != "loaded") {
-+		gui_print("Wi-Fi : chargement du pilote et du micrologiciel de la puce (jusqu'à une minute)…\n");
++		gui_print("Wi-Fi : chargement du pilote et du micrologiciel de la puce (jusqu'à deux minutes)…\n");
 +		yj_stage("wifi-pilote");
-+		std::string module = kRoot.empty() ? wlan_module() : std::string("wlan");
-+		if (module.empty()) {
++		// 1) platform modules of the chip and its daemon (also mounts persist)
++		android::base::SetProperty("twrp.yj.wifi", "load");
++		bool cnss = wait_prop("twrp.yj.wifi", "cnss", 60);
++		std::vector<std::string> modules = wlan_modules();
++		if (modules.empty()) {
 +			gui_print_color("error", "Wi-Fi : pilote introuvable dans vendor_dlkm. Journal écrit sur la carte.\n");
 +			yj_journal_write_now();
 +			set_status("Échec de l'allumage du Wi-Fi", 0);
 +			return 1;
 +		}
-+		android::base::SetProperty("twrp.yj.wifi.module", module);
-+		// 1) platform modules of the chip and its daemon
-+		android::base::SetProperty("twrp.yj.wifi", "load");
-+		bool cnss = wait_prop("twrp.yj.wifi", "cnss", 60);
-+		// board files of the chip (bdwlan.elf, regdb.bin): the kernel asks for
-+		// "peach/bdwlan.elf" and only looks in /lib/firmware, which leads to
-+		// /vendor/firmware_mnt/image. Their folder is given to it as an extra
-+		// search folder (firmware_class.path, empty until now, kept in memory).
++		// board files of the chip (bdwlan.elf, regdb.bin) and driver settings:
++		// the kernel only looks in /lib/firmware, which leads to
++		// /vendor/firmware_mnt/image (v15 journal: BDF not found)
 +		std::string boardDir = cnss ? board_files_dir() : std::string();
 +		if (!boardDir.empty() && boardDir != "/vendor/firmware_mnt/image/peach")
-+			show_board_files(boardDir);
++			show_board_files(boardDir, modules);
 +		else if (cnss && boardDir.empty())
 +			gui_print_color("warning", "Wi-Fi : fichiers de calibrage de la puce introuvables (journal).\n");
 +		// 2) « file system ready »: lets the chip load its firmware and calibrate.
@@ -36392,12 +36524,29 @@ index 0000000..41c911e
 +		}
 +		LOGINFO("yjwifi: modules de la puce %s, fs_ready %s\n", cnss ? "chargés" : "non confirmés",
 +			ready ? "écrit" : "impossible à écrire");
-+		// 3) the Wi-Fi driver, which waits for the end of the calibration
-+		android::base::SetProperty("twrp.yj.wifi", "wlan");
-+		bool loaded = wait_prop("twrp.yj.wifi", "loaded", 120);
-+		bool iface = wait_iface(loaded ? 45 : 5);
-+		LOGINFO("yjwifi: pilote %s %s, interface %s\n", module.c_str(), loaded ? "chargé" : "non confirmé",
-+			iface ? "présente" : "absente");
++		// 3) the Wi-Fi driver, which waits for the end of the calibration: the
++		// variants in turn, as Android does, until one stays loaded
++		bool iface = false;
++		for (size_t k = 0; k < modules.size() && !iface && !g_cancel; k++) {
++			const std::string& module = modules[k];
++			if (k > 0)
++				gui_print("Wi-Fi : essai de l'autre pilote (%s)…\n", module.c_str());
++			android::base::SetProperty("twrp.yj.wifi.module", module);
++			android::base::SetProperty("twrp.yj.wifi", "wlan");
++			bool loaded = wait_prop("twrp.yj.wifi", "loaded", 120);
++			bool resident = module_resident(module);
++			LOGINFO("yjwifi: pilote %s : modprobe %s, %s\n", module.c_str(), loaded ? "terminé" : "sans réponse",
++				resident ? "resté en mémoire" : "refusé par le noyau (pas pour cette puce)");
++			if (!resident)
++				continue;
++			iface = wait_iface(30);
++			if (!iface && !g_cancel) {
++				wlan_on();
++				iface = wait_iface(15);
++			}
++			LOGINFO("yjwifi: pilote %s, interface %s%s%s\n", module.c_str(), iface ? "présente" : "absente",
++				iface ? "" : " ; interfaces vues : ", iface ? "" : link_names().c_str());
++		}
 +		if (!iface) {
 +			gui_print_color("error", "Wi-Fi : la puce ne s'est pas allumée (interface %s absente). Journal écrit sur la "
 +				"carte : TWRP/journal-demarrage.log et journal-noyau.log.\n", kIface);
