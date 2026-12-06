@@ -1,8 +1,8 @@
 diff --git a/Android.mk b/Android.mk
-index dbcf522..4e943fb 100755
+index dbcf522..0a363ef 100755
 --- a/Android.mk
 +++ b/Android.mk
-@@ -50,7 +50,11 @@ LOCAL_SRC_FILES := \
+@@ -50,7 +50,12 @@ LOCAL_SRC_FILES := \
      openrecoveryscript.cpp \
      tarWrite.c \
      twrpAdbBuFifo.cpp \
@@ -11,11 +11,12 @@ index dbcf522..4e943fb 100755
 +    yjunique.cpp \
 +    yjtools.cpp \
 +    yjkernel.cpp \
-+    yjjournal.cpp
++    yjjournal.cpp \
++    yjwifi.cpp
  
  ifeq ($(TW_EXCLUDE_APEX),)
      LOCAL_SRC_FILES += twrpApex.cpp
-@@ -140,7 +144,7 @@ LOCAL_C_INCLUDES += \
+@@ -140,7 +145,7 @@ LOCAL_C_INCLUDES += \
  
  LOCAL_STATIC_LIBRARIES += libguitwrp libvold
  LOCAL_SHARED_LIBRARIES += libz libc libcutils libstdc++ libtar libblkid libminuitwrp libmtdutils libtwadbbu
@@ -25,7 +26,7 @@ index dbcf522..4e943fb 100755
  
  ifneq ($(wildcard system/core/libsparse/Android.mk),)
 diff --git a/data.cpp b/data.cpp
-index c4674cd..8055f88 100644
+index c4674cd..ad2628a 100644
 --- a/data.cpp
 +++ b/data.cpp
 @@ -755,7 +755,8 @@ void DataManager::SetDefaultValues()
@@ -47,7 +48,7 @@ index c4674cd..8055f88 100644
  	mPersist.SetValue(TW_TIME_ZONE_GUIOFFSET, "0");
  	mPersist.SetValue(TW_TIME_ZONE_GUIDST, "1");
  	mPersist.SetValue(TW_AUTO_REFLASHTWRP_VAR, "0");
-@@ -789,7 +790,22 @@ void DataManager::SetDefaultValues()
+@@ -789,7 +790,30 @@ void DataManager::SetDefaultValues()
  	mData.SetValue("tw_terminal_state", "0");
  	mData.SetValue("tw_background_thread_running", "0");
  	mData.SetValue(TW_RESTORE_FILE_DATE, "0");
@@ -55,6 +56,14 @@ index c4674cd..8055f88 100644
 +	mPersist.SetValue("tw_military_time", "1");  // yoannjap: 24-hour clock by default
 +	mPersist.SetValue("tw_yj_theme_mode", "0");  // yoannjap: 0 = auto (Paris sun), 1 = light, 2 = dark
 +	mData.SetValue("tw_battery_temp", "");  // yoannjap: filled by the battery monitor
++	mData.SetValue("tw_yj_restore_ok", "1");  // yoannjap: battery high enough to restore
++	mData.SetValue("tw_yj_unique_kdrive", "0");  // yoannjap: restore from the kDrive copy
++	mData.SetValue("tw_yj_wifi_status", "Wi-Fi éteint");  // yoannjap: Wi-Fi and kDrive page
++	mData.SetValue("tw_yj_wifi_state", "0");
++	mData.SetValue("tw_yj_wifi_ssid", "");
++	mData.SetValue("tw_yj_wifi_known", "0");
++	mData.SetValue("tw_yj_wifi_pass", "");
++	mData.SetValue("tw_yj_wifi_count", "0");
 +	mData.SetValue("tw_yj_time_approx", "0");  // yoannjap: 1 when the clock was only estimated
 +	mData.SetValue("tw_yj_safe_mode", "0");  // yoannjap: 1 when the previous start of this session failed
 +	mData.SetValue("tw_yj_unlock_return", "0");  // yoannjap: 1 while a feature waits for the Data code
@@ -71,7 +80,7 @@ index c4674cd..8055f88 100644
  
  #ifdef TW_INCLUDE_CRYPTO
  	mPersist.SetValue(TW_USE_SHA2, "1");
-@@ -974,7 +990,31 @@ void DataManager::SetDefaultValues()
+@@ -974,7 +998,31 @@ void DataManager::SetDefaultValues()
  int DataManager::GetMagicValue(const string& varName, string& value)
  {
  	// Handle special dynamic cases
@@ -119,7 +128,7 @@ index db982c7..ba8ebd1 100644
      shared_libs: [
          "libminuitwrp",
 diff --git a/gui/action.cpp b/gui/action.cpp
-index 31d2c05..88ffaf9 100755
+index 31d2c05..7702b5a 100755
 --- a/gui/action.cpp
 +++ b/gui/action.cpp
 @@ -36,6 +36,7 @@
@@ -130,18 +139,19 @@ index 31d2c05..88ffaf9 100755
  #include <string>
  #include <sstream>
  #include "../partitions.hpp"
-@@ -60,6 +61,10 @@ extern "C" {
+@@ -60,6 +61,11 @@ extern "C" {
  
  #include "rapidxml.hpp"
  #include "objects.hpp"
 +#include "yoannjap.hpp"
 +#include "../yjunique.hpp"
 +#include "../yjkernel.hpp"
++#include "../yjwifi.hpp"
 +#include "../yjtools.hpp"
  #include "tw_atomic.hpp"
  
  GUIAction::mapFunc GUIAction::mf;
-@@ -169,6 +174,17 @@ GUIAction::GUIAction(xml_node<>* node)
+@@ -169,6 +175,20 @@ GUIAction::GUIAction(xml_node<>* node)
  		ADD_ACTION(key);
  		ADD_ACTION(page);
  		ADD_ACTION(reload);
@@ -156,20 +166,25 @@ index 31d2c05..88ffaf9 100755
 +		ADD_ACTION(yjfactoryprep);
 +		ADD_ACTION(yjsafemode);
 +		ADD_ACTION(yjtime);
++		ADD_ACTION(yjwifisel);
++		ADD_ACTION(yjwifistatus);
++		ADD_ACTION(yjkdrivecancel);
  		ADD_ACTION(savesettings);
  		ADD_ACTION(readBackup);
  		ADD_ACTION(set);
-@@ -221,6 +237,9 @@ GUIAction::GUIAction(xml_node<>* node)
+@@ -221,6 +241,11 @@ GUIAction::GUIAction(xml_node<>* node)
  		ADD_ACTION(refreshsizes);
  		ADD_ACTION(nandroid);
  		ADD_ACTION(fixcontexts);
 +		ADD_ACTION(yjunique);
++		ADD_ACTION(yjwifi);
++		ADD_ACTION(yjkdrive);
 +		ADD_ACTION(yjkernelflash);
 +		ADD_ACTION(yjfactory);
  		ADD_ACTION(fixpermissions);
  		ADD_ACTION(dd);
  		ADD_ACTION(partitionsd);
-@@ -597,6 +616,250 @@ int GUIAction::reload(std::string arg __unused)
+@@ -597,6 +622,307 @@ int GUIAction::reload(std::string arg __unused)
  	return 0;
  }
  
@@ -236,6 +251,63 @@ index 31d2c05..88ffaf9 100755
 +{
 +	// yoannjap: manual clock setting, "arg" in seconds (may be negative)
 +	yj_time_adjust(atol(arg.c_str()));
++	return 0;
++}
++
++int GUIAction::yjwifi(std::string arg)
++{
++	// yoannjap: Wi-Fi in TWRP ("scan" switches it on first, "connect", "stop")
++	int op_status = 1;
++	operation_start("Wi-Fi");
++	if (simulate) {
++		simulate_progress_bar();
++		op_status = 0;
++	} else if (arg == "scan") {
++		op_status = yj_wifi_start();
++		if (op_status == 0)
++			op_status = yj_wifi_scan();
++	} else if (arg == "connect") {
++		op_status = yj_wifi_connect();
++	} else if (arg == "stop") {
++		op_status = yj_wifi_stop();
++	} else {
++		op_status = yj_wifi_start();
++	}
++	yj_wifi_status();
++	operation_end(op_status);
++	return 0;
++}
++
++int GUIAction::yjwifisel(std::string arg)
++{
++	// yoannjap: network picked in the list (file "/tmp/yj_wifi/NN name…")
++	yj_wifi_select(arg);
++	DataManager::SetValue("tw_yj_wifi_file", "");  // the same network can be picked again later
++	return 0;
++}
++
++int GUIAction::yjwifistatus(std::string arg __unused)
++{
++	yj_wifi_status();
++	return 0;
++}
++
++int GUIAction::yjkdrive(std::string arg)
++{
++	// yoannjap: kDrive through rclone ("test", "envoyer", "recuperer")
++	int op_status = 0;
++	operation_start("kDrive");
++	if (simulate)
++		simulate_progress_bar();
++	else
++		op_status = yj_kdrive(arg);
++	operation_end(op_status);
++	return 0;
++}
++
++int GUIAction::yjkdrivecancel(std::string arg __unused)
++{
++	yj_kdrive_cancel();
 +	return 0;
 +}
 +
@@ -420,7 +492,7 @@ index 31d2c05..88ffaf9 100755
  int GUIAction::savesettings(std::string arg __unused)
  {
  	DataManager::Flush();
-@@ -647,7 +910,8 @@ int GUIAction::mount(std::string arg)
+@@ -647,7 +973,8 @@ int GUIAction::mount(std::string arg)
  	} else if (!simulate) {
          TWPartition* part = PartitionManager.Find_Partition_By_Path(arg);
          if (part && part->Sony_FBE_Adopted && !part->Is_Decrypted) {
@@ -430,7 +502,7 @@ index 31d2c05..88ffaf9 100755
                  gui_err("decrypt_before_mount=Unlock Data before mounting it.");
          } else if (PartitionManager.Mount_By_Path(arg, true)) {
              PartitionManager.Add_MTP_Storage(arg);
-@@ -706,6 +970,16 @@ int GUIAction::copylog(std::string arg __unused)
+@@ -706,6 +1033,16 @@ int GUIAction::copylog(std::string arg __unused)
  			TWFunc::copy_kernel_log(curr_storage);
  		if (copy_logcat)
  			TWFunc::copy_logcat(curr_storage);
@@ -447,6 +519,18 @@ index 31d2c05..88ffaf9 100755
  		sync();
  		gui_msg(Msg("copy_log=Copied recovery log to {1}")(dst));
  	} else
+@@ -1292,7 +1629,10 @@ int GUIAction::nandroid(std::string arg)
+ 
+ 			DataManager::GetValue("tw_restore", Restore_Name);
+ 			DataManager::GetValue("tw_enable_adb_backup", gui_adb_backup);
+-			if (gui_adb_backup) {
++			if (gui_adb_backup && !yj_restore_battery_ok()) {
++				ret = 1;  // yoannjap: battery too low
++				DataManager::SetValue("tw_enable_adb_backup", 0);
++			} else if (gui_adb_backup) {
+ 				DataManager::SetValue("tw_operation_state", 1);
+ 				if (TWFunc::stream_adb_backup(Restore_Name) == 0)
+ 					ret = 0; // success
 diff --git a/gui/button.cpp b/gui/button.cpp
 index 4ce595b..9747bf1 100755
 --- a/gui/button.cpp
@@ -818,7 +902,7 @@ index 91cb7a7..11d1682 100644
  
  void GUIListBox::NotifySelect(size_t item_selected)
 diff --git a/gui/objects.hpp b/gui/objects.hpp
-index 975b9f9..604cf03 100755
+index 975b9f9..1a368b1 100755
 --- a/gui/objects.hpp
 +++ b/gui/objects.hpp
 @@ -204,12 +204,22 @@ public:
@@ -844,7 +928,7 @@ index 975b9f9..604cf03 100755
  	std::string mText;
  	std::string mLastValue;
  	COLOR mColor;
-@@ -310,6 +320,20 @@ protected:
+@@ -310,6 +320,25 @@ protected:
  	int key(std::string arg);
  	int page(std::string arg);
  	int reload(std::string arg);
@@ -862,10 +946,15 @@ index 975b9f9..604cf03 100755
 +	int yjfactory(std::string arg);
 +	int yjsafemode(std::string arg);
 +	int yjtime(std::string arg);
++	int yjwifi(std::string arg);
++	int yjwifisel(std::string arg);
++	int yjwifistatus(std::string arg);
++	int yjkdrive(std::string arg);
++	int yjkdrivecancel(std::string arg);
  	int savesettings(std::string arg);
  	int readBackup(std::string arg);
  	int set(std::string arg);
-@@ -425,6 +449,9 @@ protected:
+@@ -425,6 +454,9 @@ protected:
  	COLOR mFillColor;
  	COLOR mHighlightColor;
  	Placement TextPlacement;
@@ -875,7 +964,7 @@ index 975b9f9..604cf03 100755
  };
  
  class GUICheckbox: public GUIObject, public RenderObject, public ActionObject
-@@ -459,6 +486,8 @@ protected:
+@@ -459,6 +491,8 @@ protected:
  	int mLastState;
  	bool mRendered;
  	std::string mVarName;
@@ -884,7 +973,7 @@ index 975b9f9..604cf03 100755
  };
  
  class GUIScrollList : public GUIObject, public RenderObject, public ActionObject
-@@ -480,6 +509,9 @@ public:
+@@ -480,6 +514,9 @@ public:
  	//  Return 0 on success, >0 to ignore remainder of touch, and <0 on error
  	virtual int NotifyTouch(TOUCH_STATE state, int x, int y);
  
@@ -894,7 +983,7 @@ index 975b9f9..604cf03 100755
  	// NotifyVarChange - Notify of a variable change
  	virtual int NotifyVarChange(const std::string& varName, const std::string& value);
  
-@@ -498,9 +530,16 @@ protected:
+@@ -498,9 +535,16 @@ protected:
  	virtual void RenderItem(size_t itemindex, int yPos, bool selected);
  	// an item was selected
  	virtual void NotifySelect(size_t item_selected __unused) {}
@@ -912,7 +1001,7 @@ index 975b9f9..604cf03 100755
  
  	enum { NO_ITEM = (size_t)-1 };
  	// returns item index at coordinates or NO_ITEM if there is no item there
-@@ -652,15 +691,18 @@ public:
+@@ -652,15 +696,18 @@ public:
  	virtual size_t GetItemCount();
  	virtual void RenderItem(size_t itemindex, int yPos, bool selected);
  	virtual void NotifySelect(size_t item_selected);
@@ -931,7 +1020,7 @@ index 975b9f9..604cf03 100755
  	};
  
  protected:
-@@ -694,6 +736,7 @@ public:
+@@ -694,6 +741,7 @@ public:
  	virtual size_t GetItemCount();
  	virtual void RenderItem(size_t itemindex, int yPos, bool selected);
  	virtual void NotifySelect(size_t item_selected);
@@ -2158,10 +2247,10 @@ literal 0
 HcmV?d00001
 
 diff --git a/gui/theme/common/languages/en.xml b/gui/theme/common/languages/en.xml
-index e284006..4260a8c 100755
+index e284006..27c8256 100755
 --- a/gui/theme/common/languages/en.xml
 +++ b/gui/theme/common/languages/en.xml
-@@ -776,5 +776,152 @@
+@@ -776,5 +776,182 @@
  		<string name="restore_with_pattern1">Pattern is enabled</string>
  		<string name="restore_with_pattern2">Pattern should be disabled before restore</string>
  		<string name="reboot_after_restore">It is recommended to reboot Android once after first boot.</string>
@@ -2312,10 +2401,40 @@ index e284006..4260a8c 100755
 +		<string name="yj_unique_verifying">Checking the single backup…</string>
 +		<string name="yj_unique_verified">Single backup checked</string>
 +		<string name="yj_unique_cancel_verify_btn">Stop the check</string>
++		<string name="yj_batt_block1">Battery at %tw_battery_level% %%: restore blocked</string>
++		<string name="yj_batt_block2">At least 20 %% needed: plug in the charger</string>
++		<string name="yj_unique_kdrive_chk">From the copy brought back from kDrive</string>
++		<string name="yj_wifi_btn">Wi-Fi and kDrive</string>
++		<string name="yj_wifi_hdr">Wi-Fi and kDrive</string>
++		<string name="yj_wifi_sub">Network in TWRP, encrypted copy of the card</string>
++		<string name="yj_wifi_hint">Wi-Fi only turns on from here; nothing listens on the network</string>
++		<string name="yj_wifi_choose_btn">Choose a Wi-Fi network…</string>
++		<string name="yj_wifi_scanning">Looking for Wi-Fi networks…</string>
++		<string name="yj_wifi_scanned">Wi-Fi networks found</string>
++		<string name="yj_wifi_need">kDrive: connect the Wi-Fi first</string>
++		<string name="yj_kdrive_test_btn">Test the kDrive access</string>
++		<string name="yj_kdrive_testing">Reading kDrive…</string>
++		<string name="yj_kdrive_tested">kDrive access checked</string>
++		<string name="yj_kdrive_send_btn">Send the card to kDrive</string>
++		<string name="yj_kdrive_sending">Sending the TWRP folder to kDrive…</string>
++		<string name="yj_kdrive_sent">Copy on kDrive up to date</string>
++		<string name="yj_kdrive_get_btn">Bring the kDrive copy back</string>
++		<string name="yj_kdrive_getting">Bringing the kDrive copy back…</string>
++		<string name="yj_kdrive_got">kDrive copy on the card</string>
++		<string name="yj_wifi_off_btn">Turn the Wi-Fi off</string>
++		<string name="yj_wifi_stopping">Turning the Wi-Fi off…</string>
++		<string name="yj_wifi_stopped">Wi-Fi off</string>
++		<string name="yj_wifi_list_sub">Tap a network (saved ones first)</string>
++		<string name="yj_wifi_list_hdr">Wi-Fi networks</string>
++		<string name="yj_wifi_connecting">Connecting to %tw_yj_wifi_ssid%…</string>
++		<string name="yj_wifi_connected">Wi-Fi connected</string>
++		<string name="yj_wifi_pass_enter">Network password (kept in memory only):</string>
++		<string name="yj_wifi_connect_btn">Connect</string>
++		<string name="yj_kdrive_stop_btn">Stop</string>
  	</resources>
  </language>
 diff --git a/gui/theme/common/languages/fr.xml b/gui/theme/common/languages/fr.xml
-index 402ce88..246fa7b 100644
+index 402ce88..dce7a50 100644
 --- a/gui/theme/common/languages/fr.xml
 +++ b/gui/theme/common/languages/fr.xml
 @@ -8,8 +8,8 @@
@@ -2713,7 +2832,7 @@ index 402ce88..246fa7b 100644
          <string name="error_opening_strerr">Erreur d'ouverture: '{1}' ({2})</string>
          <string name="unable_locate_part_backup_name">Impossible de localiser la partition nommée: '{1}'</string>
          <string name="unable_find_part_path">Impossible de trouver la partition pour le chemin '{1}'</string>
-@@ -624,5 +624,306 @@
+@@ -624,5 +624,336 @@
          <string name="no_real_sdcard">Cet appareil n'a pas une vraie carte SD! Abandon!</string>
          <string name="cancel_sideload">Annulation du transfert par ADB...</string>
          <string name="change_fs_err">Erreur lors du changement du système de fichier.</string>
@@ -3018,10 +3137,40 @@ index 402ce88..246fa7b 100644
 +        <string name="yj_unique_verifying">Vérification de la sauvegarde unique…</string>
 +        <string name="yj_unique_verified">Sauvegarde unique vérifiée</string>
 +        <string name="yj_unique_cancel_verify_btn">Arrêter la vérification</string>
++        <string name="yj_batt_block1">Batterie à %tw_battery_level% %% : restauration bloquée</string>
++        <string name="yj_batt_block2">Il en faut au moins 20 %% : branchez le chargeur</string>
++        <string name="yj_unique_kdrive_chk">Depuis la copie rapatriée de kDrive</string>
++        <string name="yj_wifi_btn">Wi-Fi et kDrive</string>
++        <string name="yj_wifi_hdr">Wi-Fi et kDrive</string>
++        <string name="yj_wifi_sub">Réseau dans TWRP, copie chiffrée de la carte</string>
++        <string name="yj_wifi_hint">Le Wi-Fi ne s'allume qu'ici ; rien n'écoute sur le réseau</string>
++        <string name="yj_wifi_choose_btn">Choisir un réseau Wi-Fi…</string>
++        <string name="yj_wifi_scanning">Recherche des réseaux Wi-Fi…</string>
++        <string name="yj_wifi_scanned">Réseaux Wi-Fi trouvés</string>
++        <string name="yj_wifi_need">kDrive : connectez d'abord le Wi-Fi</string>
++        <string name="yj_kdrive_test_btn">Tester l'accès à kDrive</string>
++        <string name="yj_kdrive_testing">Lecture de kDrive…</string>
++        <string name="yj_kdrive_tested">Accès à kDrive vérifié</string>
++        <string name="yj_kdrive_send_btn">Envoyer la carte vers kDrive</string>
++        <string name="yj_kdrive_sending">Envoi du dossier TWRP vers kDrive…</string>
++        <string name="yj_kdrive_sent">Copie sur kDrive à jour</string>
++        <string name="yj_kdrive_get_btn">Rapatrier la copie de kDrive</string>
++        <string name="yj_kdrive_getting">Rapatriement de la copie de kDrive…</string>
++        <string name="yj_kdrive_got">Copie de kDrive sur la carte</string>
++        <string name="yj_wifi_off_btn">Éteindre le Wi-Fi</string>
++        <string name="yj_wifi_stopping">Extinction du Wi-Fi…</string>
++        <string name="yj_wifi_stopped">Wi-Fi éteint</string>
++        <string name="yj_wifi_list_sub">Touchez un réseau (enregistrés en premier)</string>
++        <string name="yj_wifi_list_hdr">Réseaux Wi-Fi</string>
++        <string name="yj_wifi_connecting">Connexion à %tw_yj_wifi_ssid%…</string>
++        <string name="yj_wifi_connected">Wi-Fi connecté</string>
++        <string name="yj_wifi_pass_enter">Mot de passe du réseau (gardé en mémoire seulement) :</string>
++        <string name="yj_wifi_connect_btn">Se connecter</string>
++        <string name="yj_kdrive_stop_btn">Arrêter</string>
      </resources>
  </language>
 diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
-index 99eeef6..ddc01e5 100755
+index 99eeef6..4e10e9c 100755
 --- a/gui/theme/common/portrait.xml
 +++ b/gui/theme/common/portrait.xml
 @@ -9,6 +9,26 @@
@@ -3073,7 +3222,7 @@ index 99eeef6..ddc01e5 100755
  		</style>
  
  		<style name="console">
-@@ -186,86 +212,299 @@
+@@ -186,86 +212,319 @@
  		<page name="main2">
  			<template name="page"/>
  
@@ -3377,6 +3526,26 @@ index 99eeef6..ddc01e5 100755
 +				<actions>
 +					<action function="yjhelp">yj_intro</action>
 +				</actions>
++			</button>
++			<image>
++				<placement x="180" y="880" placement="4"/>
++				<image resource="ic_wifi"/>
++			</image>
++
++			<text style="icon_label">
++				<placement x="180" y="965" placement="5"/>
++				<text>{@yj_wifi_btn=Wi-Fi and kDrive}</text>
++			</text>
++
++			<button>
++				<placement x="10" y="780" w="340" h="240"/>
++				<fill color="%transparent%"/>
++				<highlight color="%highlight_color%"/>
++				<help key="yj_wifi_btn" title="{@yj_wifi_btn=Wi-Fi and kDrive}"/>
++				<actions>
++					<action function="yjwifistatus"/>
++					<action function="yjneeddata">yj_wifi</action>
++				</actions>
  			</button>
  		</page>
  
@@ -3402,7 +3571,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@select_file_from_storage=Select File from %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -294,7 +533,7 @@
+@@ -294,7 +553,7 @@
  			</fileselector>
  
  			<button style="main_button_half_height">
@@ -3411,7 +3580,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@select_storage_btn=Select Storage}</text>
  				<actions>
  					<action function="set">tw_back=install</action>
-@@ -304,7 +543,7 @@
+@@ -304,7 +563,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_selectimage" var2="0"/>
@@ -3420,7 +3589,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@install_image_btn=Install Image}</text>
  				<actions>
  					<action function="set">tw_selectimage=1</action>
-@@ -314,7 +553,7 @@
+@@ -314,7 +573,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_selectimage" var2="1"/>
@@ -3429,7 +3598,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@install_zip_btn=Install Zip}</text>
  				<actions>
  					<action function="set">tw_selectimage=0</action>
-@@ -358,12 +597,12 @@
+@@ -358,12 +617,12 @@
  		<page name="flash_confirm">
  			<template name="page"/>
  
@@ -3444,7 +3613,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@zip_queue_count=%tw_zip_queue_count% of max of 10 Files queued}</text>
  			</text>
-@@ -430,13 +669,13 @@
+@@ -430,13 +689,13 @@
  			</listbox>
  
  			<button style="main_button_half_height">
@@ -3460,7 +3629,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@zip_clear_btn=Clear Zip Queue}</text>
  				<actions>
  					<action function="queueclear"/>
-@@ -466,12 +705,12 @@
+@@ -466,12 +725,12 @@
  		<page name="flash_zip">
  			<template name="page"/>
  
@@ -3475,7 +3644,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>%tw_file%</text>
  			</text>
-@@ -489,18 +728,18 @@
+@@ -489,18 +748,18 @@
  		<page name="flash_done">
  			<template name="page"/>
  
@@ -3497,7 +3666,7 @@ index 99eeef6..ddc01e5 100755
  				<condition var1="tw_operation_status" var2="0"/>
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@successful=Successful}</text>
-@@ -510,7 +749,7 @@
+@@ -510,7 +769,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_ab_device" var2="0"/>
@@ -3506,7 +3675,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@wipe_cache_dalvik_btn=Wipe Cache/Dalvik}</text>
  				<actions>
  					<action function="set">tw_back=flash_done</action>
-@@ -529,7 +768,7 @@
+@@ -529,7 +788,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_ab_device" var2="1"/>
@@ -3515,7 +3684,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@wipe_dalvik_btn=Wipe Dalvik}</text>
  				<actions>
  					<action function="set">tw_back=flash_done</action>
-@@ -545,7 +784,7 @@
+@@ -545,7 +804,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_ab_device" var2="0"/>
@@ -3524,7 +3693,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@reboot_system_btn=Reboot System}</text>
  				<actions>
  					<action function="set">tw_back=main2</action>
-@@ -555,7 +794,7 @@
+@@ -555,7 +814,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_ab_device" var2="1"/>
@@ -3533,7 +3702,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@reboot_btn=Reboot}</text>
  				<actions>
  					<action function="set">tw_back=main2</action>
-@@ -595,12 +834,12 @@
+@@ -595,12 +854,12 @@
  		<page name="flash_sleep_and_reboot">
  			<template name="page"/>
  
@@ -3548,7 +3717,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@install_reboot=Rebooting in %tw_sleep% second(s)}</text>
  			</text>
-@@ -643,12 +882,12 @@
+@@ -643,12 +902,12 @@
  		<page name="flashimage_confirm">
  			<template name="page"/>
  
@@ -3563,7 +3732,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@install_sel_target=Select Target Partition}</text>
  			</text>
-@@ -781,12 +1020,12 @@
+@@ -781,12 +1040,12 @@
  		<page name="confirm_action">
  			<template name="page"/>
  
@@ -3578,7 +3747,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text/>
  			</text>
-@@ -838,12 +1077,12 @@
+@@ -838,12 +1097,12 @@
  		<page name="action_page">
  			<template name="page"/>
  
@@ -3593,7 +3762,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>%tw_action_text2%</text>
  			</text>
-@@ -885,12 +1124,12 @@
+@@ -885,12 +1144,12 @@
  		<page name="singleaction_page">
  			<template name="page"/>
  
@@ -3608,7 +3777,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>%tw_action_text2%</text>
  			</text>
-@@ -925,18 +1164,18 @@
+@@ -925,18 +1184,18 @@
  		<page name="action_complete">
  			<template name="page"/>
  
@@ -3630,7 +3799,7 @@ index 99eeef6..ddc01e5 100755
  				<condition var1="tw_operation_status" var2="0"/>
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@successful=Successful}</text>
-@@ -945,7 +1184,7 @@
+@@ -945,7 +1204,7 @@
  			<template name="console"/>
  
  			<button style="main_button_half_height">
@@ -3639,7 +3808,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@back_btn=Back}</text>
  				<actions>
  					<action function="set">tw_clear_destination=%tw_back%</action>
-@@ -954,7 +1193,7 @@
+@@ -954,7 +1213,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -3648,7 +3817,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@reboot_system_btn=Reboot System}</text>
  				<actions>
  					<action function="set">tw_back=main2</action>
-@@ -1022,12 +1261,12 @@
+@@ -1022,12 +1281,12 @@
  		<page name="wipe">
  			<template name="page"/>
  
@@ -3663,7 +3832,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@factory_reset_hdr=Factory Reset}</text>
  			</text>
-@@ -1078,8 +1317,15 @@
+@@ -1078,8 +1337,15 @@
  				<text>{@back_cancel=Press back button to cancel.}</text>
  			</text>
  
@@ -3680,7 +3849,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@advanced_wipe_btn=Advanced Wipe}</text>
  				<actions>
  					<action function="set">partitionlisterror=0</action>
-@@ -1089,7 +1335,7 @@
+@@ -1089,7 +1355,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_has_data_media" var2="1"/>
@@ -3689,7 +3858,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@format_data_btn=Format Data}</text>
  				<action function="page">formatdata</action>
  			</button>
-@@ -1099,7 +1345,7 @@
+@@ -1099,7 +1365,7 @@
  					<condition var1="tw_is_encrypted" var2="1"/>
  					<condition var1="tw_has_data_media" var2="0"/>
  				</conditions>
@@ -3698,7 +3867,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@wipe_enc_btn=Wipe Encryption}</text>
  				<actions>
  					<action function="set">tw_back=wipe</action>
-@@ -1145,12 +1391,12 @@
+@@ -1145,12 +1411,12 @@
  				<action function="set">tw_wipe_list=</action>
  			</action>
  
@@ -3713,7 +3882,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@advanced_wipe_hdr=Advanced Wipe}</text>
  			</text>
-@@ -1204,12 +1450,12 @@
+@@ -1204,12 +1470,12 @@
  		<page name="formatdata">
  			<template name="page"/>
  
@@ -3728,7 +3897,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@format_data_hdr=Format Data}</text>
  			</text>
-@@ -1311,12 +1557,12 @@
+@@ -1311,12 +1577,12 @@
  		<page name="partitionoptions">
  			<template name="page"/>
  
@@ -3743,7 +3912,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@part_opt_hdr=Partition Options for: %tw_partition_name%}</text>
  			</text>
-@@ -1377,7 +1623,7 @@
+@@ -1377,7 +1643,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_partition_can_resize" op="=" var2="1"/>
@@ -3752,7 +3921,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@resize_btn=Resize File System}</text>
  				<actions>
  					<action function="set">tw_back=partitionoptions</action>
-@@ -1414,7 +1660,7 @@
+@@ -1414,7 +1680,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -3761,7 +3930,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@change_fs_btn=Change File System}</text>
  				<action function="page">selectfilesystem</action>
  			</button>
-@@ -1453,12 +1699,12 @@
+@@ -1453,12 +1719,12 @@
  		<page name="selectfilesystem">
  			<template name="page"/>
  
@@ -3776,7 +3945,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@change_fs_for_hdr=Change File System for: %tw_partition_name%}</text>
  			</text>
-@@ -1485,7 +1731,7 @@
+@@ -1485,7 +1751,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_partition_ext" op="=" var2="1"/>
@@ -3785,7 +3954,7 @@ index 99eeef6..ddc01e5 100755
  				<text>EXT2</text>
  				<actions>
  					<action function="set">tw_back=refreshfilesystem</action>
-@@ -1504,7 +1750,7 @@
+@@ -1504,7 +1770,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_partition_ext" op="=" var2="1"/>
@@ -3794,7 +3963,7 @@ index 99eeef6..ddc01e5 100755
  				<text>EXT3</text>
  				<actions>
  					<action function="set">tw_back=refreshfilesystem</action>
-@@ -1523,7 +1769,7 @@
+@@ -1523,7 +1789,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_partition_ext" op="=" var2="1"/>
@@ -3803,7 +3972,7 @@ index 99eeef6..ddc01e5 100755
  				<text>EXT4</text>
  				<actions>
  					<action function="set">tw_back=refreshfilesystem</action>
-@@ -1542,7 +1788,7 @@
+@@ -1542,7 +1808,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_partition_vfat" op="=" var2="1"/>
@@ -3812,7 +3981,7 @@ index 99eeef6..ddc01e5 100755
  				<text>FAT</text>
  				<actions>
  					<action function="set">tw_back=refreshfilesystem</action>
-@@ -1561,7 +1807,7 @@
+@@ -1561,7 +1827,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_partition_exfat" op="=" var2="1"/>
@@ -3821,7 +3990,7 @@ index 99eeef6..ddc01e5 100755
  				<text>exFAT</text>
  				<actions>
  					<action function="set">tw_back=refreshfilesystem</action>
-@@ -1580,7 +1826,7 @@
+@@ -1580,7 +1846,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_partition_f2fs" op="=" var2="1"/>
@@ -3830,7 +3999,7 @@ index 99eeef6..ddc01e5 100755
  				<text>F2FS</text>
  				<actions>
  					<action function="set">tw_back=refreshfilesystem</action>
-@@ -1623,19 +1869,19 @@
+@@ -1623,19 +1889,19 @@
  				</actions>
  			</action>
  
@@ -3853,7 +4022,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="0" y="%row_tab_y%" w="%tab3_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -1702,7 +1948,7 @@
+@@ -1702,7 +1968,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_enable_adb_backup" op="!=" var2="1"/>
@@ -3862,7 +4031,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@select_storage_btn=Select Storage}</text>
  				<actions>
  					<action function="set">tw_back=backup</action>
-@@ -1711,7 +1957,7 @@
+@@ -1711,7 +1977,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -3871,7 +4040,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@refresh_sizes_btn=Refresh Sizes}</text>
  				<actions>
  					<action function="refreshsizes"/>
-@@ -1738,7 +1984,7 @@
+@@ -1738,7 +2004,7 @@
  		<page name="multiuser_warning">
  			<template name="page"/>
  
@@ -3880,7 +4049,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@multiuser_warning_hdr=Multiuser Warning}</text>
  			</text>
-@@ -1781,19 +2027,19 @@
+@@ -1781,19 +2047,19 @@
  		<page name="backup_options">
  			<template name="page"/>
  
@@ -3903,7 +4072,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%tab3_col2_x%" y="%row_tab_y%" w="%tab3_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -1853,7 +2099,7 @@
+@@ -1853,7 +2119,7 @@
  
  			<button style="main_button">
  				<condition var1="tw_has_boot_slots" var2="1"/>
@@ -3912,7 +4081,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@boot_slot_a=Slot A}</text>
  				<actions>
  					<action function="set">tw_back=backup_options</action>
-@@ -1869,7 +2115,7 @@
+@@ -1869,7 +2135,7 @@
  
  			<button style="main_button">
  				<condition var1="tw_has_boot_slots" var2="1"/>
@@ -3921,7 +4090,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@boot_slot_b=Slot B}</text>
  				<actions>
  					<action function="set">tw_back=backup_options</action>
-@@ -1908,19 +2154,19 @@
+@@ -1908,19 +2174,19 @@
  		<page name="backupname2">
  			<template name="page"/>
  
@@ -3944,7 +4113,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="0" y="%row_tab_y%" w="%tab3_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -1988,7 +2234,7 @@
+@@ -1988,7 +2254,7 @@
  			</text>
  
  			<button style="main_button_half_height">
@@ -3953,7 +4122,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@cancel_btn=Cancel}</text>
  				<actions>
  					<action function="set">tw_backup_name={@auto_generate=(Auto Generate)}</action>
-@@ -1997,7 +2243,7 @@
+@@ -1997,7 +2263,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -3962,7 +4131,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@append_date_btn=Append Date}</text>
  				<action function="appenddatetobackupname"/>
  			</button>
-@@ -2024,12 +2270,12 @@
+@@ -2024,12 +2290,12 @@
  		<page name="backupencryption">
  			<template name="page"/>
  
@@ -3977,7 +4146,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@storage_hdr=Storage: %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -2066,7 +2312,7 @@
+@@ -2066,7 +2332,7 @@
  				</actions>
  			</button>
  
@@ -3986,7 +4155,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%tab3_col3_x%" y="%row_tab_y%" w="%tab3_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -2132,12 +2378,12 @@
+@@ -2132,12 +2398,12 @@
  		<page name="backupencryption2">
  			<template name="page"/>
  
@@ -4001,7 +4170,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@storage_hdr=Storage: %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -2174,7 +2420,7 @@
+@@ -2174,7 +2440,7 @@
  				</actions>
  			</button>
  
@@ -4010,7 +4179,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%tab3_col3_x%" y="%row_tab_y%" w="%tab3_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -2252,12 +2498,12 @@
+@@ -2252,12 +2518,12 @@
  		<page name="backup_run">
  			<template name="page"/>
  
@@ -4025,7 +4194,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>%tw_partition% Partition</text>
  			</text>
-@@ -2329,12 +2575,12 @@
+@@ -2329,12 +2595,12 @@
  				</actions>
  			</action>
  
@@ -4040,7 +4209,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@restore_sel_store_hdr=Select Backup from %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -2401,12 +2647,12 @@
+@@ -2401,12 +2667,12 @@
  				</actions>
  			</action>
  
@@ -4055,7 +4224,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@restore_sel_store_hdr=Select Backup from %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -2470,12 +2716,12 @@
+@@ -2470,12 +2736,12 @@
  		<page name="restore_decrypt">
  			<template name="page"/>
  
@@ -4070,7 +4239,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@restore_enc_backup_hdr=Encrypted Backup}</text>
  			</text>
-@@ -2509,7 +2755,7 @@
+@@ -2509,7 +2775,7 @@
  			</text>
  
  			<button style="main_button_half_height">
@@ -4079,7 +4248,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@cancel_btn=Cancel}</text>
  				<actions>
  					<action function="set">tw_page_done=1</action>
-@@ -2518,7 +2764,7 @@
+@@ -2518,7 +2784,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -4088,7 +4257,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@del_backup_btn=Delete Backup}</text>
  				<actions>
  					<action function="set">tw_back=restore</action>
-@@ -2550,12 +2796,12 @@
+@@ -2550,12 +2816,12 @@
  		<page name="try_restore_decrypt">
  			<template name="page"/>
  
@@ -4103,7 +4272,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@restore_try_decrypt=Encrypted Backup - Trying Decryption}</text>
  			</text>
-@@ -2594,12 +2840,12 @@
+@@ -2594,12 +2860,12 @@
  		<page name="restore_select">
  			<template name="page"/>
  
@@ -4118,7 +4287,32 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@restore_backup_date=Backup made on %tw_restore_file_date%}</text>
  			</text>
-@@ -2678,12 +2924,12 @@
+@@ -2659,7 +2925,24 @@
+ 				</actions>
+ 			</button>
+ 
++			<text style="text_m_fail">
++				<conditions>
++					<condition var1="tw_yj_restore_ok" op="!=" var2="1"/>
++				</conditions>
++				<placement x="%col1_x_left%" y="%row23_y%"/>
++				<text>{@yj_batt_block1=Battery at %tw_battery_level% %%: restore blocked}</text>
++			</text>
++
++			<text style="text_m_fail">
++				<conditions>
++					<condition var1="tw_yj_restore_ok" op="!=" var2="1"/>
++				</conditions>
++				<placement x="%col1_x_left%" y="%row24_y%"/>
++				<text>{@yj_batt_block2=At least 20 %% needed: plug in the charger}</text>
++			</text>
++
+ 			<slider>
++				<condition var1="tw_yj_restore_ok" var2="1"/>
+ 				<text>{@swipe_restore=Swipe to Restore}</text>
+ 				<action function="page">restore_run</action>
+ 			</slider>
+@@ -2678,12 +2961,12 @@
  		<page name="renamebackup">
  			<template name="page"/>
  
@@ -4133,7 +4327,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@rename_backup_hdr=Rename Backup}</text>
  			</text>
-@@ -2751,12 +2997,12 @@
+@@ -2751,12 +3034,12 @@
  		<page name="restore_run">
  			<template name="page"/>
  
@@ -4148,7 +4342,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>%tw_operation% %tw_partition%</text>
  			</text>
-@@ -2793,12 +3039,12 @@
+@@ -2793,12 +3076,12 @@
  		<page name="mount">
  			<template name="page"/>
  
@@ -4163,7 +4357,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@storage_hdr=Storage: %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -2834,9 +3080,19 @@
+@@ -2834,9 +3117,19 @@
  				</actions>
  			</button>
  
@@ -4184,7 +4378,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@mount_usb_storage_btn=Mount USB Storage}</text>
  				<action function="page">usb_mount</action>
  			</button>
-@@ -2846,7 +3102,7 @@
+@@ -2846,7 +3139,7 @@
  					<condition var1="tw_is_encrypted" var2="1"/>
  					<condition var1="tw_is_decrypted" var2="0"/>
  				</conditions>
@@ -4193,7 +4387,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@decrypt_data_btn=Decrypt Data}</text>
  				<action function="set">tw_crypto_user_id=0</action>
  				<action function="set">tw_crypto_password=</action>
-@@ -2856,7 +3112,7 @@
+@@ -2856,7 +3149,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -4202,7 +4396,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@select_storage_btn=Select Storage}</text>
  				<actions>
  					<action function="set">tw_back=mount</action>
-@@ -2869,7 +3125,7 @@
+@@ -2869,7 +3162,7 @@
  					<condition var1="tw_has_mtp" var2="1"/>
  					<condition var1="tw_mtp_enabled" var2="0"/>
  				</conditions>
@@ -4211,7 +4405,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@enable_mtp_btn=Enable MTP}</text>
  				<action function="startmtp"/>
  			</button>
-@@ -2879,7 +3135,7 @@
+@@ -2879,7 +3172,7 @@
  					<condition var1="tw_has_mtp" var2="1"/>
  					<condition var1="tw_mtp_enabled" var2="1"/>
  				</conditions>
@@ -4220,7 +4414,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@disable_mtp_btn=Disable MTP}</text>
  				<action function="stopmtp"/>
  			</button>
-@@ -2898,12 +3154,12 @@
+@@ -2898,12 +3191,12 @@
  		<page name="usb_mount">
  			<template name="page"/>
  
@@ -4235,7 +4429,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@usb_storage_hdr=USB Storage}</text>
  			</text>
-@@ -2971,7 +3227,7 @@
+@@ -2971,7 +3264,7 @@
  		<page name="fastbootreboot">
  			<template name="page"/>
  
@@ -4244,7 +4438,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@reboot_hdr=Reboot}</text>
  			</text>
-@@ -2979,7 +3235,7 @@
+@@ -2979,7 +3272,7 @@
  			<listbox style="advanced_listbox">
  				<placement x="%indent%" y="%row2a_y%" w="%content_width%" h="%listbox_advanced_height%"/>
  
@@ -4253,7 +4447,7 @@ index 99eeef6..ddc01e5 100755
  					<condition var1="tw_reboot_system" var2="1"/>
  					<actions>
  						<action function="set">tw_back=fastbootreboot</action>
-@@ -2994,7 +3250,7 @@
+@@ -2994,7 +3287,7 @@
  					</actions>
  				</listitem>
  
@@ -4262,7 +4456,7 @@ index 99eeef6..ddc01e5 100755
  					<condition var1="tw_reboot_poweroff" var2="1"/>
  					<actions>
  						<action function="set">tw_back=fastbootreboot</action>
-@@ -3009,7 +3265,7 @@
+@@ -3009,7 +3302,7 @@
  					</actions>
  				</listitem>
  
@@ -4271,7 +4465,7 @@ index 99eeef6..ddc01e5 100755
  					<condition var1="tw_reboot_recovery" var2="1"/>
  					<actions>
  						<action function="set">tw_back=fastbootreboot</action>
-@@ -3024,7 +3280,7 @@
+@@ -3024,7 +3317,7 @@
  					</actions>
  				</listitem>
  
@@ -4280,7 +4474,7 @@ index 99eeef6..ddc01e5 100755
  					<condition var1="tw_reboot_bootloader" var2="1"/>
  					<actions>
  						<action function="set">tw_back=fastbootreboot</action>
-@@ -3039,7 +3295,7 @@
+@@ -3039,7 +3332,7 @@
  					</actions>
  				</listitem>
  
@@ -4289,7 +4483,7 @@ index 99eeef6..ddc01e5 100755
  					<condition var1="tw_download_mode" var2="1"/>
  					<actions>
  						<action function="set">tw_back=fastbootreboot</action>
-@@ -3054,7 +3310,7 @@
+@@ -3054,7 +3347,7 @@
  					</actions>
  				</listitem>
  
@@ -4298,7 +4492,7 @@ index 99eeef6..ddc01e5 100755
  					<condition var1="tw_fastboot_mode" var2="1"/>
  					<actions>
  						<action function="set">tw_back=fastbootreboot</action>
-@@ -3069,7 +3325,7 @@
+@@ -3069,7 +3362,7 @@
  					</actions>
  				</listitem>
  
@@ -4307,7 +4501,7 @@ index 99eeef6..ddc01e5 100755
  					<condition var1="tw_edl_mode" var2="1"/>
  					<actions>
  						<action function="set">tw_back=fastbootreboot</action>
-@@ -3099,7 +3355,7 @@
+@@ -3099,7 +3392,7 @@
  		<page name="reboot">
  			<template name="page"/>
  
@@ -4316,7 +4510,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@reboot_hdr=Reboot}</text>
  			</text>
-@@ -3107,7 +3363,7 @@
+@@ -3107,7 +3400,7 @@
  			<listbox style="advanced_listbox">
  				<placement x="%indent%" y="%row2a_y%" w="%content_width%" h="%listbox_advanced_height%"/>
  
@@ -4325,7 +4519,7 @@ index 99eeef6..ddc01e5 100755
  					<condition var1="tw_reboot_system" var2="1"/>
  					<actions>
  						<action function="set">tw_back=reboot</action>
-@@ -3115,7 +3371,14 @@
+@@ -3115,7 +3408,14 @@
  					</actions>
  				</listitem>
  
@@ -4341,7 +4535,7 @@ index 99eeef6..ddc01e5 100755
  					<condition var1="tw_reboot_poweroff" var2="1"/>
  					<actions>
  						<action function="set">tw_back=reboot</action>
-@@ -3132,7 +3395,7 @@
+@@ -3132,7 +3432,7 @@
  					</actions>
  				</listitem>
  
@@ -4350,7 +4544,7 @@ index 99eeef6..ddc01e5 100755
  					<condition var1="tw_reboot_recovery" var2="1"/>
  					<actions>
  						<action function="set">tw_back=reboot</action>
-@@ -3149,7 +3412,7 @@
+@@ -3149,7 +3449,7 @@
  					</actions>
  				</listitem>
  
@@ -4359,7 +4553,7 @@ index 99eeef6..ddc01e5 100755
  					<condition var1="tw_reboot_bootloader" var2="1"/>
  					<actions>
  						<action function="set">tw_back=reboot</action>
-@@ -3166,7 +3429,7 @@
+@@ -3166,7 +3466,7 @@
  					</actions>
  				</listitem>
  
@@ -4368,7 +4562,7 @@ index 99eeef6..ddc01e5 100755
  					<condition var1="tw_download_mode" var2="1"/>
  					<actions>
  						<action function="set">tw_back=reboot</action>
-@@ -3183,7 +3446,7 @@
+@@ -3183,7 +3483,7 @@
  					</actions>
  				</listitem>
  
@@ -4377,7 +4571,7 @@ index 99eeef6..ddc01e5 100755
  					<condition var1="tw_fastboot_mode" var2="1"/>
  					<actions>
  						<action function="set">tw_back=reboot</action>
-@@ -3200,7 +3463,7 @@
+@@ -3200,7 +3500,7 @@
  					</actions>
  				</listitem>
  
@@ -4386,7 +4580,7 @@ index 99eeef6..ddc01e5 100755
  					<condition var1="tw_edl_mode" var2="1"/>
  					<actions>
  						<action function="set">tw_back=reboot</action>
-@@ -3226,7 +3489,7 @@
+@@ -3226,7 +3526,7 @@
  
  			<button style="main_button">
  				<condition var1="tw_has_boot_slots" var2="1"/>
@@ -4395,7 +4589,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@boot_slot_a=Slot A}</text>
  				<actions>
  					<action function="set">tw_back=reboot</action>
-@@ -3242,7 +3505,7 @@
+@@ -3242,7 +3542,7 @@
  
  			<button style="main_button">
  				<condition var1="tw_has_boot_slots" var2="1"/>
@@ -4404,7 +4598,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@boot_slot_b=Slot B}</text>
  				<actions>
  					<action function="set">tw_back=reboot</action>
-@@ -3270,12 +3533,12 @@
+@@ -3270,12 +3570,12 @@
  		<page name="installapp">
  			<template name="page"/>
  
@@ -4419,7 +4613,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@reboot_install_app_hdr=Install TWRP App}</text>
  			</text>
-@@ -3334,7 +3597,7 @@
+@@ -3334,7 +3634,7 @@
  		<page name="system_readonly">
  			<template name="page"/>
  
@@ -4428,7 +4622,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@sys_ro_hdr=Unmodified System Partition}</text>
  			</text>
-@@ -3382,7 +3645,7 @@
+@@ -3382,7 +3682,7 @@
  			</checkbox>
  
  			<button style="main_button_half_height">
@@ -4437,7 +4631,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@sys_ro_keep_ro_btn=Keep Read Only}</text>
  				<actions>
  					<action function="mountsystemtoggle">1</action>
-@@ -3392,7 +3655,7 @@
+@@ -3392,7 +3692,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -4446,7 +4640,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@sel_lang_btn=Select Language}</text>
  				<action function="overlay">select_language</action>
  			</button>
-@@ -3410,19 +3673,19 @@
+@@ -3410,19 +3710,19 @@
  		<page name="settings">
  			<template name="page"/>
  
@@ -4469,7 +4663,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="0" y="%row_tab_y%" w="%tab5_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -3504,19 +3767,19 @@
+@@ -3504,19 +3804,19 @@
  		<page name="settings_timezone">
  			<template name="page"/>
  
@@ -4492,7 +4686,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%tab5_col2_x%" y="%row_tab_y%" w="%tab5_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -3593,6 +3856,12 @@
+@@ -3593,6 +3893,12 @@
  				<text>{@curr_tz=Current Time Zone: %tw_time_zone%}</text>
  			</text>
  
@@ -4505,7 +4699,7 @@ index 99eeef6..ddc01e5 100755
  			<button>
  				<highlight color="%highlight_color%"/>
  				<placement x="%center_x%" y="%row21a_y%"/>
-@@ -3616,19 +3885,19 @@
+@@ -3616,19 +3922,19 @@
  		<page name="settings_screen">
  			<template name="page"/>
  
@@ -4528,7 +4722,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%tab5_col3_x%" y="%row_tab_y%" w="%tab5_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -3673,6 +3942,16 @@
+@@ -3673,6 +3979,16 @@
  				</actions>
  			</slidervalue>
  
@@ -4545,7 +4739,7 @@ index 99eeef6..ddc01e5 100755
  			<action>
  				<touch key="home"/>
  				<action function="page">main</action>
-@@ -3687,19 +3966,19 @@
+@@ -3687,19 +4003,19 @@
  		<page name="settings_vibration">
  			<template name="page"/>
  
@@ -4568,7 +4762,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%tab5_col4_x%" y="%row_tab_y%" w="%tab5_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -3744,19 +4023,19 @@
+@@ -3744,19 +4060,19 @@
  		<page name="settings_language">
  			<template name="page"/>
  
@@ -4591,7 +4785,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%tab5_col5_x%" y="%row_tab_y%" w="%tab5_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -3787,20 +4066,20 @@
+@@ -3787,20 +4103,20 @@
  		<page name="copylog">
  			<template name="page"/>
  
@@ -4615,7 +4809,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@include_kernel_log=Include Kernel Log}</text>
  				<data variable="tw_include_kernel_log" value="1"/>
  			</checkbox>
-@@ -3832,43 +4111,43 @@
+@@ -3832,43 +4148,43 @@
  		<page name="advanced">
  			<template name="page"/>
  
@@ -4667,7 +4861,7 @@ index 99eeef6..ddc01e5 100755
  					<conditions>
  						<condition var1="tw_is_fbe" var2="1"/>
  						<condition var1="tw_all_users_decrypted" var2="0"/>
-@@ -3878,21 +4157,21 @@
+@@ -3878,21 +4194,21 @@
  						<action function="page">decrypt_users</action>
  					</actions>
  				</listitem>
@@ -4693,7 +4887,7 @@ index 99eeef6..ddc01e5 100755
  					<condition var1="tw_has_injecttwrp" var2="1"/>
  					<actions>
  						<action function="set">tw_back=advanced</action>
-@@ -3904,7 +4183,7 @@
+@@ -3904,7 +4220,7 @@
  						<action function="page">confirm_action</action>
  					</actions>
  				</listitem>
@@ -4702,7 +4896,7 @@ index 99eeef6..ddc01e5 100755
  					<conditions>
  						<condition var1="tw_has_boot_slots" var2="1"/>
  						<condition var1="tw_has_repack_tools" var2="1"/>
-@@ -3914,7 +4193,7 @@
+@@ -3914,7 +4230,7 @@
  						<action function="page">repackselect</action>
  					</actions>
  				</listitem>
@@ -4711,7 +4905,7 @@ index 99eeef6..ddc01e5 100755
  					<conditions>
  						<condition var1="tw_has_boot_slots" var2="1"/>
  						<condition var1="tw_has_repack_tools" var2="1"/>
-@@ -3931,7 +4210,7 @@
+@@ -3931,7 +4247,7 @@
  						<action function="page">confirm_action</action>
  						</actions>
  				</listitem>
@@ -4720,7 +4914,7 @@ index 99eeef6..ddc01e5 100755
  					<conditions>
  						<condition var1="tw_has_boot_slots" var2="1"/>
  						<condition var1="tw_has_repack_tools" var2="1"/>
-@@ -3941,7 +4220,7 @@
+@@ -3941,7 +4257,7 @@
  						<action function="page">repackselect</action>
  					</actions>
  				</listitem>
@@ -4729,7 +4923,7 @@ index 99eeef6..ddc01e5 100755
  					<conditions>
  						<condition var1="tw_has_boot_slots" var2="1"/>
  						<condition var1="tw_has_repack_tools" var2="1"/>
-@@ -3957,7 +4236,7 @@
+@@ -3957,7 +4273,7 @@
  						<action function="page">confirm_action</action>
  					</actions>
  				</listitem>
@@ -4738,7 +4932,7 @@ index 99eeef6..ddc01e5 100755
  					<condition var1="tw_app_install_status" var2="1"/>
  					<actions>
  						<action function="set">tw_back=advanced</action>
-@@ -3965,7 +4244,7 @@
+@@ -3965,7 +4281,7 @@
  						<action function="page">installapp</action>
  					</actions>
  				</listitem>
@@ -4747,7 +4941,7 @@ index 99eeef6..ddc01e5 100755
  					<condition var1="tw_app_installed_in_system" var2="1"/>
  					<actions>
  						<action function="set">tw_back=advanced</action>
-@@ -3977,7 +4256,7 @@
+@@ -3977,7 +4293,7 @@
  						<action function="page">confirm_action</action>
  					</actions>
  				</listitem>
@@ -4756,7 +4950,7 @@ index 99eeef6..ddc01e5 100755
  					<condition var1="tw_is_super" op="=" var2="1"/>
  					<actions>
  						<action function="set">tw_back=advanced</action>
-@@ -3989,7 +4268,7 @@
+@@ -3989,7 +4305,7 @@
  						<action function="page">confirm_action</action>
  					</actions>
  				</listitem>
@@ -4765,7 +4959,7 @@ index 99eeef6..ddc01e5 100755
  					<condition var1="tw_virtual_ab.enabled" op="=" var2="1"/>
  					<actions>
  						<action function="set">tw_back=advanced</action>
-@@ -4017,12 +4296,12 @@
+@@ -4017,12 +4333,12 @@
  		<page name="partsdcardsel">
  			<template name="page"/>
  
@@ -4780,7 +4974,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@part_sd_hdr=Partition SD Card}</text>
  			</text>
-@@ -4081,12 +4360,12 @@
+@@ -4081,12 +4397,12 @@
  		<page name="partsdcard">
  			<template name="page"/>
  
@@ -4795,7 +4989,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@part_sd_hdr=Partition SD Card}</text>
  			</text>
-@@ -4200,12 +4479,12 @@
+@@ -4200,12 +4516,12 @@
  		<page name="repackselect">
  			<template name="page"/>
  
@@ -4810,7 +5004,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@select_file_from_storage=Select File from %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -4251,25 +4530,25 @@
+@@ -4251,25 +4567,25 @@
  		<page name="repackconfirm">
  			<template name="page"/>
  
@@ -4840,7 +5034,7 @@ index 99eeef6..ddc01e5 100755
  				<condition var1="tw_repack_kernel" var2="0"/>
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@repack_ramdisk_confirm=Install Recovery?}</text>
-@@ -4353,12 +4632,12 @@
+@@ -4353,12 +4669,12 @@
  		<page name="filemanagerlist">
  			<template name="page"/>
  
@@ -4855,7 +5049,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fm_sel_file=Select a File or Folder}</text>
  			</text>
-@@ -4410,12 +4689,12 @@
+@@ -4410,12 +4726,12 @@
  		<page name="filemanageroptions">
  			<template name="page"/>
  
@@ -4870,7 +5064,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fm_choose_act=Choose Action}</text>
  			</text>
-@@ -4435,7 +4714,7 @@
+@@ -4435,7 +4751,7 @@
  					<condition var1="tw_include_nano" var2="1"/>
  					<condition var1="tw_fm_isfolder" var2="0"/>
  				</conditions>
@@ -4879,7 +5073,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@fm_edit_file=Edit File}</text>
  				<actions>
  					<action function="editfile">nano "%tw_filename1%"</action>
-@@ -4445,14 +4724,14 @@
+@@ -4445,14 +4761,14 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_fm_isfolder" var2="1"/>
@@ -4896,7 +5090,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@fm_copy_file_btn=Copy File}</text>
  				<actions>
  					<action function="set">tw_filemanager_command=cp</action>
-@@ -4463,7 +4742,7 @@
+@@ -4463,7 +4779,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_fm_isfolder" var2="1"/>
@@ -4905,7 +5099,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@fm_copy_folder_btn=Copy Folder}</text>
  				<actions>
  					<action function="set">tw_filemanager_command=cd "%tw_file_location1%" &amp;&amp; cd .. &amp;&amp; cp -R</action>
-@@ -4473,7 +4752,7 @@
+@@ -4473,7 +4789,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -4914,7 +5108,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@fm_move_btn=Move}</text>
  				<actions>
  					<action function="set">tw_filemanager_command=mv</action>
-@@ -4483,7 +4762,7 @@
+@@ -4483,7 +4799,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -4923,7 +5117,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@fm_chmod755_btn=chmod 755}</text>
  				<actions>
  					<action function="set">tw_filemanager_command=chmod 755</action>
-@@ -4497,7 +4776,7 @@
+@@ -4497,7 +4813,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -4932,7 +5126,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@fm_chmod_btn=chmod}</text>
  				<actions>
  					<action function="set">tw_filemanager_rename=0000</action>
-@@ -4510,7 +4789,7 @@
+@@ -4510,7 +4826,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -4941,7 +5135,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@fm_delete_btn=Delete}</text>
  				<actions>
  					<action function="set">tw_filemanager_command=rm -rf</action>
-@@ -4525,7 +4804,7 @@
+@@ -4525,7 +4841,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_fm_isfolder" var2="0"/>
@@ -4950,7 +5144,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@fm_rename_file_btn=Rename File}</text>
  				<actions>
  					<action function="set">tw_filemanager_rename=tw_selection1</action>
-@@ -4537,7 +4816,7 @@
+@@ -4537,7 +4853,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_fm_isfolder" var2="1"/>
@@ -4959,7 +5153,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@fm_rename_folder_btn=Rename Folder}</text>
  				<actions>
  					<action function="set">tw_filemanager_rename=tw_selection1</action>
-@@ -4561,12 +4840,12 @@
+@@ -4561,12 +4877,12 @@
  		<page name="choosedestinationfolder">
  			<template name="page"/>
  
@@ -4974,7 +5168,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fm_sel_dest=Select Destination Folder}</text>
  			</text>
-@@ -4607,12 +4886,12 @@
+@@ -4607,12 +4923,12 @@
  		<page name="filemanagerrenamefile">
  			<template name="page"/>
  
@@ -4989,7 +5183,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fm_rename_hdr=Rename} %tw_fm_type%</text>
  			</text>
-@@ -4662,12 +4941,12 @@
+@@ -4662,12 +4978,12 @@
  		<page name="filemanagerrenamefolder">
  			<template name="page"/>
  
@@ -5004,7 +5198,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fm_rename_hdr=Rename} %tw_fm_type%</text>
  			</text>
-@@ -4717,12 +4996,12 @@
+@@ -4717,12 +5033,12 @@
  		<page name="filemanagerchmod">
  			<template name="page"/>
  
@@ -5019,7 +5213,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fm_set_perms_hdr=Set Permissions}</text>
  			</text>
-@@ -4771,12 +5050,12 @@
+@@ -4771,12 +5087,12 @@
  		<page name="filemanagerconfirm">
  			<template name="page"/>
  
@@ -5034,7 +5228,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@confirm_action=Confirm Action}</text>
  			</text>
-@@ -4825,12 +5104,12 @@
+@@ -4825,12 +5141,12 @@
  		<page name="filemanageraction">
  			<template name="page"/>
  
@@ -5049,7 +5243,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>%tw_fm_text1%</text>
  			</text>
-@@ -4886,12 +5165,12 @@
+@@ -4886,12 +5202,12 @@
  				<action function="page">decrypt_pin</action>
  			</action>
  
@@ -5064,7 +5258,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@decrypt_data_hdr=Decrypt Data}</text>
  			</text>
-@@ -4932,13 +5211,13 @@
+@@ -4932,13 +5248,13 @@
  			</text>
  
  			<button style="main_button_half_height">
@@ -5080,7 +5274,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@sel_lang_btn=Select Language}</text>
  				<action function="overlay">select_language</action>
  			</button>
-@@ -4949,12 +5228,12 @@
+@@ -4949,12 +5265,12 @@
  		<page name="decrypt_pattern">
  			<template name="page"/>
  
@@ -5095,7 +5289,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@decrypt_data_hdr=Decrypt Data}</text>
  			</text>
-@@ -5010,13 +5289,13 @@
+@@ -5010,13 +5326,13 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -5111,7 +5305,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@sel_lang_btn=Select Language}</text>
  				<action function="overlay">select_language</action>
  			</button>
-@@ -5025,12 +5304,12 @@
+@@ -5025,12 +5341,12 @@
  		<page name="decrypt_pin">
  			<template name="page"/>
  
@@ -5126,7 +5320,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@decrypt_data_hdr=Decrypt Data}</text>
  			</text>
-@@ -5071,13 +5350,13 @@
+@@ -5071,13 +5387,13 @@
  			</text>
  
  			<button style="main_button_half_height">
@@ -5142,7 +5336,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@sel_lang_btn=Select Language}</text>
  				<action function="overlay">select_language</action>
  			</button>
-@@ -5088,12 +5367,12 @@
+@@ -5088,12 +5404,12 @@
  		<page name="trydecrypt">
  			<template name="page"/>
  
@@ -5157,7 +5351,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@decrypt_data_trying=Trying Decryption}</text>
  			</text>
-@@ -5121,23 +5400,36 @@
+@@ -5121,23 +5437,36 @@
  				<conditions>
  					<condition var1="tw_operation_state" var2="1"/>
  					<condition var1="tw_operation_status" op="=" var2="0"/>
@@ -5196,7 +5390,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@refresh_sizes_btn=Refresh Sizes}</text>
  			</text>
-@@ -5153,12 +5445,26 @@
+@@ -5153,12 +5482,26 @@
  			<action>
  				<conditions>
  					<condition var1="tw_operation_state" var2="1"/>
@@ -5223,7 +5417,7 @@ index 99eeef6..ddc01e5 100755
  		</page>
  
  		<page name="terminalcommand">
-@@ -5182,7 +5488,7 @@
+@@ -5182,7 +5525,7 @@
  
  			<template name="keyboardtemplate"/>
  
@@ -5232,7 +5426,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="0" y="%navbar_y%" w="%screen_width%" h="%navbar_height%" />
  			</fill>
  
-@@ -5295,7 +5601,7 @@
+@@ -5295,7 +5638,7 @@
  		<page name="fastboot">
  			<template name="page"/>
  
@@ -5241,7 +5435,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@fastboot_button=Fastboot}</text>
  			</text>
-@@ -5306,7 +5612,7 @@
+@@ -5306,7 +5649,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_enable_fastboot" op="=" var2="1" />
@@ -5250,7 +5444,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@enable_adb=Enable ADB}</text>
  				<actions>
  					<action function="enableadb"/>
-@@ -5317,7 +5623,7 @@
+@@ -5317,7 +5660,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_enable_adb" op="=" var2="1" />
@@ -5259,7 +5453,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@enable_fastboot=Enable Fastboot}</text>
  				<actions>
  					<action function="enablefastboot"/>
-@@ -5327,7 +5633,7 @@
+@@ -5327,7 +5670,7 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -5268,7 +5462,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@reboot_btn=Reboot}</text>
  				<action function="page">fastbootreboot</action>
  			</button>
-@@ -5336,24 +5642,24 @@
+@@ -5336,24 +5679,24 @@
  		<page name="sideload">
  			<template name="page"/>
  
@@ -5297,7 +5491,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@sideload_wipe_cache_chk=Wipe Cache}</text>
  				<data variable="tw_wipe_cache"/>
  			</checkbox>
-@@ -5387,12 +5693,12 @@
+@@ -5387,12 +5730,12 @@
  		<page name="fixcontexts">
  			<template name="page"/>
  
@@ -5312,7 +5506,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@fix_contexts_hdr=Fix Contexts}</text>
  			</text>
-@@ -5487,7 +5793,7 @@
+@@ -5487,7 +5830,7 @@
  				</actions>
  			</button>
  
@@ -5321,7 +5515,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="0" y="row25_y" w="%screen_width%" h="%navbar_height"/>
  			</fill>
  
-@@ -5570,7 +5876,7 @@
+@@ -5570,7 +5913,7 @@
  				</actions>
  			</button>
  
@@ -5330,7 +5524,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="0" y="row25_y" w="%screen_width%" h="%navbar_height"/>
  			</fill>
  
-@@ -5631,7 +5937,7 @@
+@@ -5631,7 +5974,7 @@
  		<page name="decrypt_users">
  			<template name="page"/>
  
@@ -5339,7 +5533,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@decrypt_users=Decrypt Users}</text>
  			</text>
-@@ -5670,12 +5976,12 @@
+@@ -5670,12 +6013,12 @@
  		<page name="changeTwrpFolder">
  			<template name="page"/>
  
@@ -5354,7 +5548,7 @@ index 99eeef6..ddc01e5 100755
  				<placement x="%col1_x_header%" y="%row4_header_y%"/>
  				<text>{@change_twrp_folder_btn=Change TWRP folder}</text>
  			</text>
-@@ -5722,7 +6028,7 @@
+@@ -5722,7 +6065,7 @@
  			</text>
  
  			<button style="main_button_half_height">
@@ -5363,7 +5557,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@cancel_btn=Cancel}</text>
  				<actions>
  					<action function="page">advanced</action>
-@@ -5731,7 +6037,7 @@
+@@ -5731,7 +6074,7 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_recovery_folder" op="!=" var2="/TWRP"/>
@@ -5372,7 +5566,7 @@ index 99eeef6..ddc01e5 100755
  				<text>{@restore_defaults_btn=Restore Defaults}</text>
  				<actions>
  					<action function="set">tw_back=changeTwrpFolder</action>
-@@ -5780,7 +6086,7 @@
+@@ -5780,7 +6123,7 @@
  				<placement x="%center_x%" y="%row3_y%" placement="5"/>
  				<text>{@restore_with_pin_password2=PIN/Password should be disabled before restore}</text>
  			</text>
@@ -5381,7 +5575,7 @@ index 99eeef6..ddc01e5 100755
  				<condition var1="tw_crypto_pwtype" var2="1"/>
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@restore_pin_password=Restore While PIN/Password Enabled?}</text>
-@@ -5798,7 +6104,7 @@
+@@ -5798,7 +6141,7 @@
  				<text>{@restore_with_pattern2=Pattern should be disabled before restore}</text>
  			</text>
  
@@ -5390,7 +5584,7 @@ index 99eeef6..ddc01e5 100755
  				<condition var1="tw_crypto_pwtype" var2="2"/>
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@restore_pattern=Restore While Pattern Enabled?}</text>
-@@ -5816,7 +6122,7 @@
+@@ -5816,7 +6159,7 @@
  				<text>{@restore_with_pin2=PIN should be disabled before restore}</text>
  			</text>
  
@@ -5399,7 +5593,7 @@ index 99eeef6..ddc01e5 100755
  				<condition var1="tw_crypto_pwtype" var2="3"/>
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@restore_pin=Restore While PIN Enabled?}</text>
-@@ -5841,5 +6147,1571 @@
+@@ -5841,5 +6184,1931 @@
  				</actions>
  			</action>
  		</page>
@@ -5572,6 +5766,7 @@ index 99eeef6..ddc01e5 100755
 +				<text>{@yj_unique_restore_btn=Restore…}</text>
 +				<actions>
 +					<action function="set">tw_yj_unique_mode=restore</action>
++					<action function="set">tw_yj_unique_kdrive=0</action>
 +					<action function="yjneeddata">yj_unique_media</action>
 +				</actions>
 +			</button>
@@ -5582,6 +5777,7 @@ index 99eeef6..ddc01e5 100755
 +				<text>{@yj_unique_restore_btn=Restore…}</text>
 +				<actions>
 +					<action function="set">tw_yj_unique_mode=restore</action>
++					<action function="set">tw_yj_unique_kdrive=0</action>
 +					<action function="set">tw_yj_u_media=0</action>
 +					<action function="page">yj_unique_confirm</action>
 +				</actions>
@@ -5594,6 +5790,7 @@ index 99eeef6..ddc01e5 100755
 +				<help key="yj_unique_verify_btn" title="{@yj_unique_verify_btn=Check the backup (writes nothing)}"/>
 +				<actions>
 +					<action function="set">tw_yj_unique_mode=verify</action>
++					<action function="set">tw_yj_unique_kdrive=0</action>
 +					<action function="set">tw_yj_u_media=1</action>
 +					<action function="page">yj_unique_pass</action>
 +				</actions>
@@ -5606,6 +5803,7 @@ index 99eeef6..ddc01e5 100755
 +				<help key="yj_unique_verify_btn" title="{@yj_unique_verify_btn=Check the backup (writes nothing)}"/>
 +				<actions>
 +					<action function="set">tw_yj_unique_mode=verify</action>
++					<action function="set">tw_yj_unique_kdrive=0</action>
 +					<action function="set">tw_yj_u_media=0</action>
 +					<action function="page">yj_unique_confirm</action>
 +				</actions>
@@ -5916,8 +6114,39 @@ index 99eeef6..ddc01e5 100755
 +				</actions>
 +			</slider>
 +
++			<text style="text_m_fail">
++				<conditions>
++					<condition var1="tw_yj_unique_mode" var2="restore"/>
++					<condition var1="tw_yj_restore_ok" op="!=" var2="1"/>
++				</conditions>
++				<placement x="%col1_x_left%" y="%row23_y%"/>
++				<text>{@yj_batt_block1=Battery at %tw_battery_level% %%: restore blocked}</text>
++			</text>
++
++			<text style="text_m_fail">
++				<conditions>
++					<condition var1="tw_yj_unique_mode" var2="restore"/>
++					<condition var1="tw_yj_restore_ok" op="!=" var2="1"/>
++				</conditions>
++				<placement x="%col1_x_left%" y="%row24_y%"/>
++				<text>{@yj_batt_block2=At least 20 %% needed: plug in the charger}</text>
++			</text>
++
++			<checkbox>
++				<conditions>
++					<condition var1="tw_yj_unique_mode" op="!=" var2="backup"/>
++					<condition var1="fileexists" var2="/external_sd/TWRP-depuis-kDrive"/>
++				</conditions>
++				<placement x="%indent%" y="1040"/>
++				<text>{@yj_unique_kdrive_chk=From the copy brought back from kDrive}</text>
++				<data variable="tw_yj_unique_kdrive"/>
++			</checkbox>
++
 +			<slider>
-+				<condition var1="tw_yj_unique_mode" var2="restore"/>
++				<conditions>
++					<condition var1="tw_yj_unique_mode" var2="restore"/>
++					<condition var1="tw_yj_restore_ok" var2="1"/>
++				</conditions>
 +				<text>{@yj_unique_swipe_restore=Swipe to restore}</text>
 +				<actions>
 +					<action function="set">tw_back=yj_unique</action>
@@ -6969,14 +7198,339 @@ index 99eeef6..ddc01e5 100755
 +				<action function="page">main</action>
 +			</action>
 +		</page>
++		<!-- yoannjap: Wi-Fi in TWRP and the encrypted copy of the card on kDrive -->
++		<page name="yj_wifi">
++			<template name="page"/>
++
++			<text style="header_l">
++				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<text>{@yj_wifi_hdr=Wi-Fi and kDrive}</text>
++			</text>
++
++			<text style="header_m">
++				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<text>{@yj_wifi_sub=Network in TWRP, encrypted copy of the card}</text>
++			</text>
++
++			<text style="text_m_accent">
++				<placement x="%col1_x_left%" y="320"/>
++				<text>%tw_yj_wifi_status%</text>
++			</text>
++
++			<text>
++				<font resource="font_s" color="%subtitle_color%"/>
++				<placement x="%col1_x_left%" y="410"/>
++				<text>{@yj_wifi_hint=Wi-Fi only turns on from here; nothing listens on the network}</text>
++			</text>
++
++			<button style="main_button_half_height_full_width">
++				<placement x="%indent%" y="520"/>
++				<text>{@yj_wifi_choose_btn=Choose a Wi-Fi network…}</text>
++				<help key="yj_wifi_choose_btn" title="{@yj_wifi_choose_btn=Choose a Wi-Fi network…}"/>
++				<actions>
++					<action function="set">tw_back=yj_wifi_list</action>
++					<action function="set">tw_action=yjwifi</action>
++					<action function="set">tw_action_param=scan</action>
++					<action function="set">tw_has_action2=0</action>
++					<action function="set">tw_has_cancel=1</action>
++					<action function="set">tw_cancel_action=yjkdrivecancel</action>
++					<action function="set">tw_cancel_param=</action>
++					<action function="set">tw_action_text1={@yj_wifi_scanning=Looking for Wi-Fi networks…}</action>
++					<action function="set">tw_action_text2=</action>
++					<action function="set">tw_complete_text1={@yj_wifi_scanned=Wi-Fi networks found}</action>
++					<action function="page">action_page</action>
++				</actions>
++			</button>
++
++			<text style="text_m">
++				<condition var1="tw_yj_wifi_state" op="!=" var2="2"/>
++				<placement x="%col1_x_left%" y="760"/>
++				<text>{@yj_wifi_need=kDrive: connect the Wi-Fi first}</text>
++			</text>
++
++			<button style="main_button_half_height_full_width">
++				<condition var1="tw_yj_wifi_state" var2="2"/>
++				<placement x="%indent%" y="700"/>
++				<text>{@yj_kdrive_test_btn=Test the kDrive access}</text>
++				<help key="yj_kdrive_test_btn" title="{@yj_kdrive_test_btn=Test the kDrive access}"/>
++				<actions>
++					<action function="set">tw_back=yj_wifi</action>
++					<action function="set">tw_action=yjkdrive</action>
++					<action function="set">tw_action_param=test</action>
++					<action function="set">tw_has_action2=0</action>
++					<action function="set">tw_yj_p_pct=</action>
++					<action function="set">tw_yj_p_amount=</action>
++					<action function="set">tw_yj_p_detail=</action>
++					<action function="set">tw_yj_p_eta=</action>
++					<action function="set">tw_action_text1={@yj_kdrive_testing=Reading kDrive…}</action>
++					<action function="set">tw_action_text2=</action>
++					<action function="set">tw_complete_text1={@yj_kdrive_tested=kDrive access checked}</action>
++					<action function="set">tw_show_reboot=1</action>
++					<action function="page">yj_kdrive_run</action>
++				</actions>
++			</button>
++
++			<button style="main_button_half_height_full_width">
++				<condition var1="tw_yj_wifi_state" var2="2"/>
++				<placement x="%indent%" y="860"/>
++				<text>{@yj_kdrive_send_btn=Send the card to kDrive}</text>
++				<help key="yj_kdrive_send_btn" title="{@yj_kdrive_send_btn=Send the card to kDrive}"/>
++				<actions>
++					<action function="set">tw_back=yj_wifi</action>
++					<action function="set">tw_action=yjkdrive</action>
++					<action function="set">tw_action_param=envoyer</action>
++					<action function="set">tw_has_action2=0</action>
++					<action function="set">tw_yj_p_pct=</action>
++					<action function="set">tw_yj_p_amount=</action>
++					<action function="set">tw_yj_p_detail=</action>
++					<action function="set">tw_yj_p_eta=</action>
++					<action function="set">tw_action_text1={@yj_kdrive_sending=Sending the TWRP folder to kDrive…}</action>
++					<action function="set">tw_action_text2=</action>
++					<action function="set">tw_complete_text1={@yj_kdrive_sent=Copy on kDrive up to date}</action>
++					<action function="set">tw_show_reboot=1</action>
++					<action function="page">yj_kdrive_run</action>
++				</actions>
++			</button>
++
++			<button style="main_button_half_height_full_width">
++				<condition var1="tw_yj_wifi_state" var2="2"/>
++				<placement x="%indent%" y="1020"/>
++				<text>{@yj_kdrive_get_btn=Bring the kDrive copy back}</text>
++				<help key="yj_kdrive_get_btn" title="{@yj_kdrive_get_btn=Bring the kDrive copy back}"/>
++				<actions>
++					<action function="set">tw_back=yj_wifi</action>
++					<action function="set">tw_action=yjkdrive</action>
++					<action function="set">tw_action_param=recuperer</action>
++					<action function="set">tw_has_action2=0</action>
++					<action function="set">tw_yj_p_pct=</action>
++					<action function="set">tw_yj_p_amount=</action>
++					<action function="set">tw_yj_p_detail=</action>
++					<action function="set">tw_yj_p_eta=</action>
++					<action function="set">tw_action_text1={@yj_kdrive_getting=Bringing the kDrive copy back…}</action>
++					<action function="set">tw_action_text2=</action>
++					<action function="set">tw_complete_text1={@yj_kdrive_got=kDrive copy on the card}</action>
++					<action function="set">tw_show_reboot=1</action>
++					<action function="page">yj_kdrive_run</action>
++				</actions>
++			</button>
++
++			<button style="main_button_half_height_full_width">
++				<condition var1="tw_yj_wifi_state" op="!=" var2="0"/>
++				<placement x="%indent%" y="1300"/>
++				<text>{@yj_wifi_off_btn=Turn the Wi-Fi off}</text>
++				<actions>
++					<action function="set">tw_back=yj_wifi</action>
++					<action function="set">tw_action=yjwifi</action>
++					<action function="set">tw_action_param=stop</action>
++					<action function="set">tw_has_action2=0</action>
++					<action function="set">tw_has_cancel=1</action>
++					<action function="set">tw_cancel_action=yjkdrivecancel</action>
++					<action function="set">tw_cancel_param=</action>
++					<action function="set">tw_action_text1={@yj_wifi_stopping=Turning the Wi-Fi off…}</action>
++					<action function="set">tw_action_text2=</action>
++					<action function="set">tw_complete_text1={@yj_wifi_stopped=Wi-Fi off}</action>
++					<action function="page">action_page</action>
++				</actions>
++			</button>
++
++			<action>
++				<touch key="home"/>
++				<action function="page">main</action>
++			</action>
++
++			<action>
++				<touch key="back"/>
++				<action function="page">main</action>
++			</action>
++		</page>
++
++		<page name="yj_wifi_list">
++			<template name="page"/>
++
++			<text style="header_l">
++				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<text>{@yj_wifi_hdr=Wi-Fi and kDrive}</text>
++			</text>
++
++			<text style="header_m">
++				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<text>{@yj_wifi_list_sub=Tap a network (saved ones first)}</text>
++			</text>
++
++			<fileselector>
++				<placement x="%indent%" y="%row2_y%" w="%content_width%" h="1400"/>
++				<text>{@yj_wifi_list_hdr=Wi-Fi networks}</text>
++				<filter folders="0" files="1"/>
++				<path name="tw_yj_wifi_list" default="/tmp/yj_wifi"/>
++				<data name="tw_yj_wifi_file"/>
++				<selection name="tw_yj_wifi_file_name"/>
++			</fileselector>
++
++			<action>
++				<condition var1="tw_yj_wifi_file" op="modified"/>
++				<actions>
++					<action function="yjwifisel">%tw_yj_wifi_file%</action>
++					<action function="page">yj_wifi_route</action>
++				</actions>
++			</action>
++
++			<action>
++				<touch key="home"/>
++				<action function="page">main</action>
++			</action>
++
++			<action>
++				<touch key="back"/>
++				<actions>
++					<action function="yjwifistatus"/>
++					<action function="page">yj_wifi</action>
++				</actions>
++			</action>
++		</page>
++
++		<!-- yoannjap: saved or open network → straight to the connection, otherwise the password -->
++		<page name="yj_wifi_route">
++			<template name="page"/>
++
++			<action>
++				<condition var1="tw_yj_wifi_known" var2="1"/>
++				<actions>
++					<action function="set">tw_back=yj_wifi</action>
++					<action function="set">tw_action=yjwifi</action>
++					<action function="set">tw_action_param=connect</action>
++					<action function="set">tw_has_action2=0</action>
++					<action function="set">tw_has_cancel=1</action>
++					<action function="set">tw_cancel_action=yjkdrivecancel</action>
++					<action function="set">tw_cancel_param=</action>
++					<action function="set">tw_action_text1={@yj_wifi_connecting=Connecting to %tw_yj_wifi_ssid%…}</action>
++					<action function="set">tw_action_text2=</action>
++					<action function="set">tw_complete_text1={@yj_wifi_connected=Wi-Fi connected}</action>
++					<action function="page">action_page</action>
++				</actions>
++			</action>
++
++			<action>
++				<condition var1="tw_yj_wifi_known" op="!=" var2="1"/>
++				<actions>
++					<action function="set">tw_yj_wifi_pass=</action>
++					<action function="set">tw_yj_wifi_pass_display=</action>
++					<action function="page">yj_wifi_pass</action>
++				</actions>
++			</action>
++		</page>
++
++		<page name="yj_wifi_pass">
++			<template name="page"/>
++
++			<text style="header_l">
++				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<text>{@yj_wifi_hdr=Wi-Fi and kDrive}</text>
++			</text>
++
++			<text style="header_m">
++				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<text>%tw_yj_wifi_ssid%</text>
++			</text>
++
++			<text style="text_m">
++				<placement x="%col1_x_left%" y="%row2_y%"/>
++				<text>{@yj_wifi_pass_enter=Network password (kept in memory only):}</text>
++			</text>
++
++			<input>
++				<placement x="%indent%" y="%row4_y%" w="%content_width%" h="%input_height%"/>
++				<text>%tw_yj_wifi_pass_display%</text>
++				<data name="tw_yj_wifi_pass" mask="*" maskvariable="tw_yj_wifi_pass_display"/>
++				<restrict minlen="8" maxlen="64"/>
++			</input>
++
++			<fill color="%accent_color%">
++				<placement x="%indent%" y="row5_y" w="%content_width%" h="input_line_width" placement="1"/>
++			</fill>
++
++			<button style="main_button_half_height">
++				<placement x="%center_x%" y="%row10_y%"/>
++				<text>{@yj_wifi_connect_btn=Connect}</text>
++				<actions>
++					<action function="set">tw_yj_wifi_pass_display=</action>
++					<action function="set">tw_back=yj_wifi</action>
++					<action function="set">tw_action=yjwifi</action>
++					<action function="set">tw_action_param=connect</action>
++					<action function="set">tw_has_action2=0</action>
++					<action function="set">tw_has_cancel=1</action>
++					<action function="set">tw_cancel_action=yjkdrivecancel</action>
++					<action function="set">tw_cancel_param=</action>
++					<action function="set">tw_action_text1={@yj_wifi_connecting=Connecting to %tw_yj_wifi_ssid%…}</action>
++					<action function="set">tw_action_text2=</action>
++					<action function="set">tw_complete_text1={@yj_wifi_connected=Wi-Fi connected}</action>
++					<action function="page">action_page</action>
++				</actions>
++			</button>
++
++			<button style="main_button_half_height">
++				<placement x="%indent%" y="%row10_y%"/>
++				<text>{@cancel_btn=Cancel}</text>
++				<actions>
++					<action function="set">tw_yj_wifi_pass=</action>
++					<action function="set">tw_yj_wifi_pass_display=</action>
++					<action function="page">yj_wifi_list</action>
++				</actions>
++			</button>
++
++			<template name="keyboardtemplate"/>
++
++			<action>
++				<touch key="back"/>
++				<actions>
++					<action function="set">tw_yj_wifi_pass=</action>
++					<action function="set">tw_yj_wifi_pass_display=</action>
++					<action function="page">yj_wifi_list</action>
++				</actions>
++			</action>
++		</page>
++
++		<page name="yj_kdrive_run">
++			<template name="page"/>
++
++			<text style="header_l">
++				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<text>%tw_action_text1%</text>
++			</text>
++
++			<template name="console"/>
++
++			<template name="yj_progress"/>
++
++			<button style="main_button_half_height">
++				<placement x="%center_x%" y="%row21a_y%"/>
++				<text>{@yj_kdrive_stop_btn=Stop}</text>
++				<help key="yj_kdrive_stop_btn" title="{@yj_kdrive_stop_btn=Stop}"/>
++				<action function="yjkdrivecancel"/>
++			</button>
++
++			<action>
++				<condition var1="tw_operation_state" var2="1"/>
++				<actions>
++					<action function="yjwifistatus"/>
++					<action function="page">yj_unique_end</action>
++				</actions>
++			</action>
++
++			<action>
++				<condition var1="tw_has_action2" var2="0"/>
++				<actions>
++					<action function="%tw_action%">%tw_action_param%</action>
++				</actions>
++			</action>
++		</page>
  	</pages>
  </recovery>
 diff --git a/gui/theme/portrait_hdpi/help.xml b/gui/theme/portrait_hdpi/help.xml
 new file mode 100644
-index 0000000..f9f24f4
+index 0000000..f72fa08
 --- /dev/null
 +++ b/gui/theme/portrait_hdpi/help.xml
-@@ -0,0 +1,912 @@
+@@ -0,0 +1,958 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- Aide de TWRP yoannjap : appui long sur un élément. Clé = identifiant du libellé.
 +     Une clé peut en regrouper plusieurs (séparées par des virgules).
@@ -7051,7 +7605,7 @@ index 0000000..f9f24f4
 +</item>
 +
 +<item key="restore_btn">
-+Remet en place une sauvegarde faite par TWRP.
++Remet en place une sauvegarde faite par TWRP. Refusé en dessous de 20 % de batterie : branchez le chargeur.
 +Les partitions restaurées sont remplacées par leur contenu au moment de la sauvegarde.
 +Attention : restaurer Data depuis un autre téléphone ou une autre version d'Android peut empêcher le démarrage.
 +</item>
@@ -7734,6 +8288,10 @@ index 0000000..f9f24f4
 +3. redémarrer : applis, données, réglages, comptes, Wi-Fi, Bluetooth, root et modules reviennent. À refaire : les empreintes. À reconnecter : les applis qui gardaient un secret dans le coffre de clés d'Android (banques, messageries chiffrées, double authentification…).
 +
 +Après une restauration des données, redémarrez directement sur Android.
++
++BATTERIE : aucune restauration en dessous de 20 % (une coupure en pleine écriture laisserait le téléphone à moitié remis). Le curseur est alors remplacé par un message : branchez le chargeur et attendez que la batterie remonte à 20 %.
++
++COPIE DE kDRIVE : si le dossier TWRP-depuis-kDrive existe sur la carte (page Wi-Fi et kDrive, « Rapatrier la copie de kDrive »), la case « Depuis la copie rapatriée de kDrive » apparaît ici : cochée, la restauration (ou la vérification) lit cette copie au lieu du dossier TWRP. Le même code de sauvegarde l'ouvre.
 +</item>
 +
 +<item key="yj_unique_pass_hdr,yj_unique_pass_new,yj_unique_pass_enter,yj_unique_pass_again,page:yj_unique_pass">
@@ -7888,6 +8446,48 @@ index 0000000..f9f24f4
 +Autre moyen, sans TWRP : redémarrer et maintenir la touche Volume bas dès l'apparition du logo Sony.
 +</item>
 +
++<item key="yj_wifi_btn,yj_wifi_hdr,page:yj_wifi">
++Wi-Fi dans TWRP, pour atteindre votre kDrive sans démarrer Android.
++
++Le Wi-Fi ne s'allume que depuis cette page, jamais tout seul. TWRP utilise les mêmes pièces qu'Android : pilote et micrologiciel de la puce, gestionnaire de réseaux (wpa_supplicant). Rien n'écoute sur le réseau : TWRP ne fait que se connecter à votre box, puis à kDrive en HTTPS.
++
++La mémoire interne doit être déverrouillée (votre code est demandé si besoin) : les réseaux enregistrés dans Android et l'accès kDrive préparé dans Termux s'y trouvent.
++
++Si la puce ne s'allume pas, les journaux sont écrits sur la carte : TWRP/journal-demarrage.log et journal-noyau.log.
++</item>
++
++<item key="yj_wifi_choose_btn,yj_wifi_list_hdr,yj_wifi_list_sub,page:yj_wifi_list">
++Allume le Wi-Fi si besoin (jusqu'à une minute la première fois), puis liste les réseaux visibles : ceux enregistrés dans Android en premier, puis du plus fort au plus faible.
++
++Réseau enregistré : la connexion se fait sans rien taper, avec le mot de passe qu'Android a gardé.
++Autre réseau : le mot de passe est demandé. Il reste en mémoire le temps de la connexion, puis il est effacé : il n'est jamais écrit sur le téléphone ni sur la carte.
++
++Les réseaux WEP (chiffrement trop faible) ne sont pas pris en charge.
++</item>
++
++<item key="yj_wifi_pass_enter,yj_wifi_connect_btn,page:yj_wifi_pass">
++Mot de passe du réseau Wi-Fi (8 caractères au moins). Il est transmis au gestionnaire de réseaux, puis effacé de la mémoire : il n'est écrit nulle part.
++</item>
++
++<item key="yj_kdrive_test_btn">
++Vérifie que kDrive répond avec l'accès préparé dans Termux (kdrive-twrp configurer) : nombre d'éléments du dossier chiffré et état de la dernière copie. N'écrit rien.
++</item>
++
++<item key="yj_kdrive_send_btn">
++Envoie le dossier TWRP de la carte microSD vers kDrive, comme la copie de nuit de Termux, et avec les mêmes réglages : chiffrement avant l'envoi (noms compris), seuls les fichiers nouveaux ou modifiés partent, l'index de la sauvegarde unique en dernier, puis ce qui n'existe plus sur la carte passe dans la corbeille de kDrive.
++Pendant l'envoi, une marque « en cours » reste sur kDrive : une copie interrompue se voit. « Arrêter » coupe proprement ; un nouvel envoi reprend où il en était.
++Si Infomaniak a renouvelé le jeton de connexion pendant l'envoi, il est remis dans les réglages de Termux.
++</item>
++
++<item key="yj_kdrive_get_btn">
++Rapatrie la copie de kDrive (déchiffrée) dans le dossier TWRP-depuis-kDrive de la carte. Le dossier TWRP n'est pas touché. Si la dernière copie vers kDrive n'est pas allée au bout, un avertissement le dit.
++Pour remettre cette copie : Sauvegarde unique, Restaurer, puis cocher « Depuis la copie rapatriée de kDrive ».
++Il faut sur la carte autant de place libre que la copie occupe.
++</item>
++
++<item key="yj_kdrive_stop_btn,page:yj_kdrive_run">
++Arrête l'envoi ou le rapatriement en cours, proprement. Le relancer reprend là où il s'était arrêté.
++</item>
 +</help>
 diff --git a/gui/theme/portrait_hdpi/images/back.png b/gui/theme/portrait_hdpi/images/back.png
 index 7369e2baa41fe4fa7b39cff33b3f2f2f4bdbb004..a4aff8068b0aa28a406bbe525c93993b5d79dfa5 100644
@@ -13456,6 +14056,495 @@ zIH0}8KmgIj(0~*gZPsGR-AL<YGTFaV5`CR7f4-3}%j(l5>vtHI7EZ;i2;jl+&fyl{
 z6OX*JK2AIlBeTPRJDy0{2S~SeQ6q987K3EA6-&HEG$Lqj)!aJ2sn@JZLxZ5Q(hOHG
 zTLkbxwRTok3K|Xx)@-_lTJ}3g3LBL`!gQ$IVOR<SF#x3q;G*@-V}~#cLEe*v;Otx)
 gFIv%xHXQB$13;Lc%QPFJ82|tP07*qoM6N<$f~C~G@&Et;
+
+literal 0
+HcmV?d00001
+
+diff --git a/gui/theme/portrait_hdpi/images/ic_wifi.png b/gui/theme/portrait_hdpi/images/ic_wifi.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..7f59a76d89784611d6e072f97bec6a9f6e675f3d
+GIT binary patch
+literal 12201
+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
+
+literal 0
+HcmV?d00001
+
+diff --git a/gui/theme/portrait_hdpi/images/ic_wifi_night.png b/gui/theme/portrait_hdpi/images/ic_wifi_night.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..f92b1b524960e3d115ff9e8fb2f2bb3a4e28ed06
+GIT binary patch
+literal 12261
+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
 
 literal 0
 HcmV?d00001
@@ -24714,7 +25803,7 @@ literal 0
 HcmV?d00001
 
 diff --git a/gui/theme/portrait_hdpi/ui.xml b/gui/theme/portrait_hdpi/ui.xml
-index 104c3f6..88431f7 100755
+index 104c3f6..16e5e0f 100755
 --- a/gui/theme/portrait_hdpi/ui.xml
 +++ b/gui/theme/portrait_hdpi/ui.xml
 @@ -14,9 +14,12 @@
@@ -24742,7 +25831,7 @@ index 104c3f6..88431f7 100755
  		<image name="slider" filename="slider"/>
  		<image name="slider_used" filename="slider_used"/>
  		<image name="slider_touch" filename="slider_touch"/>
-@@ -59,6 +64,53 @@
+@@ -59,6 +64,54 @@
  		<image name="tab_vibration" filename="tab_vibration" retainaspect="1"/>
  		<image name="tab_language" filename="tab_language" retainaspect="1"/>
  
@@ -24757,6 +25846,7 @@ index 104c3f6..88431f7 100755
 +		<image name="ic_reboot" filename="ic_reboot" retainaspect="1"/>
 +		<image name="ic_help" filename="ic_help" retainaspect="1"/>
 +		<image name="ic_unique" filename="ic_unique" retainaspect="1"/>
++		<image name="ic_wifi" filename="ic_wifi" retainaspect="1"/>
 +		<image name="li_system" filename="li_system" retainaspect="1"/>
 +		<image name="li_poweroff" filename="li_poweroff" retainaspect="1"/>
 +		<image name="li_recovery" filename="li_recovery" retainaspect="1"/>
@@ -24796,7 +25886,7 @@ index 104c3f6..88431f7 100755
  		<image name="backspace" filename="backspace" retainaspect="1"/>
  		<image name="enter" filename="enter" retainaspect="1"/>
  		<image name="shift" filename="shift" retainaspect="1"/>
-@@ -177,22 +229,43 @@
+@@ -177,22 +230,43 @@
  		<variable name="navbar_btn_y" value="1856"/>
  		<variable name="keyboard_y" value="1149"/>
  		<variable name="keyboard_terminal_y" value="1053"/>
@@ -24855,7 +25945,7 @@ index 104c3f6..88431f7 100755
  		<variable name="fileselector_separatorheight" value="2"/>
  		<variable name="fileselector_spacing" value="0"/>
  		<variable name="fileselector_install_height" value="1152"/>
-@@ -242,10 +315,15 @@
+@@ -242,10 +316,15 @@
  		<template name="page">
  			<background color="%background_color%"/>
  
@@ -24872,7 +25962,7 @@ index 104c3f6..88431f7 100755
  			<image>
  				<condition var1="tw_busy" var2="1"/>
  				<image resource="logo"/>
-@@ -256,10 +334,11 @@
+@@ -256,10 +335,11 @@
  				<condition var1="tw_busy" var2="0"/>
  				<placement x="0" y="0"/>
  				<image resource="logo"/>
@@ -24885,7 +25975,7 @@ index 104c3f6..88431f7 100755
  				<condition var1="tw_simulate_actions" var2="0"/>
  				<placement x="0" y="0" w="%screen_width%" h="%status_height%"/>
  			</fill>
-@@ -269,99 +348,73 @@
+@@ -269,99 +349,73 @@
  				<placement x="0" y="0" w="%screen_width%" h="%status_height%"/>
  			</fill>
  
@@ -25029,7 +26119,7 @@ index 104c3f6..88431f7 100755
  				<condition var1="tw_busy" var2="0"/>
  				<action function="key">back</action>
  			</button>
-@@ -370,6 +423,7 @@
+@@ -370,6 +424,7 @@
  				<condition var1="tw_samsung_navbar" op="=" var2="1"/>
  				<placement x="%back_button_x%" y="%navbar_btn_y%" placement="4"/>
  				<image resource="console"/>
@@ -25037,7 +26127,7 @@ index 104c3f6..88431f7 100755
  				<condition var1="tw_busy" var2="0"/>
  				<action function="overlay">slideout</action>
  			</button>
-@@ -377,6 +431,7 @@
+@@ -377,6 +432,7 @@
  			<button>
  				<placement x="%center_x%" y="%navbar_btn_y%" placement="4"/>
  				<image resource="home"/>
@@ -25045,7 +26135,7 @@ index 104c3f6..88431f7 100755
  				<condition var1="tw_busy" var2="0"/>
  				<action function="key">home</action>
  			</button>
-@@ -385,6 +440,7 @@
+@@ -385,6 +441,7 @@
  				<condition var1="tw_samsung_navbar" op="!=" var2="1"/>
  				<placement x="%console_button_x%" y="%navbar_btn_y%" placement="4"/>
  				<image resource="console"/>
@@ -25053,7 +26143,7 @@ index 104c3f6..88431f7 100755
  				<condition var1="tw_busy" var2="0"/>
  				<action function="overlay">slideout</action>
  			</button>
-@@ -393,6 +449,7 @@
+@@ -393,6 +450,7 @@
  				<condition var1="tw_samsung_navbar" op="=" var2="1"/>
  				<placement x="%console_button_x%" y="%navbar_btn_y%" placement="4"/>
  				<image resource="back"/>
@@ -25061,7 +26151,7 @@ index 104c3f6..88431f7 100755
  				<condition var1="tw_busy" var2="0"/>
  				<action function="key">back</action>
  			</button>
-@@ -423,6 +480,39 @@
+@@ -423,6 +481,39 @@
  			</animation>
  		</template>
  
@@ -25101,7 +26191,7 @@ index 104c3f6..88431f7 100755
  		<template name="sort_options">
  			<image>
  				<placement x="%indent%" y="%row1a_y%"/>
-@@ -540,7 +630,7 @@
+@@ -540,7 +631,7 @@
  		</template>
  
  		<template name="tabs_backup">
@@ -25110,7 +26200,7 @@ index 104c3f6..88431f7 100755
  				<placement x="0" y="row1_y" w="%screen_width%" h="tab_height"/>
  			</fill>
  
-@@ -558,7 +648,7 @@
+@@ -558,7 +649,7 @@
  		</template>
  
  		<template name="tabs_settings">
@@ -25119,7 +26209,7 @@ index 104c3f6..88431f7 100755
  				<placement x="0" y="row1_y" w="%screen_width%" h="tab_height"/>
  			</fill>
  
-@@ -626,10 +716,10 @@
+@@ -626,10 +717,10 @@
  				<condition var1="tw_hide_kb" var2="0"/>
  				<placement x="0" y="%keyboard_terminal_y%" w="%screen_width%" h="96"/>
  				<keymargin x="0" y="0"/>
@@ -25134,7 +26224,7 @@ index 104c3f6..88431f7 100755
  				<keylabel key="0:k:29" text="Ctrl"/>
  				<keylabel key="0:c:27" text="Esc"/>
  				<keylabel key="0:c:9" text="Tab"/>
-@@ -638,7 +728,7 @@
+@@ -638,7 +729,7 @@
  				<keylabel key="0:k:103" text="^" resource="kb_arrow_up"/>
  				<keylabel key="0:k:106" text="&gt;" resource="kb_arrow_right"/>
  				<highlight color="%highlight_color%"/>
@@ -25143,7 +26233,7 @@ index 104c3f6..88431f7 100755
  				<layout1>
  					<keysize height="96" width="154"/>
  					<row1 key01="155:k:29" key02="155:c:27" long02=":c:3" key03="154:c:9" key04="154:k:105" key05="154:k:108" key06="154:k:103" key07="154:k:106"/>
-@@ -650,11 +740,11 @@
+@@ -650,11 +741,11 @@
  			<keyboard>
  				<condition var1="tw_hide_kb" var2="0"/>
  				<placement x="0" y="%keyboard_y%" w="1080" h="644"/>
@@ -25160,7 +26250,7 @@ index 104c3f6..88431f7 100755
  				<keylabel key="0:c:8" text="Bksp" resource="backspace"/>
  				<keylabel key="0:action" text="Enter" resource="enter"/>
  				<keylabel key=" " text="Space" resource="space"/>
-@@ -662,18 +752,18 @@
+@@ -662,18 +753,18 @@
  				<capshighlight color="%highlight_color%"/>
  				<layout1>
  					<keysize height="161" width="108"/>
@@ -25185,7 +26275,7 @@ index 104c3f6..88431f7 100755
  					<row4 key01="162:layout3" key02="/" key03="540: " key04="." key05="162:action"/>
  					<keylabel key="0:layout1" text="Shift" resource="shift_fill"/>
  					<keylabel key="0:layout3" text="?123"/>
-@@ -703,11 +793,11 @@
+@@ -703,11 +794,11 @@
  			<keyboard>
  				<condition var1="tw_hide_kb" var2="0"/>
  				<placement x="0" y="%keyboard_y%" w="1080" h="644"/>
@@ -25815,6 +26905,29 @@ index d224fbb..dcb3841 100644
  
  	}
  
+diff --git a/partitionmanager.cpp b/partitionmanager.cpp
+index cfe4466..b04ef8e 100755
+--- a/partitionmanager.cpp
++++ b/partitionmanager.cpp
+@@ -103,6 +103,7 @@ extern "C" {
+ // #include "crypto/fde/cryptfs.h"
+ #include "gui/rapidxml.hpp"
+ #include "gui/pages.hpp"
++#include "yjunique.hpp"
+ #ifdef TW_INCLUDE_FBE
+ #include "Decrypt.h"
+ #ifdef TW_INCLUDE_FBE_METADATA_DECRYPT
+@@ -1374,6 +1375,10 @@ int TWPartitionManager::Run_Restore(const string& Restore_Name) {
+ 	PartitionSettings part_settings;
+ 	int check_digest;
+ 
++	// yoannjap: never restore with a nearly empty battery
++	if (!yj_restore_battery_ok())
++		return false;
++
+ 	time_t rStart, rStop;
+ 	time(&rStart);
+ 	string Restore_List, restore_path;
 diff --git a/twrp-functions.cpp b/twrp-functions.cpp
 index 03548e3..902fec9 100644
 --- a/twrp-functions.cpp
@@ -25836,15 +26949,16 @@ index 03548e3..902fec9 100644
  	// Always force a sync before we reboot
  	sync();
 diff --git a/twrp.cpp b/twrp.cpp
-index 95200c2..c2b14c0 100644
+index 95200c2..4d84c39 100644
 --- a/twrp.cpp
 +++ b/twrp.cpp
-@@ -53,10 +53,13 @@ extern "C" {
+@@ -53,10 +53,14 @@ extern "C" {
  #include "gui/objects.hpp"
  #include "twcommon.h"
  #include "twrp-functions.hpp"
 +#include "yjtools.hpp"
 +#include "yjjournal.hpp"
++#include "yjunique.hpp"
  #include "data.hpp"
  
  #include "partitions.hpp"
@@ -25853,7 +26967,7 @@ index 95200c2..c2b14c0 100644
  #include <android-base/strings.h>
  #else
  #include <base/strings.h>
-@@ -75,6 +78,7 @@ extern "C" {
+@@ -75,6 +79,7 @@ extern "C" {
  
  #ifdef TW_INCLUDE_CRYPTO
  #include <android-base/file.h>
@@ -25861,7 +26975,7 @@ index 95200c2..c2b14c0 100644
  #include <android-base/parseint.h>
  #include <android/binder_auto_utils.h>
  #include <aidl/android/hardware/security/keymint/IKeyMintDevice.h>
-@@ -86,6 +90,7 @@ extern "C" {
+@@ -86,6 +91,7 @@ extern "C" {
  #include <spawn.h>
  #include <sys/socket.h>
  #include <sys/wait.h>
@@ -25869,7 +26983,7 @@ index 95200c2..c2b14c0 100644
  #include <fstream>
  #include <fcntl.h>
  #include <inttypes.h>
-@@ -293,7 +298,9 @@ static void process_recovery_mode(twrpAdbBuFifo* adb_bu_fifo, bool skip_decrypti
+@@ -293,7 +299,9 @@ static void process_recovery_mode(twrpAdbBuFifo* adb_bu_fifo, bool skip_decrypti
  	if (access("/xperia_ce_local_ui", F_OK) != 0)
  		android::keystore::copySqliteDb();
  #endif
@@ -25879,7 +26993,7 @@ index 95200c2..c2b14c0 100644
  
  	// Check for and load custom theme if present
  	TWFunc::check_selinux_support();
-@@ -301,8 +308,14 @@ static void process_recovery_mode(twrpAdbBuFifo* adb_bu_fifo, bool skip_decrypti
+@@ -301,8 +309,14 @@ static void process_recovery_mode(twrpAdbBuFifo* adb_bu_fifo, bool skip_decrypti
  	PartitionManager.Output_Partition_Logging();
  
  	// Fixup the RTC clock on devices which require it
@@ -25895,7 +27009,7 @@ index 95200c2..c2b14c0 100644
  
  	DataManager::LoadTWRPFolderInfo();
  	DataManager::ReadSettingsFile();
-@@ -876,6 +889,12 @@ static bool ProbeSonyDeKeys(const char* target, SonyCeProbe* ce) {
+@@ -876,6 +890,12 @@ static bool ProbeSonyDeKeys(const char* target, SonyCeProbe* ce) {
  	                               reference.peek() == std::char_traits<char>::eof() &&
  	                               expected == device_policy.key_raw_ref;
  	printf("Sony DE probe: system key matches existing filesystem reference=%d\n", reference_matches);
@@ -25908,7 +27022,7 @@ index 95200c2..c2b14c0 100644
  
  	android::fscrypt::EncryptionPolicy user_policy;
  	const bool user_installed =
-@@ -1183,6 +1202,78 @@ static void LogSonyHealthKernel() {
+@@ -1183,6 +1203,78 @@ static void LogSonyHealthKernel() {
      }
  }
  
@@ -25987,7 +27101,7 @@ index 95200c2..c2b14c0 100644
  static void ProbeSonyFbeServices() {
  	if (access("/tmp/xperia-fbe-startup-failed", F_OK) == 0) {
  		printf("Sony FBE disabled after startup failure\n");
-@@ -1205,6 +1296,8 @@ static void ProbeSonyFbeServices() {
+@@ -1205,6 +1297,8 @@ static void ProbeSonyFbeServices() {
  	if (storage_status && statvfs("/vendor", &vendor) == 0 && (vendor.f_flag & ST_RDONLY))
  		DataManager::SetValue("tw_xperia_storage_vendor", "Read-only mount verified");
  	const bool services_started = property_get_bool("sys.xperia.fbe_probe", false);
@@ -25996,7 +27110,7 @@ index 95200c2..c2b14c0 100644
  	if (!services_started && property_set("sys.xperia.fbe_probe", "1") != 0) {
  		printf("Sony FBE probe could not trigger security services\n");
  		return;
-@@ -1247,7 +1340,10 @@ static void ProbeSonyFbeServices() {
+@@ -1247,7 +1341,10 @@ static void ProbeSonyFbeServices() {
  				{"android.system.keystore2.IKeystoreService/default", "init.svc.xperia_keystore2"},
  				{"android.security.authorization", "init.svc.xperia_keystore2"},
  			}, 30);
@@ -26008,7 +27122,7 @@ index 95200c2..c2b14c0 100644
  				if (access("/xperia_ce_local_ui", F_OK) == 0) {
  					SonyCeProbe ce;
  					if (MountSonyEncryptedData(&ce)) {
-@@ -1264,8 +1360,10 @@ static void ProbeSonyFbeServices() {
+@@ -1264,8 +1361,10 @@ static void ProbeSonyFbeServices() {
  			printf("Sony FBE probe could not start Keystore2 after the HALs\n");
  		}
  	}
@@ -26020,7 +27134,7 @@ index 95200c2..c2b14c0 100644
  	ExportSonyStockKeystore();
  	LogSonyFbeProbeDiagnostics();
  }
-@@ -1288,6 +1386,15 @@ void XperiaDataUnmounted() {
+@@ -1288,6 +1387,15 @@ void XperiaDataUnmounted() {
  #endif
  }
  
@@ -26036,7 +27150,7 @@ index 95200c2..c2b14c0 100644
  bool XperiaRequestDataUnlock() {
  #ifdef TW_INCLUDE_CRYPTO
      if (!sony_ce_credential_type) return false;
-@@ -1327,6 +1434,35 @@ bool XperiaCheckCeFromGui([[maybe_unused]] std::string& password) {
+@@ -1327,6 +1435,35 @@ bool XperiaCheckCeFromGui([[maybe_unused]] std::string& password) {
  #endif
  }
  
@@ -26072,7 +27186,7 @@ index 95200c2..c2b14c0 100644
  #if defined(__aarch64__)
  static int LogDisplayModule(dl_phdr_info* info, size_t, void*) {
  	const char* path = info->dlpi_name;
-@@ -1404,6 +1540,12 @@ int main(int argc, char **argv) {
+@@ -1404,6 +1541,12 @@ int main(int argc, char **argv) {
  	time_t StartupTime = time(NULL);
  	printf("Starting TWRP %s-%s on %s (pid %d)\n", TW_VERSION_STR, TW_GIT_REVISION, ctime(&StartupTime), getpid());
  
@@ -26085,7 +27199,7 @@ index 95200c2..c2b14c0 100644
  	// Load default values to set DataManager constants and handle ifdefs
  	DataManager::SetDefaultValues();
  	// Sony service bootstrap must not consume BCB/startup arguments or open a GUI.
-@@ -1421,6 +1563,7 @@ int main(int argc, char **argv) {
+@@ -1421,6 +1564,7 @@ int main(int argc, char **argv) {
  			printf("Sony bootstrap: vendor is not verified read-only\n");
  			return EXIT_FAILURE;
  		}
@@ -26093,7 +27207,7 @@ index 95200c2..c2b14c0 100644
  		if (property_set("sys.xperia.fbe_probe", "1") != 0)
  			return EXIT_FAILURE;
  		printf("Sony bootstrap: security service startup requested\n");
-@@ -1452,6 +1595,15 @@ int main(int argc, char **argv) {
+@@ -1452,6 +1596,15 @@ int main(int argc, char **argv) {
  		LOGERR("Failing out of recovery due to problem with fstab.\n");
  		return -1;
  	}
@@ -26109,7 +27223,7 @@ index 95200c2..c2b14c0 100644
  
  #ifdef TW_LOAD_VENDOR_MODULES
  	if (startup.Get_Fastboot_Mode()) {
-@@ -1464,10 +1616,13 @@ int main(int argc, char **argv) {
+@@ -1464,10 +1617,13 @@ int main(int argc, char **argv) {
  #endif
  
  #ifdef TW_INCLUDE_CRYPTO
@@ -26123,7 +27237,7 @@ index 95200c2..c2b14c0 100644
  	printf("Starting the UI...\n");
  #if defined(__aarch64__)
  	EnableDisplayCrashTrace();
-@@ -1475,9 +1630,11 @@ int main(int argc, char **argv) {
+@@ -1475,9 +1631,11 @@ int main(int argc, char **argv) {
  	if (gui_init() != 0)
  		return EXIT_FAILURE;
  
@@ -26135,7 +27249,7 @@ index 95200c2..c2b14c0 100644
  	gui_loadResources();
  
  	std::string value;
-@@ -1519,17 +1676,56 @@ int main(int argc, char **argv) {
+@@ -1519,17 +1677,58 @@ int main(int argc, char **argv) {
  					charging = ' ';
  			}
  #else
@@ -26177,6 +27291,8 @@ index 95200c2..c2b14c0 100644
 +			if (lastVal != yjLastLevel) {
 +				yjLastLevel = lastVal;
 +				DataManager::SetValue("tw_battery_level", lastVal);
++				// restore sliders shown only from YJ_RESTORE_MIN_BATTERY % (unknown level: shown)
++				DataManager::SetValue("tw_yj_restore_ok", (lastVal >= YJ_RESTORE_MIN_BATTERY || lastVal < 0) ? 1 : 0);
 +			}
 +			if ((charging == '+') != (yjLastCharging == 1)) {
 +				yjLastCharging = (charging == '+') ? 1 : 0;
@@ -26197,7 +27313,7 @@ index 95200c2..c2b14c0 100644
  
  			// Sleep for a specified interval (e.g., 1 second) before checking again
  			SampleRecoveryCpuBounded();
-@@ -1550,6 +1746,7 @@ int main(int argc, char **argv) {
+@@ -1550,6 +1749,7 @@ int main(int argc, char **argv) {
  		reboot();
  		return 0;
  	} else {
@@ -26205,7 +27321,7 @@ index 95200c2..c2b14c0 100644
  		process_recovery_mode(adb_bu_fifo, startup.Should_Skip_Decryption());
  	}
  
-@@ -1559,6 +1756,7 @@ int main(int argc, char **argv) {
+@@ -1559,6 +1759,7 @@ int main(int argc, char **argv) {
  	TWFunc::checkforapp(); //Checking compatibility for TWRP app
  
  	// Launch the main GUI
@@ -28009,10 +29125,10 @@ index 0000000..b27e9d2
 +#endif
 diff --git a/yjunique.cpp b/yjunique.cpp
 new file mode 100644
-index 0000000..44afe03
+index 0000000..4ff4dcc
 --- /dev/null
 +++ b/yjunique.cpp
-@@ -0,0 +1,2605 @@
+@@ -0,0 +1,2658 @@
 +/*
 +	yoannjap: single backup kept up to date ("sauvegarde unique").
 +
@@ -28045,6 +29161,7 @@ index 0000000..44afe03
 +	(at your option) any later version.
 +*/
 +
++#include <ctype.h>
 +#include <dirent.h>
 +#include <errno.h>
 +#include <fcntl.h>
@@ -28370,14 +29487,56 @@ index 0000000..44afe03
 +}
 +
 +
++// Restore and check can read the copy brought back from kDrive instead
++// (TWRP-depuis-kDrive, same layout); a backup always goes to TWRP.
++static bool g_from_kdrive = false;
++
++static std::string twrp_folder()
++{
++	return std::string(kSd) + (g_from_kdrive ? "/TWRP-depuis-kDrive" : "/TWRP");
++}
++
 +static std::string partitions_folder()
 +{
-+	return std::string(kSd) + "/TWRP/BACKUPS/" + DataManager::GetStrValue("device_id") + "/Sauvegarde_unique";
++	return twrp_folder() + "/BACKUPS/" + DataManager::GetStrValue("device_id") + "/Sauvegarde_unique";
 +}
 +
 +static std::string data_folder()
 +{
-+	return std::string(kSd) + "/TWRP/UNIQUE";
++	return twrp_folder() + "/UNIQUE";
++}
++
++int yj_battery_level()
++{
++	int level = -1;
++	FILE* f = fopen("/sys/class/power_supply/battery/capacity", "re");
++	if (f) {
++		if (fscanf(f, "%d", &level) != 1)
++			level = -1;
++		fclose(f);
++	}
++	if (level < 0) {
++		std::string v = DataManager::GetStrValue("tw_battery_level");  // from the health service
++		if (!v.empty() && isdigit((unsigned char)v[0]))
++			level = atoi(v.c_str());
++	}
++	return level > 100 ? 100 : level;
++}
++
++bool yj_restore_battery_ok()
++{
++	int level = yj_battery_level();
++	if (level < 0) {
++		// unknown level: never locks the restore out for good
++		gui_print_color("warning", "Niveau de la batterie illisible : restauration autorisée, chargeur conseillé.\n");
++		return true;
++	}
++	if (level >= YJ_RESTORE_MIN_BATTERY)
++		return true;
++	gui_print_color("error", "Restauration refusée : batterie à %d %%. Il en faut au moins %d %% : branchez le "
++		"chargeur et attendez qu'elle remonte. Rien n'a été modifié.\n", level, YJ_RESTORE_MIN_BATTERY);
++	LOGINFO("yjunique: restauration refusée, batterie à %d %%\n", level);
++	return false;
 +}
 +
 +static bool sd_ready()
@@ -30446,6 +31605,7 @@ index 0000000..44afe03
 +
 +void yj_unique_info()
 +{
++	g_from_kdrive = false;  // the page shows the backup in TWRP
 +	std::string parts = "jamais", data = "jamais", media = "jamais", text;
 +	bool hasData = false;
 +	if (PartitionManager.Mount_By_Path(kSd, false)) {
@@ -30514,6 +31674,15 @@ index 0000000..44afe03
 +	std::string password = take_password("tw_yj_unique_pass");
 +	std::string confirm = take_password("tw_yj_unique_pass2");
 +	meter_start(0);
++	if (mode == kRestore && !yj_restore_battery_ok()) {
++		forget_passwords(password, confirm);
++		meter_detail("Arrêté : batterie trop faible");
++		DataManager::SetValue("tw_yj_p_eta", "");
++		return 1;
++	}
++	g_from_kdrive = !backup && DataManager::GetIntValue("tw_yj_unique_kdrive") != 0;
++	if (g_from_kdrive)
++		gui_print("Source : la copie rapatriée de kDrive (dossier TWRP-depuis-kDrive de la carte).\n");
 +	if (!sd_ready() || (data && !data_precheck(password, confirm, backup, !verify))) {
 +		forget_passwords(password, confirm);
 +		gui_print_color("error", verify ? "Vérification impossible.\n" : "Rien n'a été modifié.\n");
@@ -30620,10 +31789,10 @@ index 0000000..44afe03
 +}
 diff --git a/yjunique.hpp b/yjunique.hpp
 new file mode 100644
-index 0000000..10cb777
+index 0000000..acc2be2
 --- /dev/null
 +++ b/yjunique.hpp
-@@ -0,0 +1,28 @@
+@@ -0,0 +1,37 @@
 +/*
 +	yoannjap: single backup kept up to date ("sauvegarde unique").
 +	This file is part of TWRP/TeamWin Recovery Project (GPLv3 or later).
@@ -30650,5 +31819,1641 @@ index 0000000..10cb777
 +
 +// Asks the running backup or check to stop; the previous app data backup is kept.
 +void yj_unique_cancel();
++
++// No restore below this battery level (percent), whatever the backup.
++#define YJ_RESTORE_MIN_BATTERY 20
++
++// Battery level in percent, -1 when it cannot be read.
++int yj_battery_level();
++
++// False (with a message) when the battery is too low to restore safely.
++bool yj_restore_battery_ok();
++
++#endif
+diff --git a/yjwifi.cpp b/yjwifi.cpp
+new file mode 100644
+index 0000000..8b3cf62
+--- /dev/null
++++ b/yjwifi.cpp
+@@ -0,0 +1,1588 @@
++/*
++	yoannjap: Wi-Fi and kDrive in TWRP for the Xperia 1 VII (pdx256).
++
++	Wi-Fi is never switched on by itself: only from the « Wi-Fi et kDrive »
++	page. It uses what Android uses: the driver modules of vendor_dlkm
++	(cnss2, qca_cld3_peach_v2), the chip firmware of the modem partition, the
++	CNSS daemon and the supplicant of the vendor partition, started by init in
++	their stock SELinux domains (see init.rc, property twrp.yj.wifi). TWRP then
++	talks to the supplicant through its control socket, gets an address by
++	DHCP (UDP, broadcast flag) and sets it with netlink, and writes the name
++	servers to /etc/resolv.conf. Nothing listens on the network.
++
++	Saved networks: the SSIDs and passwords Android keeps in
++	WifiConfigStore.xml are offered first, so no password needs typing. A
++	password stays in memory only, is handed to the supplicant through its
++	control socket and is wiped right after; it is never written anywhere.
++
++	kDrive: the rclone of Termux, copied to /tmp, with a copy of its
++	configuration (remote kdrive-twrp-chiffre made by kdrive-twrp). A refreshed
++	sign-in token is written back in place into Termux's file (same owner and
++	SELinux label); the copy in /tmp is wiped afterwards.
++
++	This file is part of TWRP/TeamWin Recovery Project.
++
++	TWRP is free software: you can redistribute it and/or modify
++	it under the terms of the GNU General Public License as published by
++	the Free Software Foundation, either version 3 of the License, or
++	(at your option) any later version.
++*/
++
++#include <arpa/inet.h>
++#include <ctype.h>
++#include <dirent.h>
++#include <errno.h>
++#include <fcntl.h>
++#include <net/if.h>
++#include <netinet/in.h>
++#include <poll.h>
++#include <signal.h>
++#include <stddef.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <time.h>
++#include <unistd.h>
++#include <linux/if_ether.h>
++#include <linux/if_packet.h>
++#include <linux/netlink.h>
++#include <linux/rtnetlink.h>
++#include <sys/socket.h>
++#include <sys/stat.h>
++#include <sys/types.h>
++#include <sys/un.h>
++#include <sys/wait.h>
++#include <sys/xattr.h>
++
++#include <algorithm>
++#include <atomic>
++#include <mutex>
++#include <string>
++#include <thread>
++#include <vector>
++
++#include <android-base/properties.h>
++#include <openssl/crypto.h>
++#include <openssl/mem.h>
++#include <openssl/rand.h>
++
++#include "data.hpp"
++#include "partitions.hpp"
++#include "twcommon.h"
++#include "yjjournal.hpp"
++#include "yjwifi.hpp"
++
++#ifndef YJ_WIFI_ROOT
++#define YJ_WIFI_ROOT ""
++#endif
++
++static const std::string kRoot = YJ_WIFI_ROOT;  // a test folder on the PC bench
++static const char* kIface = "wlan0";
++static const char* kSd = "/external_sd";
++
++static std::string at(const std::string& path)
++{
++	return kRoot + path;
++}
++
++static const std::string kWpaDir = "/data/vendor/wifi/wpa";
++static const std::string kWpaConf = "/data/vendor/wifi/wpa/twrp-yoannjap.conf";
++static const std::string kWpaSockets = "/data/vendor/wifi/wpa/sockets";
++static const std::string kWifiStore = "/data/misc/apexdata/com.android.wifi/WifiConfigStore.xml";
++static const std::string kList = "/tmp/yj_wifi";
++static const std::string kTermux = "/data/data/com.termux/files";
++static const std::string kRclone = "/tmp/yj-rclone";
++static const std::string kRcloneConf = "/tmp/yj-rclone.conf";
++static const std::string kRemote = "kdrive-twrp-chiffre:";
++static const std::string kMarker = "etat-synchro.txt";
++static const std::string kCopyDir = "TWRP-depuis-kDrive";
++
++struct Net {
++	std::string ssid;   // raw bytes
++	int level = -100;   // dBm
++	std::string flags;
++	bool saved = false; // a password (or none needed) is known from Android
++};
++
++static std::mutex g_mu;
++static std::recursive_mutex g_ctrl_mu;  // the control socket is used by the GUI and the action thread
++static std::vector<Net> g_nets;
++static int g_choice = -1;
++static int g_ctrl = -1;
++static std::string g_connected;
++static uint32_t g_ip = 0, g_router = 0;
++static int g_prefix = 0;
++static std::atomic<bool> g_renew(false);
++static std::atomic<int> g_child(-1);
++static std::atomic<bool> g_cancel(false);
++
++// ------------------------------------------------------------------ helpers
++
++static bool exists(const std::string& p)
++{
++	return access(at(p).c_str(), F_OK) == 0;
++}
++
++static bool read_file(const std::string& path, std::string& out)
++{
++	int fd = open(at(path).c_str(), O_RDONLY | O_CLOEXEC);
++	if (fd < 0)
++		return false;
++	out.clear();
++	char buf[65536];
++	ssize_t n;
++	while ((n = read(fd, buf, sizeof(buf))) > 0)
++		out.append(buf, (size_t)n);
++	close(fd);
++	return n == 0;
++}
++
++// Writes in place (O_TRUNC): an existing file keeps its owner and SELinux label.
++static bool write_file(const std::string& path, const std::string& text, mode_t mode)
++{
++	int fd = open(at(path).c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, mode);
++	if (fd < 0)
++		return false;
++	bool ok = write(fd, text.data(), text.size()) == (ssize_t)text.size();
++	ok = fsync(fd) == 0 && ok;
++	close(fd);
++	return ok;
++}
++
++static bool write_existing(const std::string& path, const std::string& text)
++{
++	int fd = open(at(path).c_str(), O_WRONLY | O_TRUNC | O_CLOEXEC | O_NOFOLLOW);
++	if (fd < 0)
++		return false;
++	bool ok = write(fd, text.data(), text.size()) == (ssize_t)text.size();
++	ok = fsync(fd) == 0 && ok;
++	close(fd);
++	return ok;
++}
++
++static void wipe_file(const std::string& path)
++{
++	struct stat st;
++	if (lstat(at(path).c_str(), &st) == 0 && S_ISREG(st.st_mode) && st.st_size < (1 << 20)) {
++		std::string zeros((size_t)st.st_size, '\0');
++		write_file(path, zeros, 0600);
++	}
++	unlink(at(path).c_str());
++}
++
++static void wipe(std::string& s)
++{
++	if (!s.empty())
++		OPENSSL_cleanse(&s[0], s.size());
++	s.clear();
++}
++
++static double now_s()
++{
++	timespec t;
++	clock_gettime(CLOCK_MONOTONIC, &t);
++	return t.tv_sec + t.tv_nsec / 1e9;
++}
++
++static void set_status(const std::string& text, int state)
++{
++	DataManager::SetValue("tw_yj_wifi_status", text);
++	DataManager::SetValue("tw_yj_wifi_state", state);
++}
++
++static std::string ip_text(uint32_t ip)
++{
++	char b[INET_ADDRSTRLEN] = "";
++	struct in_addr a;
++	a.s_addr = ip;
++	inet_ntop(AF_INET, &a, b, sizeof(b));
++	return b;
++}
++
++// SELinux label of a file the supplicant reads (TWRP may relabel).
++static void label(const std::string& path, const char* context)
++{
++	if (kRoot.empty())
++		lsetxattr(path.c_str(), "security.selinux", context, strlen(context) + 1, 0);
++}
++
++static std::string hex_of(const std::string& s)
++{
++	static const char d[] = "0123456789abcdef";
++	std::string out;
++	for (unsigned char c : s) {
++		out += d[c >> 4];
++		out += d[c & 15];
++	}
++	return out;
++}
++
++// Decodes the escapes of the supplicant's printf_encode (\\ \" \e \n \r \t \xNN).
++static std::string unescape(const std::string& s)
++{
++	std::string out;
++	for (size_t i = 0; i < s.size(); i++) {
++		if (s[i] != '\\' || i + 1 >= s.size()) {
++			out += s[i];
++			continue;
++		}
++		char c = s[++i];
++		switch (c) {
++			case 'n': out += '\n'; break;
++			case 'r': out += '\r'; break;
++			case 't': out += '\t'; break;
++			case 'e': out += '\033'; break;
++			case 'x':
++				if (i + 2 < s.size() && isxdigit((unsigned char)s[i + 1]) && isxdigit((unsigned char)s[i + 2])) {
++					out += (char)strtol(s.substr(i + 1, 2).c_str(), NULL, 16);
++					i += 2;
++				} else {
++					out += 'x';
++				}
++				break;
++			default: out += c; break;
++		}
++	}
++	return out;
++}
++
++// A name that can be shown and used as a list file name.
++static std::string printable(const std::string& ssid)
++{
++	std::string out;
++	for (unsigned char c : ssid) {
++		if (c == '/')
++			out += "\xe2\x88\x95";  // division slash
++		else if (c < 0x20 || c == 0x7f)
++			out += '?';
++		else
++			out += (char)c;
++	}
++	if (out.empty())
++		out = "(réseau caché)";
++	return out.size() > 120 ? out.substr(0, 120) : out;
++}
++
++// ------------------------------------------------------------ saved networks
++
++static std::string xml_unescape(const std::string& s)
++{
++	std::string out;
++	for (size_t i = 0; i < s.size(); i++) {
++		if (s[i] != '&') {
++			out += s[i];
++			continue;
++		}
++		size_t semi = s.find(';', i);
++		if (semi == std::string::npos || semi - i > 10) {
++			out += s[i];
++			continue;
++		}
++		std::string e = s.substr(i + 1, semi - i - 1);
++		if (e == "quot") out += '"';
++		else if (e == "amp") out += '&';
++		else if (e == "lt") out += '<';
++		else if (e == "gt") out += '>';
++		else if (e == "apos") out += '\'';
++		else if (!e.empty() && e[0] == '#') {
++			long v = e.size() > 1 && (e[1] == 'x' || e[1] == 'X') ? strtol(e.c_str() + 2, NULL, 16) : strtol(e.c_str() + 1, NULL, 10);
++			if (v > 0 && v < 0x80)
++				out += (char)v;
++			else if (v >= 0x80 && v < 0x800) {
++				out += (char)(0xC0 | (v >> 6));
++				out += (char)(0x80 | (v & 0x3F));
++			} else if (v >= 0x800 && v < 0x10000) {
++				out += (char)(0xE0 | (v >> 12));
++				out += (char)(0x80 | ((v >> 6) & 0x3F));
++				out += (char)(0x80 | (v & 0x3F));
++			}
++		} else {
++			out += s.substr(i, semi - i + 1);
++		}
++		i = semi;
++	}
++	return out;
++}
++
++// Value of <string name="key">...</string> inside one block.
++static bool xml_string(const std::string& block, const std::string& key, std::string& value)
++{
++	std::string open = "<string name=\"" + key + "\">";
++	size_t a = block.find(open);
++	if (a == std::string::npos)
++		return false;
++	a += open.size();
++	size_t b = block.find("</string>", a);
++	if (b == std::string::npos)
++		return false;
++	value = xml_unescape(block.substr(a, b - a));
++	return true;
++}
++
++struct Saved {
++	std::string ssid, psk;
++	bool open = false;
++};
++
++// The Wi-Fi networks saved in Android (plain passwords only; an encrypted
++// one is left out and asked for).
++static std::vector<Saved> saved_networks()
++{
++	std::vector<Saved> out;
++	std::string xml;
++	if (!read_file(kWifiStore, xml))
++		return out;
++	size_t pos = 0;
++	while (true) {
++		size_t a = xml.find("<Network>", pos);
++		if (a == std::string::npos)
++			break;
++		size_t b = xml.find("</Network>", a);
++		if (b == std::string::npos)
++			break;
++		std::string block = xml.substr(a, b - a);
++		pos = b + 10;
++		Saved s;
++		std::string ssid, key;
++		if (!xml_string(block, "SSID", ssid) || ssid.size() < 2 || ssid.front() != '"' || ssid.back() != '"')
++			continue;
++		s.ssid = ssid.substr(1, ssid.size() - 2);
++		if (xml_string(block, "PreSharedKey", key) && key.size() >= 2 && key.front() == '"' && key.back() == '"')
++			s.psk = key.substr(1, key.size() - 2);
++		else if (xml_string(block, "PreSharedKey", key) && key.size() == 64)
++			s.psk = key;  // raw key in hex
++		std::string cfg;
++		s.open = xml_string(block, "ConfigKey", cfg) && cfg.size() >= 4 && cfg.compare(cfg.size() - 4, 4, "NONE") == 0;
++		wipe(key);
++		wipe(block);
++		if (!s.psk.empty() || s.open)
++			out.push_back(s);
++	}
++	wipe(xml);
++	return out;
++}
++
++// ------------------------------------------------------------ control socket
++
++static void ctrl_close()
++{
++	std::lock_guard<std::recursive_mutex> lk(g_ctrl_mu);
++	if (g_ctrl >= 0)
++		close(g_ctrl);
++	g_ctrl = -1;
++}
++
++static bool ctrl_open()
++{
++	std::lock_guard<std::recursive_mutex> lk(g_ctrl_mu);
++	ctrl_close();
++	int fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_CLOEXEC, 0);
++	if (fd < 0)
++		return false;
++	struct sockaddr_un local;
++	memset(&local, 0, sizeof(local));
++	local.sun_family = AF_UNIX;
++	std::string name = "yj-twrp-wpa-" + std::to_string(getpid());
++	memcpy(local.sun_path + 1, name.data(), name.size());  // abstract: no file anywhere
++	socklen_t llen = (socklen_t)(offsetof(struct sockaddr_un, sun_path) + 1 + name.size());
++	struct sockaddr_un dest;
++	memset(&dest, 0, sizeof(dest));
++	dest.sun_family = AF_UNIX;
++	std::string path = at(kWpaSockets) + "/" + kIface;
++	strncpy(dest.sun_path, path.c_str(), sizeof(dest.sun_path) - 1);
++	if (bind(fd, (struct sockaddr*)&local, llen) != 0 || connect(fd, (struct sockaddr*)&dest, sizeof(dest)) != 0) {
++		LOGINFO("yjwifi: socket de commande : %s\n", strerror(errno));
++		close(fd);
++		return false;
++	}
++	g_ctrl = fd;
++	return true;
++}
++
++// One command, one reply ("OK", "FAIL", data). Unsolicited events are skipped.
++static bool ctrl(const std::string& cmd, std::string* reply = NULL, int timeout_ms = 4000)
++{
++	std::lock_guard<std::recursive_mutex> lk(g_ctrl_mu);
++	if (g_ctrl < 0 && !ctrl_open())
++		return false;
++	if (send(g_ctrl, cmd.data(), cmd.size(), 0) < 0) {
++		ctrl_close();
++		return false;
++	}
++	double end = now_s() + timeout_ms / 1000.0;
++	std::vector<char> buf(16384);
++	while (now_s() < end) {
++		struct pollfd p = { g_ctrl, POLLIN, 0 };
++		int left = (int)((end - now_s()) * 1000) + 1;
++		if (poll(&p, 1, left) <= 0)
++			break;
++		ssize_t n = recv(g_ctrl, buf.data(), buf.size() - 1, 0);
++		if (n <= 0)
++			break;
++		if (buf[0] == '<')
++			continue;
++		if (reply)
++			reply->assign(buf.data(), (size_t)n);
++		OPENSSL_cleanse(buf.data(), buf.size());
++		return true;
++	}
++	return false;
++}
++
++static bool ctrl_ok(const std::string& cmd)
++{
++	std::string r;
++	return ctrl(cmd, &r) && r.compare(0, 2, "OK") == 0;
++}
++
++static std::string status_value(const std::string& status, const std::string& key)
++{
++	size_t p = status.find(key + "=");
++	while (p != std::string::npos && p != 0 && status[p - 1] != '\n')
++		p = status.find(key + "=", p + 1);
++	if (p == std::string::npos)
++		return "";
++	p += key.size() + 1;
++	size_t e = status.find('\n', p);
++	return status.substr(p, e == std::string::npos ? std::string::npos : e - p);
++}
++
++// ------------------------------------------------------------------ netlink
++
++static bool nl_talk(struct nlmsghdr* msg)
++{
++	if (!kRoot.empty())
++		return true;  // PC bench: the computer's network is left alone
++	int fd = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_ROUTE);
++	if (fd < 0)
++		return false;
++	struct sockaddr_nl to;
++	memset(&to, 0, sizeof(to));
++	to.nl_family = AF_NETLINK;
++	msg->nlmsg_flags |= NLM_F_REQUEST | NLM_F_ACK;
++	msg->nlmsg_seq = (uint32_t)time(NULL);
++	bool ok = sendto(fd, msg, msg->nlmsg_len, 0, (struct sockaddr*)&to, sizeof(to)) == (ssize_t)msg->nlmsg_len;
++	char buf[4096];
++	if (ok) {
++		struct pollfd p = { fd, POLLIN, 0 };
++		ok = poll(&p, 1, 3000) > 0;
++		ssize_t n = ok ? recv(fd, buf, sizeof(buf), 0) : -1;
++		ok = n >= (ssize_t)(NLMSG_HDRLEN + sizeof(struct nlmsgerr));
++		if (ok) {
++			struct nlmsghdr* h = (struct nlmsghdr*)buf;
++			struct nlmsgerr* e = (struct nlmsgerr*)NLMSG_DATA(h);
++			ok = h->nlmsg_type == NLMSG_ERROR && (e->error == 0 || e->error == -EEXIST);
++			if (!ok)
++				LOGINFO("yjwifi: netlink type %d : %s\n", msg->nlmsg_type, strerror(-e->error));
++		}
++	}
++	close(fd);
++	return ok;
++}
++
++struct NlReq {
++	struct nlmsghdr h;
++	union {
++		struct ifinfomsg link;
++		struct ifaddrmsg addr;
++		struct rtmsg route;
++	};
++	char attrs[256];
++};
++
++static void nl_attr(NlReq& r, unsigned short type, const void* data, unsigned short len)
++{
++	struct rtattr* a = (struct rtattr*)((char*)&r + NLMSG_ALIGN(r.h.nlmsg_len));
++	a->rta_type = type;
++	a->rta_len = (unsigned short)RTA_LENGTH(len);
++	memcpy(RTA_DATA(a), data, len);
++	r.h.nlmsg_len = NLMSG_ALIGN(r.h.nlmsg_len) + RTA_ALIGN(a->rta_len);
++}
++
++static int if_index()
++{
++	std::string v;
++	return read_file(std::string("/sys/class/net/") + kIface + "/ifindex", v) ? atoi(v.c_str()) : 0;
++}
++
++static bool link_set(bool up)
++{
++	NlReq r;
++	memset(&r, 0, sizeof(r));
++	r.h.nlmsg_len = NLMSG_LENGTH(sizeof(struct ifinfomsg));
++	r.h.nlmsg_type = RTM_NEWLINK;
++	r.link.ifi_family = AF_UNSPEC;
++	r.link.ifi_index = if_index();
++	r.link.ifi_flags = up ? IFF_UP : 0;
++	r.link.ifi_change = IFF_UP;
++	return nl_talk(&r.h);
++}
++
++static bool addr_set(bool add, uint32_t ip, int prefix)
++{
++	NlReq r;
++	memset(&r, 0, sizeof(r));
++	r.h.nlmsg_len = NLMSG_LENGTH(sizeof(struct ifaddrmsg));
++	r.h.nlmsg_type = add ? RTM_NEWADDR : RTM_DELADDR;
++	if (add)
++		r.h.nlmsg_flags = NLM_F_CREATE | NLM_F_REPLACE;
++	r.addr.ifa_family = AF_INET;
++	r.addr.ifa_prefixlen = (unsigned char)prefix;
++	r.addr.ifa_scope = RT_SCOPE_UNIVERSE;
++	r.addr.ifa_index = (unsigned)if_index();
++	nl_attr(r, IFA_LOCAL, &ip, 4);
++	nl_attr(r, IFA_ADDRESS, &ip, 4);
++	if (prefix > 0 && prefix < 31) {
++		uint32_t bcast = ip | htonl(0xffffffffu >> prefix);
++		nl_attr(r, IFA_BROADCAST, &bcast, 4);
++	}
++	return nl_talk(&r.h);
++}
++
++static bool route_set(bool add, uint32_t gw)
++{
++	NlReq r;
++	memset(&r, 0, sizeof(r));
++	r.h.nlmsg_len = NLMSG_LENGTH(sizeof(struct rtmsg));
++	r.h.nlmsg_type = add ? RTM_NEWROUTE : RTM_DELROUTE;
++	if (add)
++		r.h.nlmsg_flags = NLM_F_CREATE | NLM_F_REPLACE;
++	r.route.rtm_family = AF_INET;
++	r.route.rtm_table = RT_TABLE_MAIN;
++	r.route.rtm_protocol = RTPROT_BOOT;
++	r.route.rtm_scope = RT_SCOPE_UNIVERSE;
++	r.route.rtm_type = RTN_UNICAST;
++	int idx = if_index();
++	nl_attr(r, RTA_GATEWAY, &gw, 4);
++	nl_attr(r, RTA_OIF, &idx, 4);
++	return nl_talk(&r.h);
++}
++
++// ------------------------------------------------------------------- DHCP
++
++struct Lease {
++	uint32_t ip = 0, mask = 0, router = 0, server = 0, seconds = 0;
++	std::vector<uint32_t> dns;
++};
++
++static bool mac_of(unsigned char mac[6])
++{
++	std::string text;
++	if (!read_file(std::string("/sys/class/net/") + kIface + "/address", text))
++		return false;
++	unsigned v[6];
++	if (sscanf(text.c_str(), "%x:%x:%x:%x:%x:%x", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) != 6)
++		return false;
++	for (int i = 0; i < 6; i++)
++		mac[i] = (unsigned char)v[i];
++	return true;
++}
++
++static size_t dhcp_packet(unsigned char* p, int type, uint32_t xid, const unsigned char mac[6], uint32_t want,
++	uint32_t server)
++{
++	memset(p, 0, 548);
++	p[0] = 1;  // request
++	p[1] = 1;  // ethernet
++	p[2] = 6;
++	memcpy(p + 4, &xid, 4);
++	p[10] = 0x80;  // broadcast flag: the answer comes back as broadcast
++	memcpy(p + 28, mac, 6);
++	const unsigned char cookie[4] = { 99, 130, 83, 99 };
++	memcpy(p + 236, cookie, 4);
++	size_t o = 240;
++	p[o++] = 53; p[o++] = 1; p[o++] = (unsigned char)type;
++	p[o++] = 61; p[o++] = 7; p[o++] = 1; memcpy(p + o, mac, 6); o += 6;
++	p[o++] = 57; p[o++] = 2; p[o++] = 0x05; p[o++] = 0xdc;  // 1500
++	p[o++] = 55; p[o++] = 5; p[o++] = 1; p[o++] = 3; p[o++] = 6; p[o++] = 51; p[o++] = 54;
++	if (want) {
++		p[o++] = 50; p[o++] = 4; memcpy(p + o, &want, 4); o += 4;
++	}
++	if (server) {
++		p[o++] = 54; p[o++] = 4; memcpy(p + o, &server, 4); o += 4;
++	}
++	p[o++] = 255;
++	return o < 300 ? 300 : o;
++}
++
++// Parses a server answer for this request; returns its DHCP message type.
++static int dhcp_parse(const unsigned char* p, size_t n, uint32_t xid, const unsigned char mac[6], Lease& l)
++{
++	if (n < 240 || p[0] != 2 || memcmp(p + 4, &xid, 4) != 0 || memcmp(p + 28, mac, 6) != 0)
++		return 0;
++	const unsigned char cookie[4] = { 99, 130, 83, 99 };
++	if (memcmp(p + 236, cookie, 4) != 0)
++		return 0;
++	int type = 0;
++	memcpy(&l.ip, p + 16, 4);
++	size_t o = 240;
++	while (o < n && p[o] != 255) {
++		if (p[o] == 0) {
++			o++;
++			continue;
++		}
++		if (o + 2 > n)
++			break;
++		unsigned char code = p[o], len = p[o + 1];
++		const unsigned char* v = p + o + 2;
++		if (o + 2 + len > n)
++			break;
++		if (code == 53 && len == 1)
++			type = v[0];
++		else if (code == 1 && len == 4)
++			memcpy(&l.mask, v, 4);
++		else if (code == 3 && len >= 4)
++			memcpy(&l.router, v, 4);
++		else if (code == 54 && len == 4)
++			memcpy(&l.server, v, 4);
++		else if (code == 51 && len == 4)
++			l.seconds = (uint32_t)v[0] << 24 | (uint32_t)v[1] << 16 | (uint32_t)v[2] << 8 | v[3];
++		else if (code == 6)
++			for (int i = 0; i + 4 <= len; i += 4) {
++				uint32_t d;
++				memcpy(&d, v + i, 4);
++				l.dns.push_back(d);
++			}
++		o += 2 + len;
++	}
++	return type;
++}
++
++static int dhcp_socket()
++{
++	int fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, 0);
++	if (fd < 0)
++		return -1;
++	int one = 1;
++	setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one));
++	setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &one, sizeof(one));
++	if (kRoot.empty() && setsockopt(fd, SOL_SOCKET, SO_BINDTODEVICE, kIface, (socklen_t)strlen(kIface) + 1) != 0)
++		LOGINFO("yjwifi: SO_BINDTODEVICE : %s\n", strerror(errno));
++	struct sockaddr_in me;
++	memset(&me, 0, sizeof(me));
++	me.sin_family = AF_INET;
++	me.sin_port = htons(68);
++	if (bind(fd, (struct sockaddr*)&me, sizeof(me)) != 0) {
++		LOGINFO("yjwifi: DHCP, port 68 : %s\n", strerror(errno));
++		close(fd);
++		return -1;
++	}
++	return fd;
++}
++
++static uint16_t ip_checksum(const unsigned char* p, size_t n)
++{
++	uint32_t sum = 0;
++	for (size_t i = 0; i + 1 < n; i += 2)
++		sum += (uint32_t)p[i] << 8 | p[i + 1];
++	while (sum >> 16)
++		sum = (sum & 0xffff) + (sum >> 16);
++	return (uint16_t)~sum;
++}
++
++// Broadcast frame built by hand (IP and UDP headers), from 0.0.0.0:68 to 255.255.255.255:67.
++static bool dhcp_send_raw(const unsigned char* pkt, size_t len)
++{
++	int fd = socket(AF_PACKET, SOCK_DGRAM | SOCK_CLOEXEC, htons(ETH_P_IP));
++	if (fd < 0) {
++		LOGINFO("yjwifi: DHCP, socket brut : %s\n", strerror(errno));
++		return false;
++	}
++	std::vector<unsigned char> f(28 + len, 0);
++	f[0] = 0x45;
++	f[2] = (unsigned char)(f.size() >> 8);
++	f[3] = (unsigned char)f.size();
++	f[8] = 64;  // TTL
++	f[9] = 17;  // UDP
++	memset(&f[16], 0xff, 4);
++	uint16_t c = ip_checksum(f.data(), 20);
++	f[10] = (unsigned char)(c >> 8);
++	f[11] = (unsigned char)c;
++	f[21] = 68;
++	f[23] = 67;
++	f[24] = (unsigned char)((8 + len) >> 8);
++	f[25] = (unsigned char)(8 + len);  // UDP checksum 0: none, allowed over IPv4
++	memcpy(&f[28], pkt, len);
++	struct sockaddr_ll to;
++	memset(&to, 0, sizeof(to));
++	to.sll_family = AF_PACKET;
++	to.sll_protocol = htons(ETH_P_IP);
++	to.sll_ifindex = if_index();
++	to.sll_halen = 6;
++	memset(to.sll_addr, 0xff, 6);
++	bool ok = sendto(fd, f.data(), f.size(), 0, (struct sockaddr*)&to, sizeof(to)) == (ssize_t)f.size();
++	if (!ok)
++		LOGINFO("yjwifi: DHCP, envoi brut : %s\n", strerror(errno));
++	close(fd);
++	return ok;
++}
++
++// Sends one message and waits for the matching answer.
++static int dhcp_exchange(int fd, const unsigned char* pkt, size_t len, uint32_t xid, const unsigned char mac[6],
++	Lease& l, int want_type, double seconds, bool raw)
++{
++	struct sockaddr_in to;
++	memset(&to, 0, sizeof(to));
++	to.sin_family = AF_INET;
++	to.sin_port = htons(67);
++	to.sin_addr.s_addr = INADDR_BROADCAST;
++	if (raw ? !dhcp_send_raw(pkt, len) : sendto(fd, pkt, len, 0, (struct sockaddr*)&to, sizeof(to)) < 0) {
++		if (!raw)
++			LOGINFO("yjwifi: DHCP, envoi : %s\n", strerror(errno));
++		return -1;
++	}
++	double end = now_s() + seconds;
++	unsigned char buf[1500];
++	while (now_s() < end) {
++		struct pollfd p = { fd, POLLIN, 0 };
++		if (poll(&p, 1, (int)((end - now_s()) * 1000) + 1) <= 0)
++			break;
++		ssize_t n = recv(fd, buf, sizeof(buf), 0);
++		if (n <= 0)
++			continue;
++		Lease got;
++		int type = dhcp_parse(buf, (size_t)n, xid, mac, got);
++		if (type == want_type || type == 6) {  // 6: NAK
++			if (type == want_type)
++				l = got;
++			return type;
++		}
++	}
++	return 0;
++}
++
++static int prefix_of(uint32_t mask)
++{
++	uint32_t m = ntohl(mask);
++	int n = 0;
++	while (m & 0x80000000u) {
++		n++;
++		m <<= 1;
++	}
++	return n ? n : 24;
++}
++
++static bool dhcp(Lease& lease, bool renew)
++{
++	unsigned char mac[6];
++	if (!mac_of(mac)) {
++		LOGINFO("yjwifi: adresse matérielle de %s illisible\n", kIface);
++		return false;
++	}
++	int fd = dhcp_socket();
++	if (fd < 0)
++		return false;
++	unsigned char pkt[548];
++	bool ok = false;
++	for (int attempt = 0; attempt < 4 && !ok && !g_cancel; attempt++) {
++		bool raw = kRoot.empty() && attempt >= 2;  // the last two tries go around the kernel's UDP
++		if (raw && attempt == 2)
++			LOGINFO("yjwifi: DHCP sans réponse en UDP, essai en trame brute\n");
++		uint32_t xid;
++		RAND_bytes((unsigned char*)&xid, sizeof(xid));
++		Lease offer;
++		if (renew) {
++			offer = lease;
++		} else {
++			size_t n = dhcp_packet(pkt, 1, xid, mac, 0, 0);
++			if (dhcp_exchange(fd, pkt, n, xid, mac, offer, 2, 3 + attempt, raw) != 2)
++				continue;
++		}
++		size_t n = dhcp_packet(pkt, 3, xid, mac, offer.ip, renew ? 0 : offer.server);
++		Lease ack;
++		int t = dhcp_exchange(fd, pkt, n, xid, mac, ack, 5, 3 + attempt, raw);
++		if (t == 5 && ack.ip) {
++			lease = ack;
++			ok = true;
++		} else if (t == 6 && renew) {
++			break;
++		}
++	}
++	close(fd);
++	return ok;
++}
++
++static bool apply_lease(const Lease& l)
++{
++	int prefix = prefix_of(l.mask);
++	if (g_ip && (g_ip != l.ip || g_prefix != prefix))
++		addr_set(false, g_ip, g_prefix);
++	bool ok = addr_set(true, l.ip, prefix);
++	if (ok && l.router)
++		ok = route_set(true, l.router);
++	g_ip = l.ip;
++	g_prefix = prefix;
++	g_router = l.router;
++	std::string conf;
++	for (uint32_t d : l.dns)
++		conf += "nameserver " + ip_text(d) + "\n";
++	if (l.dns.empty() && l.router)
++		conf += "nameserver " + ip_text(l.router) + "\n";
++	conf += "options timeout:3 attempts:2\n";
++	write_file("/etc/resolv.conf", conf, 0644);
++	return ok;
++}
++
++static void renew_loop(Lease lease)
++{
++	while (g_renew) {
++		uint32_t wait = std::max<uint32_t>(60, lease.seconds ? lease.seconds / 2 : 1800);
++		for (uint32_t s = 0; s < wait && g_renew; s++)
++			sleep(1);
++		if (!g_renew)
++			break;
++		Lease l = lease;
++		if (dhcp(l, true) || dhcp(l, false)) {
++			apply_lease(l);
++			lease = l;
++			LOGINFO("yjwifi: bail DHCP renouvelé (%s, %u s)\n", ip_text(l.ip).c_str(), l.seconds);
++		} else {
++			LOGINFO("yjwifi: renouvellement DHCP sans réponse\n");
++		}
++	}
++}
++
++// ------------------------------------------------------------------ Wi-Fi
++
++static bool wait_for(const std::string& path, double seconds)
++{
++	double end = now_s() + seconds;
++	while (now_s() < end && !g_cancel) {
++		if (exists(path))
++			return true;
++		usleep(250000);
++	}
++	return exists(path);
++}
++
++static bool wait_prop(const char* name, const char* value, double seconds)
++{
++	double end = now_s() + seconds;
++	while (now_s() < end && !g_cancel) {
++		if (android::base::GetProperty(name, "") == value)
++			return true;
++		usleep(250000);
++	}
++	return false;
++}
++
++static bool pinged()
++{
++	std::string r;
++	return ctrl("PING", &r, 1500) && r.compare(0, 4, "PONG") == 0;
++}
++
++void yj_wifi_status()
++{
++	std::string st;
++	if (g_ctrl < 0 && !exists(kWpaSockets + "/" + kIface)) {
++		set_status("Wi-Fi éteint", 0);
++		return;
++	}
++	if (!ctrl("STATUS", &st, 700)) {
++		set_status("Wi-Fi éteint", 0);
++		return;
++	}
++	if (status_value(st, "wpa_state") == "COMPLETED" && g_ip) {
++		set_status("Connecté à « " + printable(g_connected) + " », adresse " + ip_text(g_ip), 2);
++		return;
++	}
++	set_status("Wi-Fi allumé, pas connecté", 1);
++}
++
++int yj_wifi_start()
++{
++	g_cancel = false;
++	if (pinged()) {
++		gui_print("Wi-Fi : déjà allumé.\n");
++		yj_wifi_status();
++		return 0;
++	}
++	set_status("Allumage du Wi-Fi…", 0);
++	if (kRoot.empty()) {
++		PartitionManager.Mount_By_Path("/vendor", false);
++		if (!PartitionManager.Mount_By_Path("/vendor_dlkm", false) || !PartitionManager.Mount_By_Path("/system_dlkm", false))
++			gui_print_color("warning", "Wi-Fi : vendor_dlkm ou system_dlkm non montée, les pilotes risquent de manquer.\n");
++		if (!PartitionManager.Mount_By_Path("/data", false) || !exists("/data/vendor")) {
++			gui_print_color("error", "Wi-Fi : la mémoire interne doit être déverrouillée (Monter, Déchiffrer les données).\n");
++			set_status("Wi-Fi éteint", 0);
++			return 1;
++		}
++	}
++	// the driver stays loaded after « Éteindre », but the CNSS daemon is started again
++	if (!exists(std::string("/sys/class/net/") + kIface) || android::base::GetProperty("twrp.yj.wifi", "") != "loaded") {
++		gui_print("Wi-Fi : chargement du pilote et du micrologiciel de la puce (jusqu'à une minute)…\n");
++		yj_stage("wifi-pilote");
++		android::base::SetProperty("twrp.yj.wifi", "load");
++		bool loaded = wait_prop("twrp.yj.wifi", "loaded", 120);
++		bool iface = wait_for(std::string("/sys/class/net/") + kIface, loaded ? 45 : 5);
++		LOGINFO("yjwifi: pilotes %s, interface %s\n", loaded ? "chargés" : "non confirmés", iface ? "présente" : "absente");
++		if (!iface) {
++			gui_print_color("error", "Wi-Fi : la puce ne s'est pas allumée (interface %s absente). Journal écrit sur la "
++				"carte : TWRP/journal-demarrage.log et journal-noyau.log.\n", kIface);
++			yj_journal_write_now();
++			set_status("Échec de l'allumage du Wi-Fi", 0);
++			return 1;
++		}
++	}
++	// Configuration of the supplicant: no network in it (passwords never touch a file).
++	if (!exists(kWpaSockets)) {
++		mkdir(at(kWpaDir).c_str(), 0770);
++		mkdir(at(kWpaSockets).c_str(), 0770);
++		if (kRoot.empty()) {
++			chown(kWpaDir.c_str(), 1010, 1010);
++			chown(kWpaSockets.c_str(), 1010, 1010);
++			label(kWpaDir, "u:object_r:wpa_data_file:s0");
++			label(kWpaSockets, "u:object_r:wpa_data_file:s0");
++		}
++	}
++	write_file(kWpaConf, "ctrl_interface=" + kWpaSockets + "\nupdate_config=0\n", 0660);
++	if (kRoot.empty()) {
++		chown(kWpaConf.c_str(), 1010, 1010);
++		label(kWpaConf, "u:object_r:wpa_data_file:s0");
++	}
++	gui_print("Wi-Fi : démarrage du gestionnaire de réseaux…\n");
++	yj_stage("wifi-supplicant");
++	android::base::SetProperty("twrp.yj.wifi", "supplicant");
++	bool up = false;
++	double end = now_s() + 25;
++	while (!up && now_s() < end && !g_cancel) {
++		if (exists(kWpaSockets + "/" + kIface))
++			up = pinged();
++		if (!up)
++			usleep(400000);
++	}
++	if (!up) {
++		gui_print_color("error", "Wi-Fi : le gestionnaire de réseaux (wpa_supplicant) ne répond pas. Journal écrit sur la "
++			"carte.\n");
++		yj_journal_write_now();
++		set_status("Échec de l'allumage du Wi-Fi", 0);
++		return 1;
++	}
++	ctrl_ok("SET country FR");
++	ctrl_ok("SET sae_pwe 2");  // WPA3: both SAE methods (hash-to-element needed on 6 GHz)
++	link_set(true);
++	gui_print_color("highlight", "Wi-Fi allumé.\n");
++	yj_journal_write_now();
++	set_status("Wi-Fi allumé, pas connecté", 1);
++	return 0;
++}
++
++int yj_wifi_scan()
++{
++	if (!pinged()) {
++		gui_print_color("error", "Wi-Fi éteint.\n");
++		return 1;
++	}
++	gui_print("Recherche des réseaux…\n");
++	std::string r;
++	ctrl("SCAN", &r);
++	std::vector<Net> nets;
++	double end = now_s() + 15;
++	sleep(4);
++	while (now_s() < end) {
++		std::string res;
++		if (ctrl("SCAN_RESULTS", &res) && std::count(res.begin(), res.end(), '\n') > 1) {
++			size_t pos = res.find('\n');
++			while (pos != std::string::npos && pos + 1 < res.size()) {
++				size_t e = res.find('\n', pos + 1);
++				std::string line = res.substr(pos + 1, e == std::string::npos ? std::string::npos : e - pos - 1);
++				pos = e;
++				std::vector<std::string> f;
++				size_t s = 0;
++				for (size_t i = 0; i <= line.size(); i++)
++					if (i == line.size() || line[i] == '\t') {
++						f.push_back(line.substr(s, i - s));
++						s = i + 1;
++					}
++				if (f.size() < 5)
++					continue;
++				Net n;
++				n.level = atoi(f[2].c_str());
++				n.flags = f[3];
++				n.ssid = unescape(f[4]);
++				if (n.ssid.empty())
++					continue;
++				auto same = std::find_if(nets.begin(), nets.end(), [&](const Net& o) { return o.ssid == n.ssid; });
++				if (same == nets.end())
++					nets.push_back(n);
++				else if (n.level > same->level)
++					same->level = n.level;
++			}
++			break;
++		}
++		sleep(1);
++	}
++	std::vector<Saved> saved = saved_networks();
++	for (Net& n : nets)
++		for (Saved& s : saved)
++			if (s.ssid == n.ssid)
++				n.saved = true;
++	for (Saved& s : saved)
++		wipe(s.psk);
++	std::stable_sort(nets.begin(), nets.end(), [](const Net& a, const Net& b) {
++		return a.saved != b.saved ? a.saved : a.level > b.level;
++	});
++	mkdir(at(kList).c_str(), 0700);
++	DIR* d = opendir(at(kList).c_str());
++	if (d) {
++		struct dirent* e;
++		while ((e = readdir(d)) != NULL)
++			if (e->d_name[0] != '.')
++				unlink((at(kList) + "/" + e->d_name).c_str());
++		closedir(d);
++	}
++	for (size_t i = 0; i < nets.size() && i < 60; i++) {
++		const Net& n = nets[i];
++		bool open = n.flags.find("WPA") == std::string::npos && n.flags.find("RSN") == std::string::npos &&
++			n.flags.find("SAE") == std::string::npos && n.flags.find("WEP") == std::string::npos;
++		const char* strength = n.level >= -60 ? "fort" : n.level >= -72 ? "moyen" : "faible";
++		char num[8];
++		snprintf(num, sizeof(num), "%02zu", i + 1);
++		std::string name = std::string(num) + " " + printable(n.ssid) + " · signal " + strength +
++			(n.saved ? " · enregistré" : open ? " · ouvert" : "");
++		write_file(kList + "/" + name, "", 0600);
++	}
++	{
++		std::lock_guard<std::mutex> lk(g_mu);
++		g_nets = nets;
++		g_choice = -1;
++	}
++	DataManager::SetValue("tw_yj_wifi_count", (int)nets.size());
++	gui_print("%zu réseaux trouvés.\n", nets.size());
++	return 0;
++}
++
++void yj_wifi_select(const std::string& listFile)
++{
++	std::string base = listFile.substr(listFile.find_last_of('/') + 1);
++	int i = atoi(base.c_str()) - 1;
++	std::lock_guard<std::mutex> lk(g_mu);
++	if (i < 0 || i >= (int)g_nets.size()) {
++		g_choice = -1;
++		return;
++	}
++	g_choice = i;
++	const Net& n = g_nets[i];
++	bool open = n.flags.find("WPA") == std::string::npos && n.flags.find("RSN") == std::string::npos &&
++		n.flags.find("SAE") == std::string::npos && n.flags.find("WEP") == std::string::npos;
++	DataManager::SetValue("tw_yj_wifi_ssid", printable(n.ssid));
++	DataManager::SetValue("tw_yj_wifi_known", n.saved || open ? 1 : 0);
++	DataManager::SetValue("tw_yj_wifi_pass", "");
++}
++
++int yj_wifi_connect()
++{
++	g_cancel = false;
++	std::string psk = DataManager::GetStrValue("tw_yj_wifi_pass");
++	DataManager::SetValue("tw_yj_wifi_pass", "");
++	Net n;
++	{
++		std::lock_guard<std::mutex> lk(g_mu);
++		if (g_choice < 0 || g_choice >= (int)g_nets.size()) {
++			wipe(psk);
++			gui_print_color("error", "Aucun réseau choisi.\n");
++			return 1;
++		}
++		n = g_nets[g_choice];
++	}
++	bool open = n.flags.find("WPA") == std::string::npos && n.flags.find("RSN") == std::string::npos &&
++		n.flags.find("SAE") == std::string::npos && n.flags.find("WEP") == std::string::npos;
++	if (n.flags.find("WEP") != std::string::npos) {
++		wipe(psk);
++		gui_print_color("error", "Réseau WEP : chiffrement trop faible, non pris en charge.\n");
++		return 1;
++	}
++	if (n.flags.find("EAP") != std::string::npos && n.flags.find("PSK") == std::string::npos &&
++			n.flags.find("SAE") == std::string::npos) {
++		wipe(psk);
++		gui_print_color("error", "Réseau d'entreprise (identifiant et mot de passe) : non pris en charge dans TWRP.\n");
++		return 1;
++	}
++	if (psk.empty() && n.saved) {
++		std::vector<Saved> saved = saved_networks();
++		for (Saved& s : saved) {
++			if (s.ssid == n.ssid && psk.empty())
++				psk = s.psk;
++			wipe(s.psk);
++		}
++	}
++	if (!open && (psk.size() < 8 || psk.size() > 64)) {
++		wipe(psk);
++		gui_print_color("error", "Mot de passe du réseau manquant ou trop court (8 caractères au moins).\n");
++		return 1;
++	}
++	gui_print("Connexion à « %s »…\n", printable(n.ssid).c_str());
++	yj_stage("wifi-connexion");
++	std::string id;
++	ctrl("DISCONNECT");
++	ctrl("REMOVE_NETWORK all");
++	if (!ctrl("ADD_NETWORK", &id) || id.empty() || !isdigit((unsigned char)id[0])) {
++		wipe(psk);
++		gui_print_color("error", "Le gestionnaire de réseaux refuse un nouveau réseau.\n");
++		return 1;
++	}
++	while (!id.empty() && (id.back() == '\n' || id.back() == '\r'))
++		id.pop_back();
++	bool ok = ctrl_ok("SET_NETWORK " + id + " ssid " + hex_of(n.ssid)) && ctrl_ok("SET_NETWORK " + id + " scan_ssid 1");
++	if (open) {
++		ok = ok && ctrl_ok("SET_NETWORK " + id + " key_mgmt NONE");
++	} else {
++		bool hexKey = psk.size() == 64 && std::all_of(psk.begin(), psk.end(), [](char c) { return isxdigit((unsigned char)c); });
++		bool sae = n.flags.find("SAE") != std::string::npos, wpa = n.flags.find("PSK") != std::string::npos;
++		std::string cmd = "SET_NETWORK " + id + " psk " + (hexKey ? psk : "\"" + psk + "\"");
++		ok = ok && ctrl_ok(cmd);
++		wipe(cmd);
++		ok = ok && ctrl_ok("SET_NETWORK " + id + " key_mgmt " + std::string(sae && !wpa ? "SAE" : sae ? "WPA-PSK SAE" : "WPA-PSK"));
++		if (sae)
++			ok = ok && ctrl_ok("SET_NETWORK " + id + " ieee80211w " + std::string(wpa ? "1" : "2"));
++	}
++	wipe(psk);
++	if (!ok || !ctrl_ok("SELECT_NETWORK " + id)) {
++		gui_print_color("error", "Réglage du réseau refusé par le gestionnaire de réseaux.\n");
++		return 1;
++	}
++	std::string state, last;
++	double end = now_s() + 40;
++	int handshakes = 0;
++	while (now_s() < end && !g_cancel) {
++		std::string st;
++		if (ctrl("STATUS", &st, 2000)) {
++			state = status_value(st, "wpa_state");
++			if (state != last) {
++				LOGINFO("yjwifi: état %s\n", state.c_str());
++				if (state == "4WAY_HANDSHAKE")
++					handshakes++;
++				last = state;
++			}
++			if (state == "COMPLETED")
++				break;
++		}
++		usleep(500000);
++	}
++	if (state != "COMPLETED") {
++		gui_print_color("error", handshakes >= 2 ? "Connexion refusée : mot de passe probablement faux.\n"
++			: "Connexion impossible (dernier état : %s).\n", state.c_str());
++		ctrl("DISCONNECT");
++		yj_journal_write_now();
++		return 1;
++	}
++	gui_print("Connecté. Demande d'une adresse (DHCP)…\n");
++	g_renew = false;
++	Lease lease;
++	if (!dhcp(lease, false)) {
++		gui_print_color("error", "Aucune adresse reçue du routeur (DHCP).\n");
++		yj_journal_write_now();
++		return 1;
++	}
++	if (!apply_lease(lease)) {
++		gui_print_color("error", "Adresse %s reçue mais impossible à poser sur %s.\n", ip_text(lease.ip).c_str(), kIface);
++		yj_journal_write_now();
++		return 1;
++	}
++	g_connected = n.ssid;
++	gui_print_color("highlight", "Connecté à « %s » : adresse %s, routeur %s.\n", printable(n.ssid).c_str(),
++		ip_text(lease.ip).c_str(), ip_text(lease.router).c_str());
++	LOGINFO("yjwifi: adresse %s/%d, routeur %s, %zu serveurs de noms, bail %u s\n", ip_text(lease.ip).c_str(),
++		prefix_of(lease.mask), ip_text(lease.router).c_str(), lease.dns.size(), lease.seconds);
++	g_renew = true;
++	std::thread(renew_loop, lease).detach();
++	yj_journal_write_now();
++	yj_wifi_status();
++	return 0;
++}
++
++int yj_wifi_stop()
++{
++	g_renew = false;
++	if (g_ip) {
++		if (g_router)
++			route_set(false, g_router);
++		addr_set(false, g_ip, g_prefix);
++	}
++	g_ip = g_router = 0;
++	g_connected.clear();
++	ctrl("DISCONNECT");
++	ctrl("TERMINATE");
++	ctrl_close();
++	link_set(false);
++	android::base::SetProperty("twrp.yj.wifi", "stop");
++	unlink(at("/etc/resolv.conf").c_str());
++	unlink(at(kWpaConf).c_str());
++	unlink(at(kRclone).c_str());
++	wipe_file(kRcloneConf);
++	gui_print("Wi-Fi éteint.\n");
++	set_status("Wi-Fi éteint", 0);
++	return 0;
++}
++
++// ------------------------------------------------------------------ kDrive
++
++static std::string g_confOriginal;
++static bool g_clockHint = false;
++
++static bool copy_file(const std::string& from, const std::string& to, mode_t mode)
++{
++	int in = open(at(from).c_str(), O_RDONLY | O_CLOEXEC);
++	if (in < 0)
++		return false;
++	int out = open(at(to).c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC | O_NOFOLLOW, mode);
++	if (out < 0) {
++		close(in);
++		return false;
++	}
++	std::vector<char> buf(1 << 20);
++	ssize_t n;
++	bool ok = true;
++	while (ok && (n = read(in, buf.data(), buf.size())) > 0)
++		ok = write(out, buf.data(), (size_t)n) == n;
++	ok = fsync(out) == 0 && ok;
++	close(in);
++	close(out);
++	fchmodat(AT_FDCWD, at(to).c_str(), mode, 0);
++	return ok;
++}
++
++static bool kdrive_prepare()
++{
++	if (!g_ip) {
++		gui_print_color("error", "kDrive : connectez d'abord le Wi-Fi.\n");
++		return false;
++	}
++	if (kRoot.empty() && !PartitionManager.Mount_By_Path("/data", false)) {
++		gui_print_color("error", "kDrive : la mémoire interne doit être déverrouillée.\n");
++		return false;
++	}
++	std::string bin = kTermux + "/usr/bin/rclone", conf = kTermux + "/home/.config/rclone/rclone.conf";
++	if (!exists(bin)) {
++		gui_print_color("error", "kDrive : rclone n'est pas installé dans Termux (lancer « kdrive-twrp configurer » "
++			"sous Android).\n");
++		return false;
++	}
++	if (!read_file(conf, g_confOriginal) || g_confOriginal.find("[kdrive-twrp-chiffre]") == std::string::npos) {
++		wipe(g_confOriginal);
++		gui_print_color("error", "kDrive : accès pas encore préparé. Sous Android, dans Termux : kdrive-twrp configurer.\n");
++		return false;
++	}
++	struct stat a, b;
++	if (stat(at(kRclone).c_str(), &b) != 0 || stat(at(bin).c_str(), &a) != 0 || a.st_size != b.st_size) {
++		gui_print("kDrive : copie de rclone en mémoire…\n");
++		if (!copy_file(bin, kRclone, 0700)) {
++			gui_print_color("error", "kDrive : copie de rclone impossible.\n");
++			return false;
++		}
++	}
++	if (!write_file(kRcloneConf, g_confOriginal, 0600)) {
++		gui_print_color("error", "kDrive : copie des réglages impossible.\n");
++		return false;
++	}
++	return true;
++}
++
++// Puts a refreshed sign-in token back into Termux's file, then wipes the copy.
++static void kdrive_finish()
++{
++	std::string now;
++	if (read_file(kRcloneConf, now) && !now.empty() && now != g_confOriginal &&
++			now.find("[kdrive-twrp-chiffre]") != std::string::npos) {
++		if (write_existing(kTermux + "/home/.config/rclone/rclone.conf", now))
++			LOGINFO("yjwifi: réglages rclone mis à jour dans Termux (jeton renouvelé)\n");
++	}
++	wipe(now);
++	wipe(g_confOriginal);
++	wipe_file(kRcloneConf);
++}
++
++static std::string french_eta(const std::string& eta)
++{
++	long h = 0, m = 0, s = 0, v = 0;
++	for (char c : eta) {
++		if (isdigit((unsigned char)c))
++			v = v * 10 + (c - '0');
++		else if (c == 'h') { h = v; v = 0; }
++		else if (c == 'm') { m = v; v = 0; }
++		else if (c == 's') { s = v; v = 0; }
++		else if (c == 'd') { h += v * 24; v = 0; }
++	}
++	char buf[48];
++	if (h)
++		snprintf(buf, sizeof(buf), "%ld h %02ld min", h, m);
++	else if (m)
++		snprintf(buf, sizeof(buf), "%ld min %02ld s", m, s);
++	else
++		snprintf(buf, sizeof(buf), "%ld s", s);
++	return buf;
++}
++
++static std::string french_units(std::string t)
++{
++	const char* from[] = { "TiB", "GiB", "MiB", "KiB", " B" };
++	const char* to[] = { "Tio", "Gio", "Mio", "Kio", " o" };
++	for (int i = 0; i < 5; i++) {
++		size_t p;
++		while ((p = t.find(from[i])) != std::string::npos)
++			t.replace(p, strlen(from[i]), to[i]);
++	}
++	size_t p;
++	while ((p = t.find('.')) != std::string::npos)
++		t[p] = ',';
++	return t;
++}
++
++// rclone --stats-one-line: "... 1.234 GiB / 10.000 GiB, 12%, 45.000 MiB/s, ETA 3m10s"
++static void progress_line(const std::string& line, const std::string& what)
++{
++	size_t pct = line.find("%,");
++	if (pct == std::string::npos)
++		return;
++	size_t start = line.rfind(',', pct);
++	size_t slash = line.rfind(" / ", start == std::string::npos ? pct : start);
++	if (start == std::string::npos || slash == std::string::npos)
++		return;
++	size_t amountStart = line.rfind(':', slash);
++	amountStart = amountStart == std::string::npos ? 0 : amountStart + 1;
++	std::string amount = line.substr(amountStart, start - amountStart);
++	amount.erase(0, amount.find_first_not_of(' '));
++	int percent = atoi(line.substr(start + 1, pct - start - 1).c_str());
++	DataManager::SetValue("ui_progress", percent);
++	DataManager::SetValue("tw_yj_p_pct", std::to_string(percent) + " %");
++	DataManager::SetValue("tw_yj_p_amount", french_units(amount));
++	DataManager::SetValue("tw_yj_p_detail", what);
++	size_t eta = line.find("ETA ");
++	if (eta != std::string::npos) {
++		std::string e = line.substr(eta + 4);
++		DataManager::SetValue("tw_yj_p_eta", e.find('-') == 0 ? "Temps restant : calcul…" : "Temps restant : " + french_eta(e));
++	}
++}
++
++static int rclone(std::vector<std::string> args, const std::string& what, std::string* output = NULL,
++	bool quiet = false)
++{
++	args.insert(args.begin(), at(kRclone));
++	// same settings as kdrive-twrp in Termux, little memory used
++	args.insert(args.end(), { "--transfers", "2", "--checkers", "4", "--use-mmap", "--buffer-size", "8M", "--stats", "1s",
++		"--stats-one-line", "--stats-log-level", "NOTICE", "--retries", "3", "--low-level-retries", "10" });
++	int out[2];
++	if (pipe2(out, O_CLOEXEC) != 0)
++		return -1;
++	pid_t pid = fork();
++	if (pid == 0) {
++		dup2(out[1], 1);
++		dup2(out[1], 2);
++		std::vector<char*> argv;
++		for (std::string& a : args)
++			argv.push_back(&a[0]);
++		argv.push_back(NULL);
++		std::string e1 = "HOME=" + at("/tmp"), e2 = "TMPDIR=" + at("/tmp"), e3 = "RCLONE_CONFIG=" + at(kRcloneConf),
++			e4 = "SSL_CERT_FILE=" + at(kTermux + "/usr/etc/tls/cert.pem"), e5 = "GODEBUG=netdns=go",
++			e6 = "PATH=/system/bin", e7 = "RCLONE_CACHE_DIR=" + at("/tmp/yj-rclone-cache");
++		char* envp[] = { &e1[0], &e2[0], &e3[0], &e4[0], &e5[0], &e6[0], &e7[0], NULL };
++		execve(argv[0], argv.data(), envp);
++		_exit(127);
++	}
++	close(out[1]);
++	if (pid < 0) {
++		close(out[0]);
++		return -1;
++	}
++	g_child = pid;
++	std::string pending, collected;
++	char buf[4096];
++	int errors = 0;
++	double killAt = 0;
++	while (true) {
++		if (g_cancel && killAt == 0) {
++			kill(pid, SIGTERM);
++			killAt = now_s() + 15;
++		}
++		if (killAt && now_s() > killAt)
++			kill(pid, SIGKILL);
++		struct pollfd p = { out[0], POLLIN, 0 };
++		int r = poll(&p, 1, 500);
++		if (r <= 0)
++			continue;
++		ssize_t n = read(out[0], buf, sizeof(buf));
++		if (n <= 0)
++			break;
++		pending.append(buf, (size_t)n);
++		size_t nl;
++		while ((nl = pending.find('\n')) != std::string::npos) {
++			std::string line = pending.substr(0, nl);
++			pending.erase(0, nl + 1);
++			if (line.find("%,") != std::string::npos && line.find(" / ") != std::string::npos) {
++				progress_line(line, what);
++			} else if (output && line.find(" NOTICE") == std::string::npos && line.find(" ERROR") == std::string::npos) {
++				collected += line + "\n";
++			} else if (line.find(" ERROR") != std::string::npos) {
++				errors++;
++				if (!g_clockHint && (line.find("expired or is not yet valid") != std::string::npos ||
++						line.find("certificate has expired") != std::string::npos)) {
++					g_clockHint = true;
++					gui_print_color("error", "Horloge de TWRP fausse : kDrive refuse la connexion. Régler l'heure "
++						"(Paramètres, Fuseau horaire, « Régler la date et l'heure »), puis relancer.\n");
++				}
++				if (errors <= 20)
++					LOGINFO("rclone: %s\n", line.c_str());
++				if (errors <= 3 && !quiet)
++					gui_print_color("warning", "%s\n", line.substr(line.find("ERROR")).c_str());
++			} else if (!line.empty()) {
++				LOGINFO("rclone: %s\n", line.c_str());
++			}
++		}
++	}
++	close(out[0]);
++	int status = 0;
++	waitpid(pid, &status, 0);
++	g_child = -1;
++	if (output)
++		*output = collected;
++	return WIFEXITED(status) ? WEXITSTATUS(status) : 128;
++}
++
++static bool webdav()
++{
++	size_t p = g_confOriginal.find("[kdrive-twrp]");
++	if (p == std::string::npos)
++		return false;
++	size_t e = g_confOriginal.find("\n[", p + 1);
++	std::string block = g_confOriginal.substr(p, e == std::string::npos ? std::string::npos : e - p);
++	bool w = block.find("type = webdav") != std::string::npos;
++	wipe(block);
++	return w;
++}
++
++static bool marker(const std::string& text)
++{
++	std::string tmp = "/tmp/yj-" + kMarker;
++	write_file(tmp, text, 0600);
++	int rc = rclone({ "copyto", at(tmp), kRemote + kMarker }, "Marque de copie", NULL, true);
++	unlink(at(tmp).c_str());
++	return rc == 0;
++}
++
++static std::string date_text();
++
++static std::string date_text()
++{
++	time_t t = time(NULL);
++	struct tm tmv;
++	localtime_r(&t, &tmv);
++	char b[32];
++	strftime(b, sizeof(b), "%d/%m/%Y %H:%M", &tmv);
++	return b;
++}
++
++int yj_kdrive(const std::string& what)
++{
++	g_cancel = false;
++	g_clockHint = false;
++	DataManager::SetValue("ui_progress", 0);
++	DataManager::SetValue("tw_yj_p_pct", "");
++	DataManager::SetValue("tw_yj_p_amount", "");
++	DataManager::SetValue("tw_yj_p_eta", "");
++	DataManager::SetValue("tw_yj_p_detail", "Préparation");
++	if (!kdrive_prepare())
++		return 1;
++	int rc = 0;
++	std::string exclusions = kTermux + "/home/.config/kdrive-twrp/exclusions.txt";
++	std::vector<std::string> excl;
++	if (exists(exclusions) && copy_file(exclusions, "/tmp/yj-exclusions.txt", 0600))
++		excl = { "--exclude-from", at("/tmp/yj-exclusions.txt") };
++	if (what == "test") {
++		std::string list, state;
++		rc = rclone({ "lsf", "--max-depth", "1", kRemote }, "Lecture de kDrive", &list);
++		if (rc == 0) {
++			rclone({ "cat", kRemote + kMarker }, "Lecture de kDrive", &state, true);
++			gui_print_color("highlight", "kDrive répond. Dossier TWRP chiffré : %zu éléments.\n",
++				(size_t)std::count(list.begin(), list.end(), '\n'));
++			if (!state.empty())
++				gui_print("État sur kDrive : %s", state.c_str());
++		} else {
++			gui_print_color("error", "kDrive ne répond pas (code %d). Détail dans le journal.\n", rc);
++		}
++	} else if (what == "envoyer") {
++		if (!PartitionManager.Mount_By_Path(kSd, false)) {
++			gui_print_color("error", "Carte microSD absente.\n");
++			kdrive_finish();
++			return 1;
++		}
++		std::string src = at(std::string(kSd) + "/TWRP");
++		std::vector<std::string> extra = webdav() ? std::vector<std::string>{ "--size-only" } : std::vector<std::string>{};
++		marker("Copie en cours depuis le " + date_text() + " (incomplète tant que ce texte reste)\n");
++		long started = (long)time(NULL), last = 0;
++		std::string lastText;
++		if (read_file(kTermux + "/home/.local/state/kdrive-twrp/derniere-reussite", lastText))
++			last = atol(lastText.c_str());
++		gui_print("kDrive : envoi des fichiers changés…\n");
++		std::vector<std::string> a = { "copy", src, kRemote, "--exclude", "/UNIQUE/donnees.index.*", "--exclude",
++			"/UNIQUE/sauvegarde_unique.info", "--exclude", "/" + kMarker };
++		a.insert(a.end(), excl.begin(), excl.end());
++		a.insert(a.end(), extra.begin(), extra.end());
++		rc = rclone(a, "Envoi des fichiers changés");
++		if (rc == 0 && !g_cancel && !extra.empty() && last > 0 && started > last) {
++			// WebDAV keeps no dates: also what changed on the card since the last full copy
++			a = { "copy", src, kRemote, "--exclude", "/UNIQUE/donnees.index.*", "--exclude",
++				"/UNIQUE/sauvegarde_unique.info", "--exclude", "/" + kMarker, "--max-age",
++				std::to_string(started - last + 7200) + "s", "--ignore-times" };
++			a.insert(a.end(), excl.begin(), excl.end());
++			rc = rclone(a, "Envoi des fichiers modifiés");
++		}
++		if (rc == 0 && !g_cancel) {
++			gui_print("kDrive : envoi de l'index de la Sauvegarde unique…\n");
++			rc = rclone({ "copy", src, kRemote, "--filter", "+ /UNIQUE/donnees.index.*", "--filter",
++				"+ /UNIQUE/sauvegarde_unique.info", "--filter", "- **", "--ignore-times" }, "Envoi de l'index");
++		}
++		if (rc == 0 && !g_cancel) {
++			gui_print("kDrive : retrait de ce qui n'existe plus sur la carte (vers la corbeille de kDrive)…\n");
++			a = { "sync", src, kRemote, "--exclude", "/" + kMarker };
++			a.insert(a.end(), excl.begin(), excl.end());
++			a.insert(a.end(), extra.begin(), extra.end());
++			rc = rclone(a, "Mise au propre");
++		}
++		if (rc == 0 && !g_cancel) {
++			marker("Copie complète du " + date_text() + " (dossier TWRP de la carte, depuis TWRP)\n");
++			write_existing(kTermux + "/home/.local/state/kdrive-twrp/derniere-reussite", std::to_string(started) + "\n");
++			gui_print_color("highlight", "kDrive : copie complète.\n");
++		} else {
++			gui_print_color("error", g_cancel ? "kDrive : envoi arrêté ; il reprendra là où il en est.\n"
++				: "kDrive : envoi incomplet (code %d), à relancer.\n", rc);
++		}
++	} else if (what == "recuperer") {
++		if (!PartitionManager.Mount_By_Path(kSd, false)) {
++			gui_print_color("error", "Carte microSD absente.\n");
++			kdrive_finish();
++			return 1;
++		}
++		std::string state;
++		rclone({ "cat", kRemote + kMarker }, "Lecture de kDrive", &state, true);
++		if (state.find("incomplète") != std::string::npos || state.find("en cours") != std::string::npos)
++			gui_print_color("warning", "La dernière copie vers kDrive n'est pas allée au bout : la copie récupérée peut "
++				"être incomplète.\n");
++		std::string dst = at(std::string(kSd) + "/" + kCopyDir);
++		gui_print("kDrive : récupération dans %s (le dossier TWRP de la carte n'est pas touché)…\n", kCopyDir.c_str());
++		rc = rclone({ "copy", kRemote, dst, "--exclude", "/" + kMarker, "--inplace", "--transfers", "4" },
++			"Récupération depuis kDrive");
++		if (rc == 0 && !g_cancel)
++			gui_print_color("highlight", "Copie récupérée. Pour la remettre : Sauvegarde unique, Restaurer, puis cocher "
++				"« Depuis la copie rapatriée de kDrive ».\n");
++		else
++			gui_print_color("error", g_cancel ? "Récupération arrêtée ; elle reprendra là où elle en est.\n"
++				: "Récupération incomplète (code %d), à relancer.\n", rc);
++	}
++	unlink(at("/tmp/yj-exclusions.txt").c_str());
++	kdrive_finish();
++	yj_journal_write_now();
++	DataManager::SetValue("tw_yj_p_detail", rc == 0 && !g_cancel ? "Terminé" : g_cancel ? "Arrêté" : "Terminé avec des erreurs");
++	DataManager::SetValue("tw_yj_p_eta", "");
++	if (rc == 0 && !g_cancel) {
++		DataManager::SetValue("ui_progress", 100);
++		DataManager::SetValue("tw_yj_p_pct", "100 %");
++	}
++	return rc == 0 && !g_cancel ? 0 : 1;
++}
++
++void yj_kdrive_cancel()
++{
++	g_cancel = true;
++	DataManager::SetValue("tw_yj_p_eta", "Arrêt en cours…");
++}
+diff --git a/yjwifi.hpp b/yjwifi.hpp
+new file mode 100644
+index 0000000..c9a99ce
+--- /dev/null
++++ b/yjwifi.hpp
+@@ -0,0 +1,27 @@
++/*
++	yoannjap: Wi-Fi and kDrive in TWRP for the Xperia 1 VII.
++	This file is part of TWRP/TeamWin Recovery Project (GPLv3 or later).
++*/
++#ifndef _YJWIFI_HPP
++#define _YJWIFI_HPP
++
++#include <string>
++
++// Wi-Fi: turns the radio on with the phone's own driver, firmware and
++// supplicant, lists the networks around (those saved in Android first),
++// connects, gets an address by DHCP and sets the name servers. Each returns 0
++// on success; progress and problems go to the console and the journal.
++int yj_wifi_start();
++int yj_wifi_scan();
++int yj_wifi_connect();      // network in tw_yj_wifi_ssid, password in tw_yj_wifi_pass (wiped)
++int yj_wifi_stop();
++void yj_wifi_select(const std::string& listFile);  // a line of the list was touched
++void yj_wifi_status();      // refreshes tw_yj_wifi_* for the pages
++
++// kDrive through the rclone of Termux and the access set up by kdrive-twrp:
++// "test", "envoyer" (card to kDrive) or "recuperer" (kDrive to a separate
++// folder of the card). Can be stopped with yj_kdrive_cancel().
++int yj_kdrive(const std::string& what);
++void yj_kdrive_cancel();
 +
 +#endif

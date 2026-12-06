@@ -1,5 +1,5 @@
 diff --git a/BoardConfig.mk b/BoardConfig.mk
-index bd5f7cc..0ca939a 100644
+index bd5f7cc..e5259e2 100644
 --- a/BoardConfig.mk
 +++ b/BoardConfig.mk
 @@ -63,6 +63,12 @@ TW_USES_VENDOR_LIBS := true
@@ -10,7 +10,7 @@ index bd5f7cc..0ca939a 100644
 +TW_DEFAULT_LANGUAGE := fr
 +
 +# yoannjap: identify this build and accept zips that assert the EU or Asian model.
-+TW_DEVICE_VERSION := yoannjap-11
++TW_DEVICE_VERSION := yoannjap-12
 +TARGET_OTA_ASSERT_DEVICE := pdx256,XQ-FS54,XQ-FS72,XQ-FS44
  
  TW_INCLUDE_FASTBOOTD := true
@@ -28,7 +28,7 @@ index 546dea0..0838326 100644
  ro.board.platform=sun
  ro.hwui.use_vulkan=true
 diff --git a/ramdisk-overlay/system/etc/init/hw/init.rc b/ramdisk-overlay/system/etc/init/hw/init.rc
-index abbc2a7..9d2af37 100644
+index abbc2a7..07fbe72 100644
 --- a/ramdisk-overlay/system/etc/init/hw/init.rc
 +++ b/ramdisk-overlay/system/etc/init/hw/init.rc
 @@ -215,6 +215,12 @@ service tad /system/bin/tad /dev/block/bootdevice/by-name/TA 0,16
@@ -75,6 +75,50 @@ index abbc2a7..9d2af37 100644
  
  # Extend Sony's existing g1 gadget; retain its VID/PID and ADB setup.
  # TWRP's native MtpDescriptors.cpp publishes sys.usb.ffs.mtp.ready.
+@@ -367,3 +373,43 @@ on property:sys.xperia.adsp_index=4
+ # Health registers against the final service manager, after firmware setup.
+ on property:sys.xperia.health_start=1
+     start vendor.health-recovery
++
++# yoannjap: Wi-Fi in TWRP, only when asked from the « Wi-Fi et kDrive » page.
++# Same pieces as Android: driver modules of vendor_dlkm, CNSS daemon, supplicant.
++on property:twrp.yj.wifi=load
++    mkdir /mnt/vendor 0755 root root
++    mkdir /mnt/vendor/persist 0771 root system
++    wait /dev/block/by-name/persist 3
++    mount ext4 /dev/block/by-name/persist /mnt/vendor/persist ro nosuid nodev noexec noatime noload
++    mkdir /system/lib 0755 root root
++    symlink /system_dlkm/lib/modules /system/lib/modules
++    exec u:r:vendor_modprobe:s0 -- /vendor/bin/modprobe -a -d /vendor/lib/modules cnss2 cnss_nl cnss_prealloc cnss_utils wlan_firmware_service cnss_plat_ipc_qmi_svc qrtr-mhi
++    wait /sys/kernel/cnss/fs_ready 5
++    write /sys/kernel/cnss/fs_ready 1
++    start yj_cnss_daemon
++    exec u:r:vendor_modprobe:s0 -- /vendor/bin/modprobe -a -d /vendor/lib/modules qca_cld3_peach_v2
++    setprop twrp.yj.wifi loaded
++
++on property:twrp.yj.wifi=supplicant
++    start yj_wpa_supplicant
++
++on property:twrp.yj.wifi=stop
++    stop yj_wpa_supplicant
++    stop yj_cnss_daemon
++    setprop twrp.yj.wifi off
++
++service yj_cnss_daemon /vendor/bin/cnss-daemon -n -l
++    user system
++    group system inet net_admin wifi
++    capabilities NET_ADMIN
++    seclabel u:r:vendor_wcnss_service:s0
++    stdio_to_kmsg
++    disabled
++    oneshot
++
++service yj_wpa_supplicant /vendor/bin/hw/wpa_supplicant -iwlan0 -Dnl80211 -c/data/vendor/wifi/wpa/twrp-yoannjap.conf -O/data/vendor/wifi/wpa/sockets
++    user root
++    seclabel u:r:hal_wifi_supplicant_default:s0
++    stdio_to_kmsg
++    disabled
++    oneshot
 diff --git a/ramdisk-overlay/system/etc/twrp.fstab b/ramdisk-overlay/system/etc/twrp.fstab
 index a86724a..794f419 100644
 --- a/ramdisk-overlay/system/etc/twrp.fstab
@@ -95,7 +139,7 @@ index a86724a..794f419 100644
  system_ext /system_ext ext4 ro,nodev,noload wait,slotselect,logical
  product /product ext4 ro,nodev,noload wait,slotselect,logical
 diff --git a/ramdisk-recipe.json b/ramdisk-recipe.json
-index 5376bd9..ebd0e11 100644
+index 5376bd9..c0c4c01 100644
 --- a/ramdisk-recipe.json
 +++ b/ramdisk-recipe.json
 @@ -310,7 +310,7 @@
@@ -112,7 +156,7 @@ index 5376bd9..ebd0e11 100644
      "name": "system/etc/init/hw/init.rc",
      "header": "303730373031303030343935373330303030383161343030303030303030303030303030303030303030303030313030303030303030303030303361373030303030303030303030303030303030303030303030303030303030303030303030303030303162303030303030303073797374656d2f6574632f696e69742f68772f696e69742e726300",
 -    "reference_sha256": "b3a404918b3314081dda7e9e178472fd1a5bbf44e73edafb0af255f66d1968f5",
-+    "reference_sha256": "e5d076decfa9028966c84341ef325532da966cfef8ecd58c74cb0a469d717079",
++    "reference_sha256": "76e20adc5825ea7c97652557cede849e7e5323e68098d576b0dd3bacfad54787",
      "source": "overlay",
      "path": "system/etc/init/hw/init.rc"
    },
@@ -125,7 +169,7 @@ index 5376bd9..ebd0e11 100644
      "source": "overlay",
      "path": "system/etc/twrp.fstab"
    },
-@@ -4864,6 +4864,902 @@
+@@ -4864,6 +4864,916 @@
      "source": "build-ramdisk",
      "path": "twres/fonts/Sinhala.ttf"
    },
@@ -767,6 +811,20 @@ index 5376bd9..ebd0e11 100644
 +    "path": "twres/images/ic_unique_night.png"
 +  },
 +  {
++    "name": "twres/images/ic_wifi.png",
++    "header": "303730373031303037313030383230303030383161343030303030303030303030303030303030303030303030313030303030303030303030303266613930303030303030303030303030303030303030303030303030303030303030303030303030303139303030303030303074777265732f696d616765732f69635f776966692e706e6700",
++    "reference_sha256": "00c58a1168f4214f23360adc52d9c613ee3aa95ae9cafbf891f0db7d1aae9be1",
++    "source": "build-ramdisk",
++    "path": "twres/images/ic_wifi.png"
++  },
++  {
++    "name": "twres/images/ic_wifi_night.png",
++    "header": "303730373031303037313030383330303030383161343030303030303030303030303030303030303030303030313030303030303030303030303266653530303030303030303030303030303030303030303030303030303030303030303030303030303166303030303030303074777265732f696d616765732f69635f776966695f6e696768742e706e6700",
++    "reference_sha256": "ee1ddb725b9efebaa4268acfe019296f80cc148271afeb5e43c4bd9855c3f267",
++    "source": "build-ramdisk",
++    "path": "twres/images/ic_wifi_night.png"
++  },
++  {
 +    "name": "twres/images/ic_install.png",
 +    "header": "303730373031303037313030313130303030383161343030303030303030303030303030303030303030303030313030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303163303030303030303074777265732f696d616765732f69635f696e7374616c6c2e706e6700",
 +    "reference_sha256": "8f76b2a8e456cc65c5d581b9b0fc711433ec093b1fa46f2ee59840dc9b641b7b",
@@ -1029,21 +1087,36 @@ index 5376bd9..ebd0e11 100644
      "name": "TRAILER!!!",
      "header": "3037303730313030303439356431303030303031656430303030303030303030303030303030303030303030303130303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030623030303030303030545241494c455221212100",
 diff --git a/sepolicy/add.cil b/sepolicy/add.cil
-index 4549b19..57cdff7 100644
+index 4549b19..5560481 100644
 --- a/sepolicy/add.cil
 +++ b/sepolicy/add.cil
-@@ -50,6 +50,7 @@
+@@ -50,6 +50,22 @@
  (allow recovery fsck_exec (file (read getattr execute open)))
  (allow recovery hal_gatekeeper_service (service_manager (find)))
  (allow recovery hal_keymint_service (service_manager (find)))
 +(allow recovery input_device (chr_file (write)))
++(allow recovery self (capability (net_raw net_bind_service)))
++(allow recovery self (udp_socket (create bind connect read write getattr setattr getopt setopt shutdown)))
++(allow recovery self (tcp_socket (create bind connect read write getattr setattr getopt setopt shutdown)))
++(allow recovery port_type (tcp_socket (name_connect)))
++(allow recovery port_type (udp_socket (name_bind)))
++(allow recovery node_type (udp_socket (node_bind)))
++(allow recovery node_type (tcp_socket (node_bind)))
++(allow recovery self (netlink_route_socket (bind nlmsg_write getattr setopt getopt)))
++(allow recovery self (packet_socket (create bind write read getattr setopt)))
++(allow recovery wpa_data_file (sock_file (write)))
++(allow recovery hal_wifi_supplicant_default (unix_dgram_socket (sendto)))
++(allow hal_wifi_supplicant_default recovery (unix_dgram_socket (sendto)))
++(allow vendor_modprobe rootfs (file (read getattr map execute open)))
++(allow vendor_wcnss_service rootfs (file (read getattr map execute open)))
++(allow hal_wifi_supplicant_default rootfs (file (read getattr map execute open)))
  (allow recovery keystore (binder (call transfer)))
  (allow recovery keystore_data_file (dir (search)))
  (allow recovery keystore_data_file (file (read getattr open)))
 diff --git a/sepolicy/expected-cil.sha256 b/sepolicy/expected-cil.sha256
-index e0b52ba..d8dd4e5 100644
+index e0b52ba..9591b17 100644
 --- a/sepolicy/expected-cil.sha256
 +++ b/sepolicy/expected-cil.sha256
 @@ -1 +1 @@
 -cdc4499a46907ebf8fbe53a555ab5b2971d6cee66d15ac0ca09e9412dff645be
-+1556aa9bebdf2ad7e7713921d264094b96d7cb4e10ad7394adc2d0dd3613f20c
++28fd1dacf0fb3b9e398a36317d37ed2d1d2f80edf2c2d9ad368df3619aa39386
