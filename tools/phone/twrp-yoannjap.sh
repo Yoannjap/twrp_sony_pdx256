@@ -168,7 +168,8 @@ HORLOGE=/data/adb/service.d/twrp-yoannjap-horloge.sh
 installer_horloge() {
   r "mkdir -p /data/adb/service.d && cat > $HORLOGE" <<'SCRIPT'
 #!/system/bin/sh
-# TWRP yoannjap : écart entre l'horloge matérielle et l'heure d'Android, pour TWRP.
+# TWRP yoannjap : écart entre l'horloge matérielle et l'heure d'Android, pour TWRP,
+# et liste des versions Sony à anti-retour (TWRP/anti-retour.txt).
 # Lancé par KernelSU au démarrage ; « sh ce-script une-fois » note l'écart et s'arrête.
 noter() {
   carte=""
@@ -177,6 +178,18 @@ noter() {
   rtc=$(cat /sys/class/rtc/rtc0/since_epoch 2>/dev/null)
   [ -n "$carte" ] && [ -n "$rtc" ] || return 1
   mkdir -p "$carte/TWRP" && echo $(( $(date +%s) - rtc )) > "$carte/TWRP/horloge.txt"
+  liste_anti_retour "$carte"
+  return 0
+}
+# Liste des versions Sony qui relèvent l'anti-retour (tenue chaque semaine dans le
+# dépôt) : TWRP la lit avant un retour à un système plus ancien. curl de Termux.
+liste_anti_retour() {
+  p=/data/data/com.termux/files/usr
+  [ -x "$p/bin/curl" ] || return 0
+  LD_LIBRARY_PATH=$p/lib "$p/bin/curl" -fsS --max-time 60 -o "$1/TWRP/anti-retour.tmp" \
+    https://raw.githubusercontent.com/Yoannjap/twrp_sony_pdx256/twrp-14.1/tools/phone/anti-retour.txt \
+    && grep -q '^# verifie=' "$1/TWRP/anti-retour.tmp" && mv -f "$1/TWRP/anti-retour.tmp" "$1/TWRP/anti-retour.txt"
+  rm -f "$1/TWRP/anti-retour.tmp"
 }
 if [ "$1" = une-fois ]; then noter; exit $?; fi
 (

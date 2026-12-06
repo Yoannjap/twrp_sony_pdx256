@@ -26,7 +26,7 @@ index dbcf522..0a363ef 100755
  
  ifneq ($(wildcard system/core/libsparse/Android.mk),)
 diff --git a/data.cpp b/data.cpp
-index c4674cd..ad2628a 100644
+index c4674cd..1a6eb26 100644
 --- a/data.cpp
 +++ b/data.cpp
 @@ -755,7 +755,8 @@ void DataManager::SetDefaultValues()
@@ -48,7 +48,7 @@ index c4674cd..ad2628a 100644
  	mPersist.SetValue(TW_TIME_ZONE_GUIOFFSET, "0");
  	mPersist.SetValue(TW_TIME_ZONE_GUIDST, "1");
  	mPersist.SetValue(TW_AUTO_REFLASHTWRP_VAR, "0");
-@@ -789,7 +790,30 @@ void DataManager::SetDefaultValues()
+@@ -789,7 +790,32 @@ void DataManager::SetDefaultValues()
  	mData.SetValue("tw_terminal_state", "0");
  	mData.SetValue("tw_background_thread_running", "0");
  	mData.SetValue(TW_RESTORE_FILE_DATE, "0");
@@ -58,6 +58,8 @@ index c4674cd..ad2628a 100644
 +	mData.SetValue("tw_battery_temp", "");  // yoannjap: filled by the battery monitor
 +	mData.SetValue("tw_yj_restore_ok", "1");  // yoannjap: battery high enough to restore
 +	mData.SetValue("tw_yj_unique_kdrive", "0");  // yoannjap: restore from the kDrive copy
++	mData.SetValue("tw_yj_unique_rollback", "0");  // yoannjap: return to the system of the backup offered
++	mData.SetValue("tw_yj_unique_rb_target", "");
 +	mData.SetValue("tw_yj_wifi_status", "Wi-Fi éteint");  // yoannjap: Wi-Fi and kDrive page
 +	mData.SetValue("tw_yj_wifi_state", "0");
 +	mData.SetValue("tw_yj_wifi_ssid", "");
@@ -80,7 +82,7 @@ index c4674cd..ad2628a 100644
  
  #ifdef TW_INCLUDE_CRYPTO
  	mPersist.SetValue(TW_USE_SHA2, "1");
-@@ -974,7 +998,31 @@ void DataManager::SetDefaultValues()
+@@ -974,7 +1000,31 @@ void DataManager::SetDefaultValues()
  int DataManager::GetMagicValue(const string& varName, string& value)
  {
  	// Handle special dynamic cases
@@ -128,7 +130,7 @@ index db982c7..ba8ebd1 100644
      shared_libs: [
          "libminuitwrp",
 diff --git a/gui/action.cpp b/gui/action.cpp
-index 31d2c05..58ee098 100755
+index 31d2c05..7b375c1 100755
 --- a/gui/action.cpp
 +++ b/gui/action.cpp
 @@ -36,6 +36,7 @@
@@ -184,7 +186,7 @@ index 31d2c05..58ee098 100755
  		ADD_ACTION(fixpermissions);
  		ADD_ACTION(dd);
  		ADD_ACTION(partitionsd);
-@@ -597,6 +622,309 @@ int GUIAction::reload(std::string arg __unused)
+@@ -597,6 +622,311 @@ int GUIAction::reload(std::string arg __unused)
  	return 0;
  }
  
@@ -207,6 +209,8 @@ index 31d2c05..58ee098 100755
 +		op_status = yj_unique_restore();
 +	else if (arg == "verify")
 +		op_status = yj_unique_verify();
++	else if (arg == "rollback")
++		op_status = yj_unique_rollback();
 +	else
 +		op_status = yj_unique_backup();
 +	operation_end(op_status);
@@ -440,7 +444,7 @@ index 31d2c05..58ee098 100755
 +		status = 0;
 +	} else if (allowed) {
 +		gui_print("Effacement complet : applis, données, comptes, stockage interne…\n");
-+		status = PartitionManager.Format_Data() ? 0 : 1;
++		status = yj_format_data() ? 0 : 1;  // Format_Data cannot unmap the system partitions TWRP keeps in use
 +		if (status == 0)
 +			gui_print_color("highlight", "Téléphone remis en configuration d'usine. Au redémarrage, Android se "
 +				"configurera comme neuf et demandera le compte Google déjà utilisé (protection antivol).\n");
@@ -494,7 +498,7 @@ index 31d2c05..58ee098 100755
  int GUIAction::savesettings(std::string arg __unused)
  {
  	DataManager::Flush();
-@@ -647,7 +975,8 @@ int GUIAction::mount(std::string arg)
+@@ -647,7 +977,8 @@ int GUIAction::mount(std::string arg)
  	} else if (!simulate) {
          TWPartition* part = PartitionManager.Find_Partition_By_Path(arg);
          if (part && part->Sony_FBE_Adopted && !part->Is_Decrypted) {
@@ -504,7 +508,7 @@ index 31d2c05..58ee098 100755
                  gui_err("decrypt_before_mount=Unlock Data before mounting it.");
          } else if (PartitionManager.Mount_By_Path(arg, true)) {
              PartitionManager.Add_MTP_Storage(arg);
-@@ -706,6 +1035,16 @@ int GUIAction::copylog(std::string arg __unused)
+@@ -706,6 +1037,16 @@ int GUIAction::copylog(std::string arg __unused)
  			TWFunc::copy_kernel_log(curr_storage);
  		if (copy_logcat)
  			TWFunc::copy_logcat(curr_storage);
@@ -521,7 +525,7 @@ index 31d2c05..58ee098 100755
  		sync();
  		gui_msg(Msg("copy_log=Copied recovery log to {1}")(dst));
  	} else
-@@ -1292,7 +1631,10 @@ int GUIAction::nandroid(std::string arg)
+@@ -1292,7 +1633,10 @@ int GUIAction::nandroid(std::string arg)
  
  			DataManager::GetValue("tw_restore", Restore_Name);
  			DataManager::GetValue("tw_enable_adb_backup", gui_adb_backup);
@@ -2249,10 +2253,10 @@ literal 0
 HcmV?d00001
 
 diff --git a/gui/theme/common/languages/en.xml b/gui/theme/common/languages/en.xml
-index e284006..27c8256 100755
+index e284006..605c84f 100755
 --- a/gui/theme/common/languages/en.xml
 +++ b/gui/theme/common/languages/en.xml
-@@ -776,5 +776,182 @@
+@@ -776,5 +776,196 @@
  		<string name="restore_with_pattern1">Pattern is enabled</string>
  		<string name="restore_with_pattern2">Pattern should be disabled before restore</string>
  		<string name="reboot_after_restore">It is recommended to reboot Android once after first boot.</string>
@@ -2433,10 +2437,24 @@ index e284006..27c8256 100755
 +		<string name="yj_wifi_pass_enter">Network password (kept in memory only):</string>
 +		<string name="yj_wifi_connect_btn">Connect</string>
 +		<string name="yj_kdrive_stop_btn">Stop</string>
++		<string name="yj_unique_rollback_btn">Go back to the system of the backup…</string>
++		<string name="yj_unique_confirm_rollback">Go back to the system of the backup</string>
++		<string name="yj_rb_info_sub">What changes, what is lost, how to lose nothing</string>
++		<string name="yj_rb_line1">All of Data is erased: apps, accounts, internal storage</string>
++		<string name="yj_rb_line2">The whole backup is checked first</string>
++		<string name="yj_rb_line3">System and slot of the backup put back, TWRP kept</string>
++		<string name="yj_rb_line4">Then: start Android, choose a lock code,</string>
++		<string name="yj_rb_line5">come back here and restore the data</string>
++		<string name="yj_rb_replace">Replaces the kept system: no going back</string>
++		<string name="yj_unique_swipe_rollback">Swipe to go back</string>
++		<string name="yj_unique_rolling">Going back to the system of the backup…</string>
++		<string name="yj_unique_rolled">Back to the system of the backup</string>
++		<string name="yj_unique_cancel_rollback_btn">Stop (before writing)</string>
++		<string name="yj_rb_info">The phone goes back to system %tw_yj_unique_rb_target%. Android cannot read data upgraded by a newer system: Data is erased, then the data of the backup are put back.&#10;&#10;LOST&#10;• What changed in the apps since the data backup (%tw_yj_unique_date_data%): messages, texts and calls since, settings, apps installed or updated since.&#10;• Settings of the current system.&#10;• As after a reset: fingerprints and face, payment cards, apps keeping a secret in the security chip (banks, Signal, two-factor apps).&#10;&#10;NOT LOST&#10;• Personal files of the internal storage added or changed since the backup: TWRP copies them to the card first (folder Fichiers-recents-avant-retour).&#10;• The microSD card and the backup.&#10;&#10;TO LOSE NOTHING ELSE, BEFORE (on the current system)&#10;1. Swift Backup: all apps with data, texts and call log, to the card; restore them after.&#10;2. WhatsApp, Signal: their own backup. Authenticator: export the accounts.&#10;A computer does not avoid the erase: a downgrade with a PC (newflasher or Emma) erases Data too.&#10;&#10;THEN&#10;1. Start Android, set it up, choose a lock code.&#10;2. Back in TWRP: Single backup, tick the data, Restore, yes to internal storage.&#10;3. Put the saved files back, then Swift Backup data if needed.</string>
  	</resources>
  </language>
 diff --git a/gui/theme/common/languages/fr.xml b/gui/theme/common/languages/fr.xml
-index 402ce88..dce7a50 100644
+index 402ce88..4325239 100644
 --- a/gui/theme/common/languages/fr.xml
 +++ b/gui/theme/common/languages/fr.xml
 @@ -8,8 +8,8 @@
@@ -2834,7 +2852,7 @@ index 402ce88..dce7a50 100644
          <string name="error_opening_strerr">Erreur d'ouverture: '{1}' ({2})</string>
          <string name="unable_locate_part_backup_name">Impossible de localiser la partition nommée: '{1}'</string>
          <string name="unable_find_part_path">Impossible de trouver la partition pour le chemin '{1}'</string>
-@@ -624,5 +624,336 @@
+@@ -624,5 +624,350 @@
          <string name="no_real_sdcard">Cet appareil n'a pas une vraie carte SD! Abandon!</string>
          <string name="cancel_sideload">Annulation du transfert par ADB...</string>
          <string name="change_fs_err">Erreur lors du changement du système de fichier.</string>
@@ -3169,10 +3187,24 @@ index 402ce88..dce7a50 100644
 +        <string name="yj_wifi_pass_enter">Mot de passe du réseau (gardé en mémoire seulement) :</string>
 +        <string name="yj_wifi_connect_btn">Se connecter</string>
 +        <string name="yj_kdrive_stop_btn">Arrêter</string>
++        <string name="yj_unique_rollback_btn">Revenir au système de la sauvegarde…</string>
++        <string name="yj_unique_confirm_rollback">Revenir au système de la sauvegarde</string>
++        <string name="yj_rb_info_sub">Ce qui change, ce qui se perd, comment ne rien perdre</string>
++        <string name="yj_rb_line1">Data entièrement effacée : applis, comptes, stockage interne</string>
++        <string name="yj_rb_line2">Toute la sauvegarde est d'abord vérifiée</string>
++        <string name="yj_rb_line3">Système et slot de la sauvegarde remis, TWRP gardé</string>
++        <string name="yj_rb_line4">Ensuite : démarrer Android, choisir un code,</string>
++        <string name="yj_rb_line5">revenir ici et restaurer les données</string>
++        <string name="yj_rb_replace">Remplace le système gardé : plus de retour en arrière</string>
++        <string name="yj_unique_swipe_rollback">Glisser pour revenir en arrière</string>
++        <string name="yj_unique_rolling">Retour au système de la sauvegarde…</string>
++        <string name="yj_unique_rolled">Retour au système de la sauvegarde fait</string>
++        <string name="yj_unique_cancel_rollback_btn">Arrêter (avant l'écriture)</string>
++        <string name="yj_rb_info">Le téléphone revient au système %tw_yj_unique_rb_target%. Android ne relit pas des données mises à niveau par un système plus récent : Data est entièrement effacée, puis vous remettez les données de la sauvegarde.&#10;&#10;CE QUI EST PERDU&#10;• Tout ce qui a changé dans les applis depuis la sauvegarde des données (%tw_yj_unique_date_data%) : messages, SMS et appels reçus depuis, réglages, applis installées ou mises à jour depuis, progression dans les jeux…&#10;• Les réglages et les nouveautés du système actuel.&#10;• Comme après une réinitialisation : empreintes et visage (à refaire), cartes de paiement (Google Wallet), et l'accès des applis qui gardent un secret dans la puce de sécurité : banques, Signal, applis de double authentification… (à reconnecter, parfois à réinstaller).&#10;&#10;CE QUI N'EST PAS PERDU&#10;• Les fichiers personnels du stockage interne ajoutés ou modifiés depuis la sauvegarde (photos, vidéos, Download, médias de WhatsApp…) : TWRP les copie d'abord sur la carte, dossier Fichiers-recents-avant-retour, avec leurs dates. Les remettre ensuite avec X-plore.&#10;• La carte microSD et la sauvegarde.&#10;&#10;POUR NE RIEN PERDRE D'AUTRE, AVANT (sous le système actuel)&#10;1. Swift Backup : sauvegarder toutes les applis avec leurs données, les SMS et le journal d'appels, sur la carte microSD. Après le retour, les restaurer avec Swift Backup.&#10;2. WhatsApp, Signal : faire leur propre sauvegarde. Google Authenticator : exporter les comptes. Banques : avoir ses identifiants.&#10;3. Vérifier que Google Photos et les contacts sont synchronisés.&#10;Un ordinateur n'évite pas l'effacement : le retour avec un PC (newflasher ou Emma, firmware Sony complet) efface aussi Data, car Android ne sait pas revenir en arrière sans effacer. Le PC sert seulement à copier des fichiers en plus (câble USB, transfert de fichiers).&#10;&#10;ENSUITE&#10;1. Redémarrer sur Android, passer la configuration, choisir un code.&#10;2. Revenir dans TWRP : Sauvegarde unique, cocher les données, Restaurer, oui au stockage interne.&#10;3. Remettre les fichiers mis à l'abri, puis si besoin les données de Swift Backup.</string>
      </resources>
  </language>
 diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
-index 99eeef6..4e10e9c 100755
+index 99eeef6..3650e19 100755
 --- a/gui/theme/common/portrait.xml
 +++ b/gui/theme/common/portrait.xml
 @@ -9,6 +9,26 @@
@@ -5595,7 +5627,7 @@ index 99eeef6..4e10e9c 100755
  				<condition var1="tw_crypto_pwtype" var2="3"/>
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@restore_pin=Restore While PIN Enabled?}</text>
-@@ -5841,5 +6184,1931 @@
+@@ -5841,5 +6184,2081 @@
  				</actions>
  			</action>
  		</page>
@@ -5786,7 +5818,10 @@ index 99eeef6..4e10e9c 100755
 +			</button>
 +
 +			<button style="main_button_half_height_full_width">
-+				<condition var1="tw_yj_u_data" var2="1"/>
++				<conditions>
++					<condition var1="tw_yj_u_data" var2="1"/>
++					<condition var1="tw_yj_unique_rollback" op="!=" var2="1"/>
++				</conditions>
 +				<placement x="%indent%" y="1600"/>
 +				<text>{@yj_unique_verify_btn=Check the backup (writes nothing)}</text>
 +				<help key="yj_unique_verify_btn" title="{@yj_unique_verify_btn=Check the backup (writes nothing)}"/>
@@ -5799,7 +5834,10 @@ index 99eeef6..4e10e9c 100755
 +			</button>
 +
 +			<button style="main_button_half_height_full_width">
-+				<condition var1="tw_yj_u_data" op="!=" var2="1"/>
++				<conditions>
++					<condition var1="tw_yj_u_data" op="!=" var2="1"/>
++					<condition var1="tw_yj_unique_rollback" op="!=" var2="1"/>
++				</conditions>
 +				<placement x="%indent%" y="1600"/>
 +				<text>{@yj_unique_verify_btn=Check the backup (writes nothing)}</text>
 +				<help key="yj_unique_verify_btn" title="{@yj_unique_verify_btn=Check the backup (writes nothing)}"/>
@@ -5811,6 +5849,22 @@ index 99eeef6..4e10e9c 100755
 +				</actions>
 +			</button>
 +
++			<button style="main_button_half_height_full_width">
++				<condition var1="tw_yj_unique_rollback" var2="1"/>
++				<placement x="%indent%" y="1600"/>
++				<text>{@yj_unique_rollback_btn=Go back to the system of the backup…}</text>
++				<help key="yj_unique_rollback_btn" title="{@yj_unique_rollback_btn=Go back to the system of the backup…}"/>
++				<actions>
++					<action function="set">tw_yj_unique_mode=rollback</action>
++					<action function="set">tw_yj_unique_kdrive=0</action>
++					<action function="set">tw_yj_u_boot=1</action>
++					<action function="set">tw_yj_u_sys=1</action>
++					<action function="set">tw_yj_u_data=1</action>
++					<action function="set">tw_yj_u_media=1</action>
++					<action function="yjneeddata">yj_rollback_info</action>
++				</actions>
++			</button>
++
 +			<action>
 +				<touch key="home"/>
 +				<action function="page">main</action>
@@ -5819,6 +5873,56 @@ index 99eeef6..4e10e9c 100755
 +			<action>
 +				<touch key="back"/>
 +				<action function="page">main</action>
++			</action>
++		</page>
++
++		<!-- yoannjap: what a return to the system of the backup implies, before anything -->
++		<page name="yj_rollback_info">
++			<template name="page"/>
++
++			<text style="header_l">
++				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<text>{@yj_unique_confirm_rollback=Go back to the system of the backup}</text>
++			</text>
++
++			<text style="header_m">
++				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<text>{@yj_rb_info_sub=What changes, what is lost, how to lose nothing}</text>
++			</text>
++
++			<textbox>
++				<placement x="%indent%" y="300" w="%content_width%" h="1250"/>
++				<background color="%background_color%"/>
++				<font resource="font_m" color="%text_color%"/>
++				<color foreground="%text_color%" background="%background_color%"/>
++				<text>{@yj_rb_info=The phone goes back to system %tw_yj_unique_rb_target%. Data is erased, then the data of the backup are put back. Lost: what changed in the apps since %tw_yj_unique_date_data%, fingerprints, payment cards, apps keeping a secret in the security chip. Saved first on the card: personal files added since the backup.}</text>
++			</textbox>
++
++			<button style="main_button_half_height">
++				<placement x="%center_x%" y="1600"/>
++				<text>{@yj_unique_continue_btn=Continue}</text>
++				<actions>
++					<action function="set">tw_yj_unique_pass=</action>
++					<action function="set">tw_yj_unique_pass_display=</action>
++					<action function="page">yj_unique_pass</action>
++				</actions>
++			</button>
++
++			<button style="main_button_half_height">
++				<placement x="%indent%" y="1600"/>
++				<text>{@cancel_btn=Cancel}</text>
++				<actions>
++					<action function="yjuniqueinfo"/>
++					<action function="page">yj_unique</action>
++				</actions>
++			</button>
++
++			<action>
++				<touch key="back"/>
++				<actions>
++					<action function="yjuniqueinfo"/>
++					<action function="page">yj_unique</action>
++				</actions>
 +			</action>
 +		</page>
 +
@@ -6032,6 +6136,51 @@ index 99eeef6..4e10e9c 100755
 +				<text>{@yj_unique_confirm_verify=Read the backup back and check it}</text>
 +			</text>
 +
++			<text style="header_m">
++				<condition var1="tw_yj_unique_mode" var2="rollback"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<text>{@yj_unique_confirm_rollback=Go back to the system of the backup}</text>
++			</text>
++
++			<text style="text_m_fail">
++				<condition var1="tw_yj_unique_mode" var2="rollback"/>
++				<placement x="%col1_x_left%" y="320"/>
++				<text>{@yj_rb_line1=All of Data is erased: apps, accounts, internal storage}</text>
++			</text>
++
++			<text style="text_m">
++				<condition var1="tw_yj_unique_mode" var2="rollback"/>
++				<placement x="%col1_x_left%" y="420"/>
++				<text>{@yj_rb_line2=The whole backup is checked first}</text>
++			</text>
++
++			<text style="text_m">
++				<condition var1="tw_yj_unique_mode" var2="rollback"/>
++				<placement x="%col1_x_left%" y="500"/>
++				<text>{@yj_rb_line3=System and slot of the backup put back, TWRP kept}</text>
++			</text>
++
++			<text style="text_m">
++				<condition var1="tw_yj_unique_mode" var2="rollback"/>
++				<placement x="%col1_x_left%" y="580"/>
++				<text>{@yj_rb_line4=Then: start Android, choose a lock code,}</text>
++			</text>
++
++			<text style="text_m">
++				<condition var1="tw_yj_unique_mode" var2="rollback"/>
++				<placement x="%col1_x_left%" y="660"/>
++				<text>{@yj_rb_line5=come back here and restore the data}</text>
++			</text>
++
++			<text style="text_m_fail">
++				<conditions>
++					<condition var1="tw_yj_unique_mode" var2="backup"/>
++					<condition var1="tw_yj_unique_rollback" var2="1"/>
++				</conditions>
++				<placement x="%col1_x_left%" y="1540"/>
++				<text>{@yj_rb_replace=Replaces the kept system: no going back}</text>
++			</text>
++
 +			<text style="text_m">
 +				<condition var1="tw_yj_unique_mode" var2="verify"/>
 +				<placement x="%col1_x_left%" y="1540"/>
@@ -6118,7 +6267,8 @@ index 99eeef6..4e10e9c 100755
 +
 +			<text style="text_m_fail">
 +				<conditions>
-+					<condition var1="tw_yj_unique_mode" var2="restore"/>
++					<condition var1="tw_yj_unique_mode" op="!=" var2="backup"/>
++					<condition var1="tw_yj_unique_mode" op="!=" var2="verify"/>
 +					<condition var1="tw_yj_restore_ok" op="!=" var2="1"/>
 +				</conditions>
 +				<placement x="%col1_x_left%" y="%row23_y%"/>
@@ -6127,12 +6277,37 @@ index 99eeef6..4e10e9c 100755
 +
 +			<text style="text_m_fail">
 +				<conditions>
-+					<condition var1="tw_yj_unique_mode" var2="restore"/>
++					<condition var1="tw_yj_unique_mode" op="!=" var2="backup"/>
++					<condition var1="tw_yj_unique_mode" op="!=" var2="verify"/>
 +					<condition var1="tw_yj_restore_ok" op="!=" var2="1"/>
 +				</conditions>
 +				<placement x="%col1_x_left%" y="%row24_y%"/>
 +				<text>{@yj_batt_block2=At least 20 %% needed: plug in the charger}</text>
 +			</text>
++
++			<slider>
++				<conditions>
++					<condition var1="tw_yj_unique_mode" var2="rollback"/>
++					<condition var1="tw_yj_restore_ok" var2="1"/>
++				</conditions>
++				<text>{@yj_unique_swipe_rollback=Swipe to go back}</text>
++				<actions>
++					<action function="set">tw_back=yj_unique</action>
++					<action function="set">tw_action=yjunique</action>
++					<action function="set">tw_action_param=rollback</action>
++					<action function="set">tw_has_action2=0</action>
++					<action function="set">tw_has_cancel=0</action>
++					<action function="set">tw_yj_p_pct=</action>
++					<action function="set">tw_yj_p_amount=</action>
++					<action function="set">tw_yj_p_detail=</action>
++					<action function="set">tw_yj_p_eta=</action>
++					<action function="set">tw_action_text1={@yj_unique_rolling=Going back to the system of the backup…}</action>
++					<action function="set">tw_action_text2=</action>
++					<action function="set">tw_complete_text1={@yj_unique_rolled=Back to the system of the backup}</action>
++					<action function="set">tw_show_reboot=1</action>
++					<action function="page">yj_unique_run</action>
++				</actions>
++			</slider>
 +
 +			<checkbox>
 +				<conditions>
@@ -6204,6 +6379,13 @@ index 99eeef6..4e10e9c 100755
 +				<condition var1="tw_yj_unique_mode" var2="verify"/>
 +				<placement x="%center_x%" y="%row21a_y%"/>
 +				<text>{@yj_unique_cancel_verify_btn=Stop the check}</text>
++				<action function="yjuniquecancel"/>
++			</button>
++
++			<button style="main_button_half_height">
++				<condition var1="tw_yj_unique_mode" var2="rollback"/>
++				<placement x="%center_x%" y="%row21a_y%"/>
++				<text>{@yj_unique_cancel_rollback_btn=Stop (before writing)}</text>
 +				<action function="yjuniquecancel"/>
 +			</button>
 +
@@ -7529,10 +7711,10 @@ index 99eeef6..4e10e9c 100755
  </recovery>
 diff --git a/gui/theme/portrait_hdpi/help.xml b/gui/theme/portrait_hdpi/help.xml
 new file mode 100644
-index 0000000..f72fa08
+index 0000000..646312c
 --- /dev/null
 +++ b/gui/theme/portrait_hdpi/help.xml
-@@ -0,0 +1,958 @@
+@@ -0,0 +1,980 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- Aide de TWRP yoannjap : appui long sur un élément. Clé = identifiant du libellé.
 +     Une clé peut en regrouper plusieurs (séparées par des virgules).
@@ -8291,6 +8473,8 @@ index 0000000..f72fa08
 +
 +Après une restauration des données, redémarrez directement sur Android.
 +
++AUTRE SYSTÈME : si le téléphone a changé de système depuis la sauvegarde, la restauration des partitions est refusée ; le bouton « Revenir au système de la sauvegarde… » remplace alors « Vérifier » quand la sauvegarde le permet (v13 ou plus).
++
 +BATTERIE : aucune restauration en dessous de 20 % (une coupure en pleine écriture laisserait le téléphone à moitié remis). Le curseur est alors remplacé par un message : branchez le chargeur et attendez que la batterie remonte à 20 %.
 +
 +COPIE DE kDRIVE : si le dossier TWRP-depuis-kDrive existe sur la carte (page Wi-Fi et kDrive, « Rapatrier la copie de kDrive »), la case « Depuis la copie rapatriée de kDrive » apparaît ici : cochée, la restauration (ou la vérification) lit cette copie au lieu du dossier TWRP. Le même code de sauvegarde l'ouvre.
@@ -8489,6 +8673,26 @@ index 0000000..f72fa08
 +
 +<item key="yj_kdrive_stop_btn,page:yj_kdrive_run">
 +Arrête l'envoi ou le rapatriement en cours, proprement. Le relancer reprend là où il s'était arrêté.
++</item>
++<item key="yj_unique_rollback_btn,yj_unique_confirm_rollback,yj_unique_swipe_rollback,page:yj_rollback_info,yj_rb_info_sub">
++Remet le téléphone dans le système de la sauvegarde quand il en a changé (après une mise à jour d'Android ou de Sony qui pose problème), sans ordinateur.
++
++Possible seulement avec une sauvegarde faite par TWRP v13 ou plus, partitions système cochées, alors que le téléphone était encore sous ce système : TWRP y garde alors aussi la partition super (tout le système) et toutes les partitions du slot (noyau, vbmeta, modem, chargeur de démarrage…), dans TWRP/UNIQUE/retour.
++
++Déroulement :
++1. vérification de toute la sauvegarde (images et données, avec votre code) et de la batterie : au moindre défaut, rien n'est écrit ;
++2. copie sur la carte des fichiers personnels ajoutés ou modifiés depuis la sauvegarde (dossier Fichiers-recents-avant-retour) ;
++3. TWRP en service recopié sur le slot de la sauvegarde, partitions de ce slot remises (seules celles qui diffèrent sont réécrites), partition super remise, chaque écriture relue ;
++4. Data effacée (Android ne relit pas les clés mises à niveau par un système plus récent), slot de la sauvegarde rendu actif.
++Ensuite : démarrer Android, passer la configuration, choisir un code, revenir dans TWRP et Restaurer les données avec le stockage interne.
++
++Refusé si une mise à jour d'Android n'est pas terminée (démarrer Android et attendre), si la batterie est sous 20 %, si les données de la sauvegarde ne viennent pas du même système.
++
++Ce qui se perd et comment ne rien perdre d'autre : la page qui s'ouvre avant le code le détaille.
++
++ANTI-RETOUR : si une mise à jour Sony a relevé le niveau anti-retour du chargeur de démarrage, l'ancien système ne démarrerait plus jamais (ni par TWRP, ni par ordinateur). TWRP le contrôle de deux façons et refuse alors le retour, sans rien écrire, avec un message rouge sur la page :
++• il lit le numéro d'anti-retour (Qualcomm et Sony) dans la signature de chaque micrologiciel (xbl, xbl_config, abl, tz…) du téléphone et de la sauvegarde, et le compare ;
++• il lit la liste des versions Sony connues pour relever l'anti-retour, vérifiée chaque semaine et copiée sur la carte (TWRP/anti-retour.txt) toutes les 12 h par le petit script KernelSU de TWRP (avec le curl de Termux). La date de dernière vérification est affichée pendant le retour.
 +</item>
 +</help>
 diff --git a/gui/theme/portrait_hdpi/images/back.png b/gui/theme/portrait_hdpi/images/back.png
@@ -29127,10 +29331,10 @@ index 0000000..b27e9d2
 +#endif
 diff --git a/yjunique.cpp b/yjunique.cpp
 new file mode 100644
-index 0000000..4ff4dcc
+index 0000000..ac68bf4
 --- /dev/null
 +++ b/yjunique.cpp
-@@ -0,0 +1,2658 @@
+@@ -0,0 +1,3533 @@
 +/*
 +	yoannjap: single backup kept up to date ("sauvegarde unique").
 +
@@ -29204,7 +29408,9 @@ index 0000000..4ff4dcc
 +#include "twcommon.h"
 +#include "twrp-functions.hpp"
 +#include "variables.h"
++#include "yjjournal.hpp"
 +#include "yjunique.hpp"
++#include "yjwifi.hpp"
 +
 +static const uint64_t kImageBlock = 4ULL * 1024 * 1024;  // partition images
 +static const size_t kFileBlock = 1024 * 1024;              // files inside the mirror
@@ -29217,8 +29423,14 @@ index 0000000..4ff4dcc
 +#define YJ_SD_ROOT "/external_sd"
 +#define YJ_DATA_ROOT "/data"
 +#endif
++#ifndef YJ_BYNAME
++#define YJ_BYNAME "/dev/block/by-name"
++#define YJ_METADATA "/metadata"
++#endif
 +static const char* kSd = YJ_SD_ROOT;
 +static const char* kDataRoot = YJ_DATA_ROOT;
++static const std::string kByName = YJ_BYNAME;      // partitions by name
++static const std::string kMetadata = YJ_METADATA;  // Android update state
 +static const char* kCheckText = "yoannjap-sauvegarde-unique";
 +
 +static const char* kBootParts[] = { "/boot", "/init_boot", "/vendor_boot", "/dtbo", "/vbmeta",
@@ -29869,10 +30081,12 @@ index 0000000..4ff4dcc
 +	return parts;
 +}
 +
++static uint64_t rollback_set_work();
++
 +// Bytes read by a backup of the partitions (every block is read and summed).
 +static uint64_t partitions_work(bool boot, bool system)
 +{
-+	uint64_t total = 0;
++	uint64_t total = system ? rollback_set_work() : 0;
 +	for (TWPartition* p : selected_partitions(boot, system)) {
 +		int fd = open(p->Actual_Block_Device.c_str(), O_RDONLY | O_CLOEXEC);
 +		if (fd >= 0) {
@@ -29881,6 +30095,201 @@ index 0000000..4ff4dcc
 +		}
 +	}
 +	return total;
++}
++
++static bool backup_image(const std::string& device, const std::string& file, const std::string& label,
++	uint64_t& written_out)
++{
++	std::string name = file.substr(file.find_last_of('/') + 1);
++	std::string sumsFile = file + ".yjsums", pending = file + ".encours";
++	written_out = 0;
++	{
++		gui_print("Partition %s…\n", label.c_str());
++
++		int src = open(device.c_str(), O_RDONLY | O_CLOEXEC);
++		if (src < 0) {
++			gui_print_color("error", "  Lecture impossible : %s\n", strerror(errno));
++			return false;
++		}
++		uint64_t size = block_size_of(src);
++		if (size >= (4ULL << 30) && sd_is_fat32()) {
++			gui_print_color("error", "  Carte en FAT32 : fichier de 4 Go ou plus impossible (formater la carte en exFAT).\n");
++			close(src);
++			return false;
++		}
++
++		// The sums are trusted only if the previous run finished; a run cut short
++		// leaves the ".encours" marker behind and the image is then compared
++		// byte for byte.
++		std::vector<std::string> known;
++		bool trusted = access(pending.c_str(), F_OK) != 0 && load_sums(sumsFile, size, known);
++		if (!trusted)
++			known.clear();
++		if (!write_text_file(pending, "en cours\n")) {
++			gui_print_color("error", "  Écriture impossible sur la carte : %s\n", strerror(errno));
++			close(src);
++			return false;
++		}
++		unlink((file + ".sha2").c_str());
++		unlink((file + ".md5").c_str());
++
++		int dst = open(file.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
++		if (dst < 0) {
++			gui_print_color("error", "  Fichier impossible à ouvrir : %s\n", strerror(errno));
++			close(src);
++			return false;
++		}
++		struct stat st;
++		if (fstat(dst, &st) == 0 && (uint64_t)st.st_size != size && ftruncate(dst, (off_t)size) != 0) {
++			gui_print_color("error", "  Taille impossible à ajuster : %s\n", strerror(errno));
++			close(src);
++			close(dst);
++			return false;
++		}
++
++		SHA256_CTX whole;
++		SHA256_Init(&whole);
++		std::vector<std::string> sums;
++		uint64_t written = 0;
++		bool part_ok = delta_copy(src, dst, size, trusted ? &known : NULL, sums, written, &whole,
++			"Partition " + label, true);
++		part_ok = (fsync(dst) == 0) && part_ok;
++		close(src);
++		close(dst);
++		if (!part_ok) {
++			if (cancelled())
++				gui_print_color("warning", "  Annulée en cours : cette image sera complétée à la prochaine "
++					"sauvegarde ; d'ici là, sa restauration est refusée.\n");
++			return false;
++		}
++		unsigned char digest[SHA256_DIGEST_LENGTH];
++		SHA256_Final(digest, &whole);
++		if (!save_sums(sumsFile, size, sums) ||
++				!write_text_file(file + ".sha2", hex(digest, sizeof(digest)) + "  " + name + "\n")) {
++			gui_print_color("error", "  Empreintes impossibles à enregistrer.\n");
++			return false;
++		}
++		unlink(pending.c_str());
++		written_out = written;
++		gui_print("  %s, dont %s réécrits.\n", human(size).c_str(), human(written).c_str());
++	}
++	return true;
++}
++
++// ------------------------------------------------- return to an older system
++//
++// With the system partitions, the backup also keeps what a return to that
++// system needs without a computer: the whole super partition (the system,
++// vendor... of every slot and the layout of the logical partitions) and every
++// partition of the current slot except recovery (kernel, vbmeta, modem,
++// bootloader, TrustZone...). They go to TWRP/UNIQUE/retour with the same block
++// sums; retour.info says which slot and which system they come from, and
++// "complet=1" only once every image is written.
++
++static std::string rollback_folder()
++{
++	return data_folder() + "/retour";
++}
++
++// Partitions of one slot, by name without the suffix, recovery left out (TWRP
++// stays the one in use).
++static std::vector<std::string> slot_partitions(const std::string& suffix)
++{
++	std::vector<std::string> names;
++	DIR* d = opendir(kByName.c_str());
++	if (!d)
++		return names;
++	struct dirent* e;
++	while ((e = readdir(d)) != NULL) {
++		std::string n = e->d_name;
++		if (n.size() <= suffix.size() || n.compare(n.size() - suffix.size(), suffix.size(), suffix) != 0)
++			continue;
++		std::string base = n.substr(0, n.size() - suffix.size());
++		if (base == "recovery" || base.find('/') != std::string::npos || base[0] == '.')
++			continue;
++		names.push_back(base);
++	}
++	closedir(d);
++	std::sort(names.begin(), names.end());
++	return names;
++}
++
++static uint64_t device_size(const std::string& path)
++{
++	int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
++	if (fd < 0)
++		return 0;
++	uint64_t size = block_size_of(fd);
++	close(fd);
++	return size;
++}
++
++static uint64_t rollback_set_work()
++{
++	std::string slot = PartitionManager.Get_Active_Slot_Suffix();
++	if (slot.empty())
++		return 0;
++	uint64_t total = device_size(kByName + "/super");
++	for (const std::string& n : slot_partitions(slot))
++		total += device_size(kByName + "/" + n + slot);
++	return total;
++}
++
++static bool backup_rollback_set(uint64_t& written_all)
++{
++	std::string slot = PartitionManager.Get_Active_Slot_Suffix(), dir = rollback_folder();
++	std::vector<std::string> names = slot.empty() ? std::vector<std::string>() : slot_partitions(slot);
++	if (slot.empty() || names.empty() || access((kByName + "/super").c_str(), F_OK) != 0) {
++		gui_print_color("warning", "Retour en arrière : partitions du slot introuvables, copie non faite.\n");
++		return true;
++	}
++	if (!mkdirs(dir + "/slot")) {
++		gui_print_color("error", "Impossible de créer %s.\n", dir.c_str());
++		return false;
++	}
++	// incomplete until the end: a return is refused with a set cut short
++	std::string old;
++	read_text_file(dir + "/retour.info", old);
++	write_text_file(dir + "/retour.info", "complet=0\n");
++	gui_print("Retour en arrière : partition super et %zu partitions du slot %s…\n", names.size(), slot.c_str());
++	bool ok = true;
++	uint64_t written = 0;
++	ok = backup_image(kByName + "/super", dir + "/super.img", "super", written) && ok;
++	written_all += written;
++	std::string list;
++	for (const std::string& n : names) {
++		if (cancelled()) {
++			ok = false;
++			break;
++		}
++		ok = backup_image(kByName + "/" + n + slot, dir + "/slot/" + n + ".img", n + slot, written) && ok;
++		written_all += written;
++		list += (list.empty() ? "" : ",") + n;
++	}
++	// images of partitions that no longer exist
++	DIR* d = opendir((dir + "/slot").c_str());
++	if (d) {
++		struct dirent* e;
++		while ((e = readdir(d)) != NULL) {
++			std::string f = e->d_name;
++			size_t dot = f.find(".img");
++			if (dot == std::string::npos || dot == 0)
++				continue;
++			if (std::find(names.begin(), names.end(), f.substr(0, dot)) == names.end())
++				unlink((dir + "/slot/" + f).c_str());
++		}
++		closedir(d);
++	}
++	if (ok)
++		ok = write_text_file(dir + "/retour.info", "slot=" + slot + "\ndate=" + now_text() + "\n" +
++			build_lines(phone_build()) + "partitions=" + list + "\ncomplet=1\n");
++	if (ok)
++		gui_print("Retour en arrière : copie complète, système %s.\n", phone_build().text().c_str());
++	else
++		gui_print_color("warning", "Retour en arrière : copie incomplète, à refaire (un retour vers ce système est "
++			"refusé d'ici là).\n");
++	unlink((dir + "/fait.txt").c_str());
++	return ok;
 +}
 +
 +static bool backup_partitions(bool boot, bool system)
@@ -29898,85 +30307,13 @@ index 0000000..4ff4dcc
 +			ok = false;
 +			break;
 +		}
-+		std::string name = p->Get_Backup_Name() + ".emmc.win";
-+		std::string file = folder + "/" + name;
-+		std::string sumsFile = file + ".yjsums", pending = file + ".encours";
-+		gui_print("Partition %s…\n", p->Get_Backup_Name().c_str());
-+
-+		int src = open(p->Actual_Block_Device.c_str(), O_RDONLY | O_CLOEXEC);
-+		if (src < 0) {
-+			gui_print_color("error", "  Lecture impossible : %s\n", strerror(errno));
-+			ok = false;
-+			continue;
-+		}
-+		uint64_t size = block_size_of(src);
-+		if (size >= (4ULL << 30) && sd_is_fat32()) {
-+			gui_print_color("error", "  Carte en FAT32 : fichier de 4 Go ou plus impossible (formater la carte en exFAT).\n");
-+			close(src);
-+			ok = false;
-+			continue;
-+		}
-+
-+		// The sums are trusted only if the previous run finished; a run cut short
-+		// leaves the ".encours" marker behind and the image is then compared
-+		// byte for byte.
-+		std::vector<std::string> known;
-+		bool trusted = access(pending.c_str(), F_OK) != 0 && load_sums(sumsFile, size, known);
-+		if (!trusted)
-+			known.clear();
-+		if (!write_text_file(pending, "en cours\n")) {
-+			gui_print_color("error", "  Écriture impossible sur la carte : %s\n", strerror(errno));
-+			close(src);
-+			ok = false;
-+			continue;
-+		}
-+		unlink((file + ".sha2").c_str());
-+		unlink((file + ".md5").c_str());
-+
-+		int dst = open(file.c_str(), O_RDWR | O_CREAT | O_CLOEXEC, 0600);
-+		if (dst < 0) {
-+			gui_print_color("error", "  Fichier impossible à ouvrir : %s\n", strerror(errno));
-+			close(src);
-+			ok = false;
-+			continue;
-+		}
-+		struct stat st;
-+		if (fstat(dst, &st) == 0 && (uint64_t)st.st_size != size && ftruncate(dst, (off_t)size) != 0) {
-+			gui_print_color("error", "  Taille impossible à ajuster : %s\n", strerror(errno));
-+			close(src);
-+			close(dst);
-+			ok = false;
-+			continue;
-+		}
-+
-+		SHA256_CTX whole;
-+		SHA256_Init(&whole);
-+		std::vector<std::string> sums;
 +		uint64_t written = 0;
-+		bool part_ok = delta_copy(src, dst, size, trusted ? &known : NULL, sums, written, &whole,
-+			"Partition " + p->Get_Backup_Name(), true);
-+		part_ok = (fsync(dst) == 0) && part_ok;
-+		close(src);
-+		close(dst);
-+		if (!part_ok) {
-+			if (cancelled())
-+				gui_print_color("warning", "  Annulée en cours : cette image sera complétée à la prochaine "
-+					"sauvegarde ; d'ici là, sa restauration est refusée.\n");
-+			ok = false;
-+			continue;
-+		}
-+		unsigned char digest[SHA256_DIGEST_LENGTH];
-+		SHA256_Final(digest, &whole);
-+		if (!save_sums(sumsFile, size, sums) ||
-+				!write_text_file(file + ".sha2", hex(digest, sizeof(digest)) + "  " + name + "\n")) {
-+			gui_print_color("error", "  Empreintes impossibles à enregistrer.\n");
-+			ok = false;
-+			continue;
-+		}
-+		unlink(pending.c_str());
++		ok = backup_image(p->Actual_Block_Device, folder + "/" + p->Get_Backup_Name() + ".emmc.win",
++			p->Get_Backup_Name(), written) && ok;
 +		written_all += written;
-+		gui_print("  %s, dont %s réécrits.\n", human(size).c_str(), human(written).c_str());
 +	}
++	if (system && !cancelled())
++		ok = backup_rollback_set(written_all) && ok;
 +	std::string info = "slot=" + PartitionManager.Get_Active_Slot_Suffix() + "\ndate=" + now_text() + "\n" +
 +		build_lines(phone_build());
 +	write_text_file(folder + "/sauvegarde_unique.info", info);
@@ -30070,9 +30407,17 @@ index 0000000..4ff4dcc
 +		gui_print_color(verify ? "warning" : "error", "Partitions : la sauvegarde vient du système %s, le téléphone a le "
 +			"système %s%s. Les remettre mélangerait deux systèmes et le téléphone ne démarrerait plus.\n",
 +			backup.text().c_str(), phone.text().c_str(), age < 0 ? ", plus récent" : age > 0 ? ", plus ancien" : "");
-+		gui_print_color(verify ? "warning" : "error", "  Pour garder le système actuel : « Mettre à jour » la sauvegarde. "
-+			"Pour revenir au système %s : réinstaller d'abord ce firmware Sony, puis restaurer ici "
-+			"(voir l'aide, appui long sur « Restaurer… »).\n", backup.text().c_str());
++		std::string rinfo;
++		bool canReturn = read_text_file(rollback_folder() + "/retour.info", rinfo) && value_of(rinfo, "complet") == "1" &&
++			build_from_info(rinfo).id == backup.id;
++		if (canReturn)
++			gui_print_color(verify ? "warning" : "error", "  Pour revenir au système %s : « Revenir au système de la "
++				"sauvegarde » (page Sauvegarde unique). « Mettre à jour » la sauvegarde remplacerait ce système.\n",
++				backup.text().c_str());
++		else
++			gui_print_color(verify ? "warning" : "error", "  Pour garder le système actuel : « Mettre à jour » la "
++				"sauvegarde. Pour revenir au système %s : réinstaller d'abord ce firmware Sony avec un ordinateur, puis "
++				"restaurer ici (voir l'aide, appui long sur « Restaurer… »).\n", backup.text().c_str());
 +	} else if (c == kUnknownOtherSlot) {
 +		gui_print_color(verify ? "warning" : "error", "Partitions : sauvegarde faite sur le slot %s sans version notée, "
 +			"téléphone sur le slot %s : remise impossible à contrôler. « Mettre à jour » la sauvegarde la rendra "
@@ -30080,10 +30425,90 @@ index 0000000..4ff4dcc
 +	}
 +}
 +
++// Images of the set kept for a return: super first, then the slot.
++struct RollbackItem {
++	std::string file, device, label;
++	uint64_t size = 0;
++};
++
++static std::vector<RollbackItem> rollback_items(const std::string& info, const std::string& slot)
++{
++	std::vector<RollbackItem> items;
++	std::string dir = rollback_folder(), list = value_of(info, "partitions");
++	RollbackItem super;
++	super.file = dir + "/super.img";
++	super.device = kByName + "/super";
++	super.label = "super";
++	items.push_back(super);
++	size_t pos = 0;
++	while (pos < list.size()) {
++		size_t comma = list.find(',', pos);
++		std::string n = list.substr(pos, comma == std::string::npos ? std::string::npos : comma - pos);
++		pos = comma == std::string::npos ? list.size() : comma + 1;
++		if (n.empty() || n.find('/') != std::string::npos || n[0] == '.')
++			continue;
++		RollbackItem it;
++		it.file = dir + "/slot/" + n + ".img";
++		it.device = kByName + "/" + n + slot;
++		it.label = n + slot;
++		items.push_back(it);
++	}
++	for (RollbackItem& it : items) {
++		struct stat st;
++		it.size = stat(it.file.c_str(), &st) == 0 ? (uint64_t)st.st_size : 0;
++	}
++	return items;
++}
++
++static uint64_t rollback_verify_work()
++{
++	std::string info;
++	if (!read_text_file(rollback_folder() + "/retour.info", info) || value_of(info, "complet") != "1")
++		return 0;
++	uint64_t total = 0;
++	for (const RollbackItem& it : rollback_items(info, value_of(info, "slot")))
++		total += it.size;
++	return total;
++}
++
 +// Bytes read by a check of the partitions: each image once.
 +static uint64_t verify_partitions_work(bool boot, bool system)
 +{
-+	return restore_partitions_work(boot, system) / 2;
++	return restore_partitions_work(boot, system) / 2 + (system ? rollback_verify_work() : 0);
++}
++
++// Checks every image kept for a return; says which system it leads back to.
++static bool verify_rollback_set(bool quiet)
++{
++	std::string info;
++	if (!read_text_file(rollback_folder() + "/retour.info", info)) {
++		if (!quiet)
++			gui_print("Retour en arrière : pas encore de copie (elle se fait avec les partitions système).\n");
++		return true;
++	}
++	if (value_of(info, "complet") != "1") {
++		gui_print_color("error", "Retour en arrière : copie interrompue, à refaire (Mettre à jour la sauvegarde).\n");
++		return false;
++	}
++	bool ok = true;
++	for (const RollbackItem& it : rollback_items(info, value_of(info, "slot"))) {
++		if (cancelled())
++			return false;
++		if (it.size == 0 || access((it.file + ".encours").c_str(), F_OK) == 0) {
++			gui_print_color("error", "  %s : image absente ou interrompue.\n", it.label.c_str());
++			ok = false;
++			continue;
++		}
++		if (!verify_image(it.file, it.size, "Retour, " + it.label)) {
++			if (!cancelled())
++				gui_print_color("error", "  %s : abîmée.\n", it.label.c_str());
++			ok = false;
++		}
++	}
++	if (ok && !cancelled())
++		gui_print("Retour en arrière : copie intacte, vers le système %s (slot %s).\n",
++			build_from_info(info).text().c_str(), value_of(info, "slot").c_str());
++	return ok;
 +}
 +
 +// Reads every image back and compares each 4 MiB block with its recorded
@@ -30128,6 +30553,10 @@ index 0000000..4ff4dcc
 +			ok = false;
 +		}
 +	}
++	if (cancelled())
++		return false;
++	if (system)
++		ok = verify_rollback_set(false) && ok;
 +	if (cancelled())
 +		return false;
 +	gui_print("Partitions : %d intacte%s", good, good > 1 ? "s" : "");
@@ -31605,6 +32034,9 @@ index 0000000..4ff4dcc
 +
 +// ------------------------------------------------------------------ public
 +
++static std::string rollback_danger(const std::string& info, const BuildId& target, const BuildId& phone,
++	std::string& notes);
++
 +void yj_unique_info()
 +{
 +	g_from_kdrive = false;  // the page shows the backup in TWRP
@@ -31643,12 +32075,638 @@ index 0000000..4ff4dcc
 +				break;
 +		}
 +	}
++	// return to the system of the backup
++	int rollback = 0;
++	std::string rinfo;
++	if (read_text_file(rollback_folder() + "/retour.info", rinfo) && value_of(rinfo, "complet") == "1") {
++		BuildId target = build_from_info(rinfo), phone = phone_build();
++		std::string done;
++		std::string notes, danger;
++		if (target.known() && phone.known() && target.id != phone.id)
++			danger = rollback_danger(rinfo, target, phone, notes);
++		if (!danger.empty()) {
++			note = "Retour au système " + target.text() + " IMPOSSIBLE : " + danger;
++			warn = 1;
++		} else if (target.known() && phone.known() && target.id != phone.id) {
++			rollback = 1;
++			note = "Système de la sauvegarde : " + target.text() + " ; téléphone : " + phone.text() + ". Pour y revenir : "
++				"« Revenir au système de la sauvegarde ». « Mettre à jour » remplacerait cette copie.";
++			warn = 1;
++		} else if (read_text_file(rollback_folder() + "/fait.txt", done) && target.known() && phone.known() &&
++				target.id == phone.id) {
++			note = "Retour au système " + target.text() + " fait le " + value_of(done, "date") + " : restaurer "
++				"maintenant les données (Android démarré une fois).";
++			warn = 1;
++		} else if (note.empty() || warn == 0) {
++			note += std::string(note.empty() ? "" : " ") + "Retour en arrière préparé.";
++		}
++	}
++	DataManager::SetValue("tw_yj_unique_rollback", rollback);
++	DataManager::SetValue("tw_yj_unique_rb_target", build_from_info(rinfo).text() + ", sauvegarde du " +
++		value_of(rinfo, "date"));
 +	DataManager::SetValue("tw_yj_unique_compat", note);
 +	DataManager::SetValue("tw_yj_unique_compat_warn", warn);
 +	DataManager::SetValue("tw_yj_unique_date_parts", parts);
 +	DataManager::SetValue("tw_yj_unique_date_data", data);
 +	DataManager::SetValue("tw_yj_unique_date_media", media);
 +	DataManager::SetValue("tw_yj_unique_new", hasData ? 0 : 1);
++}
++
++
++// ------------------------------------------------- return to an older system
++
++// ------------------------------------------------------------- anti-rollback
++//
++// A signed Qualcomm image (xbl, abl, tz, hyp...) carries its anti-rollback
++// version in the metadata of its hash segment (MBN v6: last word of each
++// 120-byte metadata block; MBN v7: third word of the metadata, after the
++// major and minor version). The boot ROM compares it with fuses that a newer
++// firmware may have raised: an older image would then never boot again. The
++// return is refused when the firmware now on the phone carries a higher
++// version than the one of the backup.
++
++struct Arb {
++	long qti = -1, oem = -1;  // -1: not read
++	bool known() const { return qti >= 0 || oem >= 0; }
++};
++
++static uint32_t le32(const unsigned char* p)
++{
++	return (uint32_t)p[0] | (uint32_t)p[1] << 8 | (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
++}
++
++static uint64_t le64(const unsigned char* p)
++{
++	return (uint64_t)le32(p) | (uint64_t)le32(p + 4) << 32;
++}
++
++static Arb arb_of(const std::string& path)
++{
++	Arb a;
++	int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
++	if (fd < 0)
++		return a;
++	unsigned char eh[64];
++	if (pread(fd, eh, sizeof(eh), 0) != (ssize_t)sizeof(eh) || memcmp(eh, "\x7f" "ELF", 4) != 0 || eh[5] != 1) {
++		close(fd);
++		return a;
++	}
++	bool is64 = eh[4] == 2;
++	uint64_t phoff = is64 ? le64(eh + 32) : le32(eh + 28);
++	unsigned phentsize = is64 ? (eh[54] | eh[55] << 8) : (eh[42] | eh[43] << 8);
++	unsigned phnum = is64 ? (eh[56] | eh[57] << 8) : (eh[44] | eh[45] << 8);
++	if (phnum == 0 || phnum > 512 || phentsize < (is64 ? 56u : 32u) || phentsize > 128) {
++		close(fd);
++		return a;
++	}
++	std::vector<unsigned char> ph((size_t)phnum * phentsize);
++	if (pread(fd, ph.data(), ph.size(), (off_t)phoff) != (ssize_t)ph.size()) {
++		close(fd);
++		return a;
++	}
++	for (unsigned i = 0; i < phnum; i++) {
++		const unsigned char* p = ph.data() + (size_t)i * phentsize;
++		uint32_t type = le32(p);
++		uint32_t flags = is64 ? le32(p + 4) : le32(p + 24);
++		uint64_t off = is64 ? le64(p + 8) : le32(p + 4);
++		uint64_t size = is64 ? le64(p + 32) : le32(p + 16);
++		if (type != 0 || (flags & 0x07000000) != 0x02000000 || size < 48 || size > (4u << 20))
++			continue;
++		std::vector<unsigned char> h((size_t)size);
++		if (pread(fd, h.data(), h.size(), (off_t)off) != (ssize_t)h.size())
++			break;
++		uint32_t version = le32(h.data() + 4);
++		uint64_t qtiOff = 0, qtiSize = 0, oemOff = 0, oemSize = 0;
++		size_t arbAt = 0;
++		if (version == 6) {
++			qtiSize = le32(h.data() + 40);
++			oemSize = le32(h.data() + 44);
++			qtiOff = 48;
++			oemOff = qtiOff + qtiSize;
++			arbAt = 116;  // 120-byte metadata
++		} else if (version == 7) {
++			uint64_t common = le32(h.data() + 8);
++			qtiSize = le32(h.data() + 12);
++			oemSize = le32(h.data() + 16);
++			qtiOff = 40 + common;
++			oemOff = qtiOff + qtiSize;
++			arbAt = 8;  // major, minor, anti_rollback_version
++		}
++		auto read_arb = [&](uint64_t mo, uint64_t ms) -> long {
++			if (ms < arbAt + 4 || mo + ms > h.size())
++				return -1;
++			if (version == 6 && ms != 120)
++				return -1;
++			if (version == 7) {
++				uint32_t major = le32(h.data() + mo);
++				if (major < 1 || major > 9)
++					return -1;
++			}
++			return (long)le32(h.data() + mo + arbAt);
++		};
++		if (arbAt) {
++			a.qti = read_arb(qtiOff, qtiSize);
++			a.oem = read_arb(oemOff, oemSize);
++		}
++		break;
++	}
++	close(fd);
++	return a;
++}
++
++// Sony build labels, e.g. 71.2.A.1.50: numbers compared as numbers.
++static int compare_labels(const std::string& a, const std::string& b)
++{
++	size_t i = 0, j = 0;
++	while (i < a.size() || j < b.size()) {
++		size_t ie = a.find('.', i), je = b.find('.', j);
++		std::string x = a.substr(i, ie == std::string::npos ? std::string::npos : ie - i);
++		std::string y = b.substr(j, je == std::string::npos ? std::string::npos : je - j);
++		bool nx = !x.empty() && std::all_of(x.begin(), x.end(), ::isdigit);
++		bool ny = !y.empty() && std::all_of(y.begin(), y.end(), ::isdigit);
++		if (nx && ny) {
++			unsigned long vx = strtoul(x.c_str(), NULL, 10), vy = strtoul(y.c_str(), NULL, 10);
++			if (vx != vy)
++				return vx < vy ? -1 : 1;
++		} else if (x != y) {
++			return x < y ? -1 : 1;
++		}
++		i = ie == std::string::npos ? a.size() : ie + 1;
++		j = je == std::string::npos ? b.size() : je + 1;
++	}
++	return 0;
++}
++
++// Why a return to the system "target" would brick the phone, or "" if nothing
++// is known against it: anti-rollback read in the images, then the list kept up
++// to date each week (TWRP/anti-retour.txt, copied to the card by the KernelSU
++// script of the installer).
++static std::string rollback_danger(const std::string& info, const BuildId& target, const BuildId& phone,
++	std::string& notes)
++{
++	std::string slot = value_of(info, "slot"), cur = PartitionManager.Get_Active_Slot_Suffix();
++	std::string why;
++	int checked = 0;
++	for (const RollbackItem& it : rollback_items(info, slot)) {
++		if (it.label == "super")
++			continue;
++		std::string name = it.label.substr(0, it.label.size() - slot.size());
++		Arb old = arb_of(it.file), now = arb_of(kByName + "/" + name + cur);
++		if (!old.known() || !now.known())
++			continue;
++		checked++;
++		if (now.qti > old.qti && old.qti >= 0)
++			why += (why.empty() ? "" : ", ") + name + " Qualcomm " + std::to_string(old.qti) + " → " +
++				std::to_string(now.qti);
++		if (now.oem > old.oem && old.oem >= 0)
++			why += (why.empty() ? "" : ", ") + name + " Sony " + std::to_string(old.oem) + " → " +
++				std::to_string(now.oem);
++	}
++	if (!why.empty())
++		return "Anti-retour relevé par le système actuel (" + why + ") : le chargeur de démarrage refuserait le système "
++			"de la sauvegarde et le téléphone ne démarrerait plus du tout, même avec un ordinateur.";
++	notes = checked ? "Anti-retour : " + std::to_string(checked) + " micrologiciels comparés, aucun relevé." :
++		"Anti-retour : versions illisibles dans ces images, comparaison impossible.";
++	// list kept up to date each week
++	std::string list;
++	if (read_text_file(twrp_folder() + "/anti-retour.txt", list)) {
++		std::string checkedOn = value_of(list, "# verifie");
++		size_t pos = 0;
++		while (pos < list.size()) {
++			size_t e = list.find('\n', pos);
++			std::string line = list.substr(pos, e == std::string::npos ? std::string::npos : e - pos);
++			pos = e == std::string::npos ? list.size() : e + 1;
++			if (line.empty() || line[0] == '#')
++				continue;
++			std::vector<std::string> f;
++			size_t s0 = 0;
++			for (size_t k = 0; k <= line.size(); k++)
++				if (k == line.size() || line[k] == ';') {
++					std::string v = line.substr(s0, k - s0);
++					v.erase(0, v.find_first_not_of(' '));
++					while (!v.empty() && (v.back() == ' ' || v.back() == '\r'))
++						v.pop_back();
++					f.push_back(v);
++					s0 = k + 1;
++				}
++			if (f.empty() || f[0].empty() || target.label.empty() || phone.label.empty())
++				continue;
++			if (compare_labels(f[0], target.label) > 0 && compare_labels(f[0], phone.label) <= 0)
++				return "La version Sony " + f[0] + (f.size() > 1 && !f[1].empty() ? " (" + f[1] + ")" : "") +
++					", installée depuis la sauvegarde, a relevé l'anti-retour" + (f.size() > 2 && !f[2].empty() ?
++					" : " + f[2] : "") + (f.size() > 3 && !f[3].empty() ? ". Source : " + f[3] : "") +
++					". Le système de la sauvegarde ne démarrerait plus, même avec un ordinateur.";
++		}
++		notes += " Liste des versions à anti-retour : rien contre ce retour" +
++			(checkedOn.empty() ? std::string(".") : " (vérifiée le " + checkedOn + ").");
++	} else {
++		notes += " Liste des versions à anti-retour absente de la carte (le script de TWRP sous Android la copie).";
++	}
++	return "";
++}
++
++// No Android update may be under way: its snapshots would be written over.
++// The state is the one libsnapshot keeps in /metadata/ota (field 1 of
++// SnapshotUpdateStatus: 0 none, 5 merge completed, 7 cancelled).
++static bool update_idle(std::string& why)
++{
++	PartitionManager.Mount_By_Path(kMetadata, false);
++	if (access((kMetadata + "/ota/snapshot-boot").c_str(), F_OK) == 0) {
++		why = "Android vient d'être mis à jour et la mise à jour n'est pas terminée : démarrer Android, attendre "
++			"quelques minutes qu'elle se termine, puis revenir.";
++		return false;
++	}
++	std::string st;
++	if (read_text_file(kMetadata + "/ota/state", st) && st.size() >= 2 && (unsigned char)st[0] == 0x08) {
++		unsigned v = (unsigned char)st[1] & 0x7f;
++		if (v != 0 && v != 5 && v != 7) {
++			why = "Une mise à jour d'Android est en cours (état " + std::to_string(v) + ") : démarrer Android, "
++				"attendre qu'elle se termine, puis revenir.";
++			return false;
++		}
++	}
++	return true;
++}
++
++bool yj_format_data()
++{
++	// Like Format_Data (data formatted, its keys and the metadata encryption key
++	// dropped), without unmapping the system partitions first: on this phone
++	// TWRP keeps them in use and the unmapping fails. An update in progress is
++	// refused instead of being merged.
++	std::string why;
++	if (!update_idle(why)) {
++		gui_print_color("error", "%s\n", why.c_str());
++		return false;
++	}
++	TWPartition* dat = PartitionManager.Find_Partition_By_Path("/data");
++	if (!dat) {
++		gui_print_color("error", "Partition Data introuvable.\n");
++		return false;
++	}
++	// the Wi-Fi of TWRP keeps files open in /data/vendor/wifi
++	if (access((std::string(kDataRoot) + "/vendor/wifi/wpa/sockets/wlan0").c_str(), F_OK) == 0)
++		yj_wifi_stop();
++	return dat->Wipe_Encryption();
++}
++
++// Writes an image onto a partition (only the blocks that differ), then reads
++// the partition back and compares every block with the image's sums.
++static bool write_device(const std::string& file, const std::string& device, uint64_t size, const std::string& label)
++{
++	std::vector<std::string> sums;
++	if (!load_sums(file + ".yjsums", size, sums))
++		return false;
++	int src = open(file.c_str(), O_RDONLY | O_CLOEXEC), dev = open(device.c_str(), O_RDWR | O_CLOEXEC);
++	if (src < 0 || dev < 0) {
++		gui_print_color("error", "  %s impossible à ouvrir : %s\n", label.c_str(), strerror(errno));
++		if (src >= 0)
++			close(src);
++		if (dev >= 0)
++			close(dev);
++		return false;
++	}
++	int ro = 0;
++	ioctl(dev, BLKROSET, &ro);
++	std::vector<std::string> got;
++	uint64_t written = 0;
++	bool ok = delta_copy(src, dev, size, NULL, got, written, NULL, label, false) && got == sums;
++	ok = fsync(dev) == 0 && ok;
++	close(src);
++	if (ok) {
++		// read back from the partition itself
++		std::vector<unsigned char> buf(kImageBlock);
++		for (uint64_t i = 0; ok && i < sums.size(); i++) {
++			uint64_t off = i * kImageBlock;
++			size_t n = (size_t)std::min<uint64_t>(kImageBlock, size - off);
++			unsigned char digest[SHA256_DIGEST_LENGTH];
++			ok = read_at(dev, buf.data(), n, off);
++			if (ok) {
++				SHA256(buf.data(), n, digest);
++				ok = hex(digest, sizeof(digest)) == sums[i];
++			}
++			g_meter.detail = label + " (relecture) : " + human(off + n) + " / " + human(size);
++			meter_advance(n);
++		}
++	}
++	close(dev);
++	if (ok)
++		gui_print("  %s : %s réécrits, relu.\n", label.c_str(), human(written).c_str());
++	else
++		gui_print_color("error", "  %s : écriture ou relecture en échec.\n", label.c_str());
++	return ok;
++}
++
++// Copies the TWRP in use to the recovery partition of the other slot.
++static bool copy_recovery(const std::string& from, const std::string& to)
++{
++	uint64_t size = device_size(from);
++	if (size == 0 || device_size(to) != size)
++		return false;
++	int src = open(from.c_str(), O_RDONLY | O_CLOEXEC), dst = open(to.c_str(), O_RDWR | O_CLOEXEC);
++	bool ok = src >= 0 && dst >= 0;
++	std::vector<std::string> sums, back;
++	uint64_t written = 0;
++	if (ok) {
++		int ro = 0;
++		ioctl(dst, BLKROSET, &ro);
++		ok = delta_copy(src, dst, size, NULL, sums, written, NULL, "TWRP", false);
++		ok = fsync(dst) == 0 && ok;
++	}
++	if (ok) {
++		// compare the copy with the source, block by block
++		uint64_t w2 = 0;
++		int none = open("/dev/null", O_WRONLY | O_CLOEXEC);
++		ok = none >= 0 && delta_copy(dst, none, size, &sums, back, w2, NULL, "TWRP (relecture)", false) && back == sums;
++		if (none >= 0)
++			close(none);
++	}
++	if (src >= 0)
++		close(src);
++	if (dst >= 0)
++		close(dst);
++	return ok;
++}
++
++
++// Personal files of the internal storage that the backup does not hold as they
++// are now (added or changed since it was made) are copied to the card before
++// Data is erased: folder Fichiers-recents-avant-retour, same tree, same dates.
++// App folders (Android/data, Android/obb) are left out: they belong to the apps.
++static const char* kSafeDir = "Fichiers-recents-avant-retour";
++
++struct RecentFile {
++	std::string rel;  // below media/0
++	uint64_t size;
++	int64_t sec, nsec;
++};
++
++static void find_recent(const std::string& dir, const std::string& rel,
++	const std::unordered_map<std::string, const Entry*>& known, std::vector<RecentFile>& out, uint64_t& bytes)
++{
++	DIR* d = opendir(dir.c_str());
++	if (!d)
++		return;
++	struct dirent* e;
++	while ((e = readdir(d)) != NULL) {
++		std::string n = e->d_name;
++		if (n == "." || n == "..")
++			continue;
++		std::string r = rel.empty() ? n : rel + "/" + n, path = dir + "/" + n;
++		if (r == "Android/data" || r == "Android/obb")
++			continue;
++		struct stat st;
++		if (lstat(path.c_str(), &st) != 0)
++			continue;
++		if (S_ISDIR(st.st_mode)) {
++			find_recent(path, r, known, out, bytes);
++		} else if (S_ISREG(st.st_mode)) {
++			auto it = known.find("media/0/" + r);
++			if (it != known.end() && it->second->size == (uint64_t)st.st_size && it->second->sec == st.st_mtim.tv_sec)
++				continue;
++			out.push_back(RecentFile{ r, (uint64_t)st.st_size, st.st_mtim.tv_sec, st.st_mtim.tv_nsec });
++			bytes += (uint64_t)st.st_size;
++		}
++	}
++	closedir(d);
++}
++
++// exFAT refuses some characters that Android allows in file names.
++static std::string card_name(const std::string& rel)
++{
++	std::string out = rel;
++	for (char& c : out)
++		if (c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|' || c == '\\')
++			c = '_';
++	return out;
++}
++
++static bool save_recent_files(const std::vector<RecentFile>& files, const std::string& root)
++{
++	std::vector<unsigned char> buf(kImageBlock);
++	uint64_t done = 0, copied = 0;
++	int failed = 0;
++	for (const RecentFile& f : files) {
++		std::string src = join(kDataRoot, "media/0/" + f.rel), dst = root + "/" + card_name(f.rel);
++		struct stat ds;
++		if (lstat(dst.c_str(), &ds) == 0 && (uint64_t)ds.st_size == f.size && ds.st_mtim.tv_sec == f.sec) {
++			meter_advance(f.size);  // already there (a return started before)
++			continue;
++		}
++		mkdirs(dst.substr(0, dst.find_last_of('/')));
++		int in = open(src.c_str(), O_RDONLY | O_CLOEXEC);
++		int out = in < 0 ? -1 : open(dst.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0644);
++		bool ok = in >= 0 && out >= 0;
++		uint64_t off = 0;
++		while (ok && off < f.size) {
++			size_t n = (size_t)std::min<uint64_t>(buf.size(), f.size - off);
++			ok = read_at(in, buf.data(), n, off) && write_at(out, buf.data(), n, off);
++			off += n;
++			done += n;
++			g_meter.detail = "Mise à l'abri : " + human(done);
++			meter_advance(n);
++		}
++		ok = ok && fsync(out) == 0;
++		if (in >= 0)
++			close(in);
++		if (out >= 0) {
++			struct timespec times[2] = { { f.sec, f.nsec }, { f.sec, f.nsec } };
++			futimens(out, times);
++			close(out);
++		}
++		if (ok) {
++			copied++;
++		} else {
++			failed++;
++			if (failed <= 5)
++				gui_print_color("error", "  Copie impossible : %s (%s)\n", f.rel.c_str(), strerror(errno));
++		}
++	}
++	if (failed) {
++		gui_print_color("error", "%d fichier%s n'ont pas pu être mis à l'abri : rien d'autre n'a été modifié.\n", failed,
++			failed > 1 ? "s" : "");
++		return false;
++	}
++	gui_print("Fichiers personnels récents à l'abri sur la carte : %llu, dossier %s.\n", (unsigned long long)copied,
++		kSafeDir);
++	return true;
++}
++
++static int rollback_run(std::string& password)
++{
++	std::string none;
++	g_media = true;  // the data check covers internal storage too
++	if (!sd_ready() || !data_precheck(password, none, false, false)) {
++		forget_passwords(password, none);
++		gui_print_color("error", "Rien n'a été modifié.\n");
++		return 1;
++	}
++	std::string dir = rollback_folder(), info, dinfo, why;
++	if (!read_text_file(dir + "/retour.info", info) || value_of(info, "complet") != "1") {
++		forget_passwords(password, none);
++		gui_print_color("error", "Pas de copie complète pour un retour en arrière. Elle se fait avec « Mettre à jour » "
++			"(partitions système) de TWRP v13 ou plus, sous le système à retrouver. Rien n'a été modifié.\n");
++		return 1;
++	}
++	BuildId target = build_from_info(info), phone = phone_build();
++	std::string slot = value_of(info, "slot"), cur = PartitionManager.Get_Active_Slot_Suffix();
++	read_text_file(data_folder() + "/sauvegarde_unique.info", dinfo);
++	BuildId dataBuild = build_from_info(dinfo);
++	const char* problem = NULL;
++	if (!target.known() || (slot != "_a" && slot != "_b") || (cur != "_a" && cur != "_b"))
++		problem = "Copie pour le retour sans système ou sans slot noté.";
++	else if (phone.known() && phone.id == target.id)
++		problem = "Le téléphone a déjà ce système : utiliser « Restaurer… ».";
++	else if (dataBuild.known() && dataBuild.id != target.id)
++		problem = "Les données de la sauvegarde ne viennent pas du même système que la copie pour le retour : les "
++			"remettre ensuite serait impossible. Mettre à jour toute la sauvegarde sous ce système d'abord.";
++	else if (!update_idle(why))
++		problem = why.c_str();
++	std::string notes, danger = problem ? "" : rollback_danger(info, target, phone, notes);
++	if (!danger.empty())
++		problem = danger.c_str();
++	if (problem) {
++		forget_passwords(password, none);
++		gui_print_color("error", "%s Rien n'a été modifié.\n", problem);
++		return 1;
++	}
++	gui_print("Retour vers le système %s (téléphone : %s), slot %s.\n", target.text().c_str(), phone.text().c_str(),
++		slot.c_str());
++	if (!dataBuild.known())
++		gui_print_color("warning", "Système des données non noté (sauvegarde antérieure à la v11).\n");
++	gui_print("%s\n", notes.c_str());
++
++	// Every image must fit its partition before anything is checked or written.
++	std::vector<RollbackItem> items = rollback_items(info, slot);
++	uint64_t total = 0;
++	for (const RollbackItem& it : items) {
++		uint64_t dev = device_size(it.device);
++		if (it.size == 0 || dev != it.size || access((it.file + ".encours").c_str(), F_OK) == 0) {
++			forget_passwords(password, none);
++			gui_print_color("error", "%s : image absente, interrompue ou d'une autre taille que la partition. Rien n'a "
++				"été modifié.\n", it.label.c_str());
++			return 1;
++		}
++		total += it.size;
++	}
++	std::string recFrom = kByName + "/recovery" + cur, recTo = kByName + "/recovery" + slot;
++	bool otherSlot = slot != cur;
++	uint64_t recSize = otherSlot ? device_size(recFrom) : 0;
++	if (otherSlot && (recSize == 0 || device_size(recTo) != recSize)) {
++		forget_passwords(password, none);
++		gui_print_color("error", "Partitions recovery introuvables : rien n'a été modifié.\n");
++		return 1;
++	}
++	// the internal storage must be readable: its recent files are saved first
++	if (!data_ready()) {
++		forget_passwords(password, none);
++		gui_print_color("error", "La mémoire interne doit être déverrouillée pour mettre à l'abri les fichiers "
++			"récents. Rien n'a été modifié.\n");
++		return 1;
++	}
++
++	// 1. Check everything: images, then every piece of the data with the code.
++	RestoreJob rjob;
++	rjob.verifyOnly = true;
++	meter_add_total(3 * total + 2 * recSize);
++	if (!restore_data_prepare(password, none, rjob)) {
++		gui_print_color("error", "Rien n'a été modifié.\n");
++		return 1;
++	}
++	meter_add_total(rjob.verifyWork);
++
++	// Personal files added or changed since the backup.
++	std::unordered_map<std::string, const Entry*> known;
++	for (const Entry& e : rjob.entries)
++		if (e.type == 'f' && e.path.compare(0, 8, "media/0/") == 0)
++			known[e.path] = &e;
++	std::vector<RecentFile> recent;
++	uint64_t recentBytes = 0;
++	meter_detail("Recherche des fichiers personnels récents");
++	find_recent(join(kDataRoot, "media/0"), "", known, recent, recentBytes);
++	known.clear();
++	std::string safeRoot = std::string(kSd) + "/" + kSafeDir;
++	gui_print("Stockage interne : %zu fichier%s ajouté%s ou modifié%s depuis la sauvegarde (%s), à mettre à l'abri sur "
++		"la carte.\n", recent.size(), recent.size() > 1 ? "s" : "", recent.size() > 1 ? "s" : "",
++		recent.size() > 1 ? "s" : "", human(recentBytes).c_str());
++	struct statvfs vs;
++	if (!recent.empty() && statvfs(kSd, &vs) == 0 && (uint64_t)vs.f_bavail * vs.f_frsize < recentBytes + (1ULL << 30)) {
++		job_close(rjob);
++		gui_print_color("error", "Pas assez de place sur la carte pour les mettre à l'abri (%s libres, %s nécessaires). "
++			"Rien n'a été modifié.\n", human((uint64_t)vs.f_bavail * vs.f_frsize).c_str(),
++			human(recentBytes + (1ULL << 30)).c_str());
++		return 1;
++	}
++	meter_add_total(recentBytes);
++	gui_print("Vérification de toute la sauvegarde avant d'écrire…\n");
++	bool ok = true;
++	for (const RollbackItem& it : items)
++		if (ok && !cancelled() && !verify_image(it.file, it.size, "Vérification, " + it.label)) {
++			if (!cancelled())
++				gui_print_color("error", "  %s : abîmée.\n", it.label.c_str());
++			ok = false;
++		}
++	if (ok && !cancelled())
++		ok = verify_data_run(rjob);
++	else
++		job_close(rjob);
++	if (!ok || cancelled()) {
++		gui_print_color(cancelled() ? "warning" : "error", cancelled() ? "Retour arrêté : rien n'a été modifié.\n"
++			: "La sauvegarde a un défaut : rien n'a été modifié.\n");
++		return 1;
++	}
++	if (!yj_restore_battery_ok())
++		return 1;  // the check took long: battery read again
++	if (!recent.empty()) {
++		gui_print("Mise à l'abri des fichiers personnels récents sur la carte…\n");
++		if (!save_recent_files(recent, safeRoot) || cancelled()) {
++			if (cancelled())
++				gui_print_color("warning", "Retour arrêté : seuls des fichiers ont été copiés sur la carte.\n");
++			return 1;
++		}
++	}
++	if (cancelled()) {
++		gui_print_color("warning", "Retour arrêté : rien n'a été modifié.\n");
++		return 1;
++	}
++
++	// 2. Writes: from here the run is not cancelled any more.
++	gui_print_color("highlight", "Sauvegarde intacte : écriture.\n");
++	yj_stage("retour-ecriture");
++	if (otherSlot) {
++		gui_print("TWRP en service recopié sur le slot %s…\n", slot.c_str());
++		if (!copy_recovery(recFrom, recTo)) {
++			gui_print_color("error", "Copie de TWRP en échec : arrêt. Le téléphone reste sur son système actuel.\n");
++			return 1;
++		}
++	}
++	for (size_t i = 1; i < items.size(); i++)
++		if (!write_device(items[i].file, items[i].device, items[i].size, items[i].label)) {
++			gui_print_color("error", otherSlot ? "Arrêt : le slot %s est incomplet, le téléphone reste sur son système "
++				"actuel (slot %s). Relancer le retour.\n" : "Arrêt : slot %s incomplet. Relancer le retour depuis "
++				"TWRP.\n", slot.c_str(), cur.c_str());
++			return 1;
++		}
++	gui_print("Partition super (système, vendor…)…\n");
++	if (!write_device(items[0].file, items[0].device, items[0].size, "super")) {
++		gui_print_color("error", "Partition super en échec : relancer le retour depuis TWRP (TWRP reste disponible).\n");
++		return 1;
++	}
++	gui_print("Effacement de Data (applis, comptes, stockage interne) : le système %s ne relit pas les clés "
++		"mises à niveau par le système %s.\n", target.text().c_str(), phone.text().c_str());
++	if (!yj_format_data()) {
++		gui_print_color("error", "Effacement de Data en échec : Effacer > Formater Data, puis redémarrer.\n");
++		return 1;
++	}
++	if (otherSlot)
++		PartitionManager.Set_Active_Slot(slot == "_a" ? "A" : "B");
++	write_text_file(dir + "/fait.txt", "date=" + now_text() + "\n" + build_lines(target));
++	gui_print_color("highlight", "Retour fait : système %s sur le slot %s.\n", target.text().c_str(), slot.c_str());
++	gui_print("Suite : 1. Redémarrer sur Android et passer la configuration (choisir un code de verrouillage). "
++		"2. Revenir dans TWRP, Sauvegarde unique, cocher les données, Restaurer, et oui au stockage interne.%s\n",
++		recent.empty() ? "" : " 3. Sous Android, remettre les fichiers du dossier Fichiers-recents-avant-retour de la "
++		"carte dans la mémoire interne (X-plore).");
++	return 0;
 +}
 +
 +static void summary(bool ok, const char* what)
@@ -31661,7 +32719,7 @@ index 0000000..4ff4dcc
 +		gui_print_color("error", "%s : échec (détail juste au-dessus).\n", what);
 +}
 +
-+enum Mode { kBackup, kRestore, kVerify };
++enum Mode { kBackup, kRestore, kVerify, kRollback };
 +
 +static int run(Mode mode)
 +{
@@ -31676,7 +32734,7 @@ index 0000000..4ff4dcc
 +	std::string password = take_password("tw_yj_unique_pass");
 +	std::string confirm = take_password("tw_yj_unique_pass2");
 +	meter_start(0);
-+	if (mode == kRestore && !yj_restore_battery_ok()) {
++	if ((mode == kRestore || mode == kRollback) && !yj_restore_battery_ok()) {
 +		forget_passwords(password, confirm);
 +		meter_detail("Arrêté : batterie trop faible");
 +		DataManager::SetValue("tw_yj_p_eta", "");
@@ -31685,6 +32743,20 @@ index 0000000..4ff4dcc
 +	g_from_kdrive = !backup && DataManager::GetIntValue("tw_yj_unique_kdrive") != 0;
 +	if (g_from_kdrive)
 +		gui_print("Source : la copie rapatriée de kDrive (dossier TWRP-depuis-kDrive de la carte).\n");
++	if (mode == kRollback) {
++		forget_passwords(confirm, confirm);
++		int rc = rollback_run(password);
++		forget_passwords(password, confirm);
++		meter_detail(rc == 0 ? "Terminé" : "Arrêté");
++		if (rc == 0) {
++			DataManager::SetValue("ui_progress", 100);
++			DataManager::SetValue("tw_yj_p_pct", "100 %");
++		}
++		DataManager::SetValue("tw_yj_p_eta", rc == 0 ? "Durée : " + duration_text(mono_now() - g_meter.start) : "");
++		g_cancel = false;
++		yj_unique_info();
++		return rc;
++	}
 +	if (!sd_ready() || (data && !data_precheck(password, confirm, backup, !verify))) {
 +		forget_passwords(password, confirm);
 +		gui_print_color("error", verify ? "Vérification impossible.\n" : "Rien n'a été modifié.\n");
@@ -31740,6 +32812,8 @@ index 0000000..4ff4dcc
 +		} else {
 +			dataOk = backup ? backup_data_run(bjob) : verify ? verify_data_run(rjob) : restore_data_run(rjob);
 +			summary(dataOk, "Données");
++			if (mode == kRestore && dataOk)
++				unlink((rollback_folder() + "/fait.txt").c_str());  // the return is complete
 +		}
 +	}
 +	job_close(bjob);
@@ -31789,12 +32863,17 @@ index 0000000..4ff4dcc
 +{
 +	return run(kVerify);
 +}
++
++int yj_unique_rollback()
++{
++	return run(kRollback);
++}
 diff --git a/yjunique.hpp b/yjunique.hpp
 new file mode 100644
-index 0000000..acc2be2
+index 0000000..7ad4617
 --- /dev/null
 +++ b/yjunique.hpp
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,47 @@
 +/*
 +	yoannjap: single backup kept up to date ("sauvegarde unique").
 +	This file is part of TWRP/TeamWin Recovery Project (GPLv3 or later).
@@ -31818,6 +32897,16 @@ index 0000000..acc2be2
 +// Reads the selected parts of the single backup back from the card and checks
 +// every block and piece (and the code), without writing to the phone.
 +int yj_unique_verify();
++
++// Puts back the system of the backup when the phone runs another one (after an
++// Android update): super, every partition of the slot the backup was made on,
++// the TWRP in use copied there, Data formatted, that slot made active. The
++// whole backup (with the code in tw_yj_unique_pass) is checked first.
++int yj_unique_rollback();
++
++// Formats Data like a factory reset (keys dropped); refused while an Android
++// update is in progress.
++bool yj_format_data();
 +
 +// Asks the running backup or check to stop; the previous app data backup is kept.
 +void yj_unique_cancel();
