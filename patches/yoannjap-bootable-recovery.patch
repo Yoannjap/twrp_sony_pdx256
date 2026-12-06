@@ -117,7 +117,7 @@ index db982c7..ba8ebd1 100644
      shared_libs: [
          "libminuitwrp",
 diff --git a/gui/action.cpp b/gui/action.cpp
-index 31d2c05..00e49c3 100755
+index 31d2c05..88ffaf9 100755
 --- a/gui/action.cpp
 +++ b/gui/action.cpp
 @@ -36,6 +36,7 @@
@@ -167,7 +167,7 @@ index 31d2c05..00e49c3 100755
  		ADD_ACTION(fixpermissions);
  		ADD_ACTION(dd);
  		ADD_ACTION(partitionsd);
-@@ -597,6 +616,246 @@ int GUIAction::reload(std::string arg __unused)
+@@ -597,6 +616,250 @@ int GUIAction::reload(std::string arg __unused)
  	return 0;
  }
  
@@ -181,13 +181,17 @@ index 31d2c05..00e49c3 100755
 +
 +int GUIAction::yjunique(std::string arg)
 +{
-+	// yoannjap: single backup kept up to date ("backup" or "restore")
++	// yoannjap: single backup kept up to date ("backup", "restore" or "verify")
 +	int op_status = 0;
 +	operation_start("Sauvegarde unique");
 +	if (simulate)
 +		simulate_progress_bar();
++	else if (arg == "restore")
++		op_status = yj_unique_restore();
++	else if (arg == "verify")
++		op_status = yj_unique_verify();
 +	else
-+		op_status = (arg == "restore") ? yj_unique_restore() : yj_unique_backup();
++		op_status = yj_unique_backup();
 +	operation_end(op_status);
 +	return 0;
 +}
@@ -414,7 +418,7 @@ index 31d2c05..00e49c3 100755
  int GUIAction::savesettings(std::string arg __unused)
  {
  	DataManager::Flush();
-@@ -647,7 +906,8 @@ int GUIAction::mount(std::string arg)
+@@ -647,7 +910,8 @@ int GUIAction::mount(std::string arg)
  	} else if (!simulate) {
          TWPartition* part = PartitionManager.Find_Partition_By_Path(arg);
          if (part && part->Sony_FBE_Adopted && !part->Is_Decrypted) {
@@ -424,7 +428,7 @@ index 31d2c05..00e49c3 100755
                  gui_err("decrypt_before_mount=Unlock Data before mounting it.");
          } else if (PartitionManager.Mount_By_Path(arg, true)) {
              PartitionManager.Add_MTP_Storage(arg);
-@@ -706,6 +966,16 @@ int GUIAction::copylog(std::string arg __unused)
+@@ -706,6 +970,16 @@ int GUIAction::copylog(std::string arg __unused)
  			TWFunc::copy_kernel_log(curr_storage);
  		if (copy_logcat)
  			TWFunc::copy_logcat(curr_storage);
@@ -594,7 +598,7 @@ index 8bacd8f..1baca32 100755
  	{
  		int lastState;
 diff --git a/gui/gui.cpp b/gui/gui.cpp
-index 354c01b..59f665c 100755
+index 354c01b..81e9425 100755
 --- a/gui/gui.cpp
 +++ b/gui/gui.cpp
 @@ -51,6 +51,7 @@ extern "C"
@@ -615,7 +619,7 @@ index 354c01b..59f665c 100755
  				    PageManager::NotifyTouch(TOUCH_DRAG, x, y) > 0) {
  					state = AS_NO_ACTION;
  				}
-@@ -532,6 +534,11 @@ static void loopTimer(int input_timeout_ms)
+@@ -532,33 +534,50 @@ static void loopTimer(int input_timeout_ms)
  		return;
  	}
  
@@ -627,7 +631,11 @@ index 354c01b..59f665c 100755
  	do
  	{
  		bool got_event = input_handler.processInput(input_timeout_ms); // get inputs but don't send drag notices
-@@ -539,26 +546,34 @@ static void loopTimer(int input_timeout_ms)
++		if (got_event)
++			yj_boost_touch();
++		else
++			yj_boost_tick();
+ 		timespec curTime;
  		clock_gettime(CLOCK_MONOTONIC, &curTime);
  
  		timespec diff = TWFunc::timespec_diff(lastCall, curTime);
@@ -675,7 +683,7 @@ index 354c01b..59f665c 100755
  	} while (1);
  }
  
-@@ -624,11 +639,18 @@ static int runPages(const char *page_name, const int stop_on_page_done)
+@@ -624,11 +643,18 @@ static int runPages(const char *page_name, const int stop_on_page_done)
  			input_timeout_ms = idle_frames > 15 ? 1000 : 0;
  
  #ifndef PRINT_RENDER_TIME
@@ -697,7 +705,7 @@ index 354c01b..59f665c 100755
  #else
  			if (ret > 1)
  			{
-@@ -654,6 +676,7 @@ static int runPages(const char *page_name, const int stop_on_page_done)
+@@ -654,6 +680,7 @@ static int runPages(const char *page_name, const int stop_on_page_done)
  			gForceRender.set_value(0);
  			PageManager::Render();
  			flip();
@@ -2148,10 +2156,10 @@ literal 0
 HcmV?d00001
 
 diff --git a/gui/theme/common/languages/en.xml b/gui/theme/common/languages/en.xml
-index e284006..0865644 100755
+index e284006..4260a8c 100755
 --- a/gui/theme/common/languages/en.xml
 +++ b/gui/theme/common/languages/en.xml
-@@ -776,5 +776,145 @@
+@@ -776,5 +776,152 @@
  		<string name="restore_with_pattern1">Pattern is enabled</string>
  		<string name="restore_with_pattern2">Pattern should be disabled before restore</string>
  		<string name="reboot_after_restore">It is recommended to reboot Android once after first boot.</string>
@@ -2295,10 +2303,17 @@ index e284006..0865644 100755
 +		<string name="yj_safe_l3">stay active: see Kernel and modules for them.</string>
 +		<string name="yj_safe_l4">Next start: normal again by itself.</string>
 +		<string name="yj_safe_swipe">Swipe to restart in safe mode</string>
++		<string name="yj_unique_verify_btn">Check the backup (writes nothing)</string>
++		<string name="yj_unique_confirm_verify">Read the backup back and check it</string>
++		<string name="yj_unique_verify_note">Nothing is written to the phone or the card</string>
++		<string name="yj_unique_swipe_verify">Swipe to check</string>
++		<string name="yj_unique_verifying">Checking the single backup…</string>
++		<string name="yj_unique_verified">Single backup checked</string>
++		<string name="yj_unique_cancel_verify_btn">Stop the check</string>
  	</resources>
  </language>
 diff --git a/gui/theme/common/languages/fr.xml b/gui/theme/common/languages/fr.xml
-index 402ce88..58b1f80 100644
+index 402ce88..246fa7b 100644
 --- a/gui/theme/common/languages/fr.xml
 +++ b/gui/theme/common/languages/fr.xml
 @@ -8,8 +8,8 @@
@@ -2696,7 +2711,7 @@ index 402ce88..58b1f80 100644
          <string name="error_opening_strerr">Erreur d'ouverture: '{1}' ({2})</string>
          <string name="unable_locate_part_backup_name">Impossible de localiser la partition nommée: '{1}'</string>
          <string name="unable_find_part_path">Impossible de trouver la partition pour le chemin '{1}'</string>
-@@ -624,5 +624,299 @@
+@@ -624,5 +624,306 @@
          <string name="no_real_sdcard">Cet appareil n'a pas une vraie carte SD! Abandon!</string>
          <string name="cancel_sideload">Annulation du transfert par ADB...</string>
          <string name="change_fs_err">Erreur lors du changement du système de fichier.</string>
@@ -2994,10 +3009,17 @@ index 402ce88..58b1f80 100644
 +        <string name="yj_safe_l3">restent actifs : voir Noyau et modules pour eux.</string>
 +        <string name="yj_safe_l4">Au démarrage suivant : normal de lui-même.</string>
 +        <string name="yj_safe_swipe">Glisser pour redémarrer en mode sans échec</string>
++        <string name="yj_unique_verify_btn">Vérifier la sauvegarde (n'écrit rien)</string>
++        <string name="yj_unique_confirm_verify">Relire la sauvegarde et la contrôler</string>
++        <string name="yj_unique_verify_note">Rien n'est écrit, ni sur le téléphone ni sur la carte</string>
++        <string name="yj_unique_swipe_verify">Glisser pour vérifier</string>
++        <string name="yj_unique_verifying">Vérification de la sauvegarde unique…</string>
++        <string name="yj_unique_verified">Sauvegarde unique vérifiée</string>
++        <string name="yj_unique_cancel_verify_btn">Arrêter la vérification</string>
      </resources>
  </language>
 diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
-index 99eeef6..437c122 100755
+index 99eeef6..0b82ea8 100755
 --- a/gui/theme/common/portrait.xml
 +++ b/gui/theme/common/portrait.xml
 @@ -9,6 +9,26 @@
@@ -5375,7 +5397,7 @@ index 99eeef6..437c122 100755
  				<condition var1="tw_crypto_pwtype" var2="3"/>
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@restore_pin=Restore While PIN Enabled?}</text>
-@@ -5841,5 +6147,1489 @@
+@@ -5841,5 +6147,1553 @@
  				</actions>
  			</action>
  		</page>
@@ -5486,26 +5508,26 @@ index 99eeef6..437c122 100755
 +
 +			<!-- choices, first one lowest -->
 +			<checkbox>
-+				<placement x="%indent%" y="1320"/>
++				<placement x="%indent%" y="1210"/>
 +				<text>{@yj_u_boot_chk=Boot partitions (boot, vbmeta…)}</text>
 +				<data variable="tw_yj_u_boot" default="1"/>
 +			</checkbox>
 +
 +			<checkbox>
-+				<placement x="%indent%" y="1210"/>
++				<placement x="%indent%" y="1100"/>
 +				<text>{@yj_u_sys_chk=System partitions (system, vendor…)}</text>
 +				<data variable="tw_yj_u_sys" default="1"/>
 +			</checkbox>
 +
 +			<checkbox>
-+				<placement x="%indent%" y="1100"/>
++				<placement x="%indent%" y="990"/>
 +				<text>{@yj_u_data_chk=App data and settings (encrypted)}</text>
 +				<data variable="tw_yj_u_data" default="1"/>
 +			</checkbox>
 +
 +			<button style="main_button_half_height">
 +				<condition var1="tw_yj_u_data" var2="1"/>
-+				<placement x="%center_x%" y="1500"/>
++				<placement x="%center_x%" y="1408"/>
 +				<text>{@yj_unique_update_btn=Update the backup}</text>
 +				<actions>
 +					<action function="set">tw_yj_unique_mode=backup</action>
@@ -5515,7 +5537,7 @@ index 99eeef6..437c122 100755
 +
 +			<button style="main_button_half_height">
 +				<condition var1="tw_yj_u_data" op="!=" var2="1"/>
-+				<placement x="%center_x%" y="1500"/>
++				<placement x="%center_x%" y="1408"/>
 +				<text>{@yj_unique_update_btn=Update the backup}</text>
 +				<actions>
 +					<action function="set">tw_yj_unique_mode=backup</action>
@@ -5526,7 +5548,7 @@ index 99eeef6..437c122 100755
 +
 +			<button style="main_button_half_height">
 +				<condition var1="tw_yj_u_data" var2="1"/>
-+				<placement x="%indent%" y="1500"/>
++				<placement x="%indent%" y="1408"/>
 +				<text>{@yj_unique_restore_btn=Restore…}</text>
 +				<actions>
 +					<action function="set">tw_yj_unique_mode=restore</action>
@@ -5536,10 +5558,34 @@ index 99eeef6..437c122 100755
 +
 +			<button style="main_button_half_height">
 +				<condition var1="tw_yj_u_data" op="!=" var2="1"/>
-+				<placement x="%indent%" y="1500"/>
++				<placement x="%indent%" y="1408"/>
 +				<text>{@yj_unique_restore_btn=Restore…}</text>
 +				<actions>
 +					<action function="set">tw_yj_unique_mode=restore</action>
++					<action function="set">tw_yj_u_media=0</action>
++					<action function="page">yj_unique_confirm</action>
++				</actions>
++			</button>
++
++			<button style="main_button_half_height_full_width">
++				<condition var1="tw_yj_u_data" var2="1"/>
++				<placement x="%indent%" y="1600"/>
++				<text>{@yj_unique_verify_btn=Check the backup (writes nothing)}</text>
++				<help key="yj_unique_verify_btn" title="{@yj_unique_verify_btn=Check the backup (writes nothing)}"/>
++				<actions>
++					<action function="set">tw_yj_unique_mode=verify</action>
++					<action function="set">tw_yj_u_media=1</action>
++					<action function="page">yj_unique_pass</action>
++				</actions>
++			</button>
++
++			<button style="main_button_half_height_full_width">
++				<condition var1="tw_yj_u_data" op="!=" var2="1"/>
++				<placement x="%indent%" y="1600"/>
++				<text>{@yj_unique_verify_btn=Check the backup (writes nothing)}</text>
++				<help key="yj_unique_verify_btn" title="{@yj_unique_verify_btn=Check the backup (writes nothing)}"/>
++				<actions>
++					<action function="set">tw_yj_unique_mode=verify</action>
 +					<action function="set">tw_yj_u_media=0</action>
 +					<action function="page">yj_unique_confirm</action>
 +				</actions>
@@ -5760,6 +5806,18 @@ index 99eeef6..437c122 100755
 +				<text>{@yj_unique_confirm_restore=Put the phone back as in the backup}</text>
 +			</text>
 +
++			<text style="header_m">
++				<condition var1="tw_yj_unique_mode" var2="verify"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<text>{@yj_unique_confirm_verify=Read the backup back and check it}</text>
++			</text>
++
++			<text style="text_m">
++				<condition var1="tw_yj_unique_mode" var2="verify"/>
++				<placement x="%col1_x_left%" y="1540"/>
++				<text>{@yj_unique_verify_note=Nothing is written to the phone or the card}</text>
++			</text>
++
 +			<text style="text_m">
 +				<condition var1="tw_yj_u_boot" var2="1"/>
 +				<placement x="%col1_x_left%" y="1440"/>
@@ -5818,6 +5876,27 @@ index 99eeef6..437c122 100755
 +			</slider>
 +
 +			<slider>
++				<condition var1="tw_yj_unique_mode" var2="verify"/>
++				<text>{@yj_unique_swipe_verify=Swipe to check}</text>
++				<actions>
++					<action function="set">tw_back=yj_unique</action>
++					<action function="set">tw_action=yjunique</action>
++					<action function="set">tw_action_param=verify</action>
++					<action function="set">tw_has_action2=0</action>
++					<action function="set">tw_has_cancel=0</action>
++					<action function="set">tw_yj_p_pct=</action>
++					<action function="set">tw_yj_p_amount=</action>
++					<action function="set">tw_yj_p_detail=</action>
++					<action function="set">tw_yj_p_eta=</action>
++					<action function="set">tw_action_text1={@yj_unique_verifying=Checking the single backup…}</action>
++					<action function="set">tw_action_text2=</action>
++					<action function="set">tw_complete_text1={@yj_unique_verified=Single backup checked}</action>
++					<action function="set">tw_show_reboot=1</action>
++					<action function="page">yj_unique_run</action>
++				</actions>
++			</slider>
++
++			<slider>
 +				<condition var1="tw_yj_unique_mode" var2="restore"/>
 +				<text>{@yj_unique_swipe_restore=Swipe to restore}</text>
 +				<actions>
@@ -5867,6 +5946,13 @@ index 99eeef6..437c122 100755
 +				<placement x="%center_x%" y="%row21a_y%"/>
 +				<text>{@yj_unique_cancel_btn=Cancel the backup}</text>
 +				<help key="yj_unique_cancel_btn" title="{@yj_unique_cancel_btn=Cancel the backup}"/>
++				<action function="yjuniquecancel"/>
++			</button>
++
++			<button style="main_button_half_height">
++				<condition var1="tw_yj_unique_mode" var2="verify"/>
++				<placement x="%center_x%" y="%row21a_y%"/>
++				<text>{@yj_unique_cancel_verify_btn=Stop the check}</text>
 +				<action function="yjuniquecancel"/>
 +			</button>
 +
@@ -6867,10 +6953,10 @@ index 99eeef6..437c122 100755
  </recovery>
 diff --git a/gui/theme/portrait_hdpi/help.xml b/gui/theme/portrait_hdpi/help.xml
 new file mode 100644
-index 0000000..5073495
+index 0000000..3af6975
 --- /dev/null
 +++ b/gui/theme/portrait_hdpi/help.xml
-@@ -0,0 +1,888 @@
+@@ -0,0 +1,899 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- Aide de TWRP yoannjap : appui long sur un élément. Clé = identifiant du libellé.
 +     Une clé peut en regrouper plusieurs (séparées par des virgules).
@@ -7720,6 +7806,17 @@ index 0000000..5073495
 +Restauration :
 +• Oui : vos fichiers personnels sont remis comme dans la sauvegarde ; les fichiers plus récents qui n'y sont pas (une photo prise depuis) sont gardés, jamais effacés ;
 +• Non : seuls le système, les applis et leurs données sont remis ; vos fichiers personnels ne sont pas touchés.
++</item>
++
++<item key="yj_unique_verify_btn,yj_unique_cancel_verify_btn">
++« Vérifier la sauvegarde » relit toute la Sauvegarde unique sur la carte, sans rien écrire nulle part :
++• partitions : chaque bloc de 4 Mo est comparé à son empreinte SHA-256 notée au moment de la sauvegarde ;
++• données (stockage interne compris) : chaque morceau est déchiffré et son sceau AES-256-GCM contrôlé, ce qui prouve aussi que le code est le bon ;
++• chaque fichier de l'index doit avoir tous ses morceaux.
++
++C'est exactement le contrôle qu'une restauration fait avant d'écrire quoi que ce soit. Si tout est bon, la sauvegarde peut être remise. Sinon, la refaire tant que le téléphone marche.
++
++Les données ne sont pas déchiffrées sur le téléphone : la mémoire interne n'a pas besoin d'être déverrouillée. Il faut relire toute la sauvegarde : le temps restant s'affiche sous la barre. « Arrêter la vérification » l'interrompt sans conséquence.
 +</item>
 +
 +<item key="yj_unique_cancel_btn,page:yj_unique_run,page:yj_unique_end">
@@ -25511,7 +25608,7 @@ index 0000000..5e1a5c5
 +
 +#endif // _YOANNJAP_GUI_HEADER
 diff --git a/minuitwrp/events.cpp b/minuitwrp/events.cpp
-index e497df6..705067d 100644
+index e497df6..51b05b2 100644
 --- a/minuitwrp/events.cpp
 +++ b/minuitwrp/events.cpp
 @@ -14,6 +14,7 @@
@@ -25551,7 +25648,7 @@ index e497df6..705067d 100644
  }
  
  #ifndef TW_NO_HAPTICS
-@@ -182,11 +188,69 @@ int vibrate(int timeout_ms)
+@@ -182,11 +188,100 @@ int vibrate(int timeout_ms)
          write_to_file(VIBRATOR_TIMEOUT_FILE, tout);
      }
  #else
@@ -25560,11 +25657,12 @@ index e497df6..705067d 100644
 -        write_to_file(LEDS_HAPTICS_ACTIVATE_FILE, "1");
 -    } else
 -        write_to_file(VIBRATOR_TIMEOUT_FILE, tout);
-+    // yoannjap: a force-feedback input device first (haptic drivers of recent
-+    // phones), then the LED-class vibrator, then timed_output. What works and
-+    // what fails is written once to the log.
++    // yoannjap: a force-feedback input device first (qcom-hv-haptics on the
++    // Xperia 1 VII: constant effects and a gain), then the LED-class vibrator,
++    // then timed_output. What works and what fails is written once to the log.
 +    static int ff_fd = -2;
 +    static int ff_id = -1;
++    static int ff_type = FF_CONSTANT;
 +    static bool told = false;
 +    if (ff_fd == -2) {
 +        ff_fd = -1;
@@ -25574,19 +25672,38 @@ index e497df6..705067d 100644
 +            if (strncmp(de->d_name, "event", 5) != 0)
 +                continue;
 +            std::string path = std::string("/dev/input/") + de->d_name;
-+            int fd = open(path.c_str(), O_RDWR | O_CLOEXEC);
++            int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC);
 +            if (fd < 0)
 +                continue;
 +            unsigned long ffbits[(FF_MAX + 8 * sizeof(long)) / (8 * sizeof(long))] = {0};
-+            if (ioctl(fd, EVIOCGBIT(EV_FF, sizeof(ffbits)), ffbits) >= 0 &&
-+                ((ffbits[FF_RUMBLE / (8 * sizeof(long))] >> (FF_RUMBLE % (8 * sizeof(long)))) & 1)) {
-+                char name[80] = "?";
-+                ioctl(fd, EVIOCGNAME(sizeof(name)), name);
-+                LOGI("vibreur : retour de force par %s (%s)\n", path.c_str(), name);
-+                ff_fd = fd;
-+            } else {
-+                close(fd);
++            const size_t lb = 8 * sizeof(long);
++            bool constant = false, rumble = false;
++            if (ioctl(fd, EVIOCGBIT(EV_FF, sizeof(ffbits)), ffbits) >= 0) {
++                constant = (ffbits[FF_CONSTANT / lb] >> (FF_CONSTANT % lb)) & 1;
++                rumble = (ffbits[FF_RUMBLE / lb] >> (FF_RUMBLE % lb)) & 1;
 +            }
++            close(fd);
++            if (!constant && !rumble)
++                continue;
++            char name[80] = "?";
++            fd = open(path.c_str(), O_RDWR | O_CLOEXEC);
++            if (fd < 0) {
++                LOGI("vibreur : %s trouvé mais ouverture en écriture refusée (errno %d)\n", path.c_str(), errno);
++                continue;
++            }
++            ioctl(fd, EVIOCGNAME(sizeof(name)), name);
++            ff_type = constant ? FF_CONSTANT : FF_RUMBLE;
++            LOGI("vibreur : retour de force par %s (%s, effet %s)\n", path.c_str(), name,
++                constant ? "constant" : "rumble");
++            // moderate strength: about 60 % of the driver's maximum
++            struct input_event gain;
++            memset(&gain, 0, sizeof(gain));
++            gain.type = EV_FF;
++            gain.code = FF_GAIN;
++            gain.value = 0x4CCC;
++            if (write(fd, &gain, sizeof(gain)) != (ssize_t)sizeof(gain))
++                LOGI("vibreur : réglage de la force refusé (errno %d)\n", errno);
++            ff_fd = fd;
 +        }
 +        if (dir)
 +            closedir(dir);
@@ -25594,9 +25711,12 @@ index e497df6..705067d 100644
 +    if (ff_fd >= 0) {
 +        struct ff_effect effect;
 +        memset(&effect, 0, sizeof(effect));
-+        effect.type = FF_RUMBLE;
++        effect.type = (unsigned short)ff_type;
 +        effect.id = ff_id;
-+        effect.u.rumble.strong_magnitude = 0xC000;
++        if (ff_type == FF_CONSTANT)
++            effect.u.constant.level = 0x7fff;
++        else
++            effect.u.rumble.strong_magnitude = 0xC000;
 +        effect.replay.length = (unsigned short)timeout_ms;
 +        if (ioctl(ff_fd, EVIOCSFF, &effect) == 0) {
 +            ff_id = effect.id;
@@ -25605,8 +25725,14 @@ index e497df6..705067d 100644
 +            play.type = EV_FF;
 +            play.code = (unsigned short)ff_id;
 +            play.value = 1;
-+            if (write(ff_fd, &play, sizeof(play)) == (ssize_t)sizeof(play))
++            if (write(ff_fd, &play, sizeof(play)) == (ssize_t)sizeof(play)) {
++                if (!told)
++                    LOGI("vibreur : effet joué (%d ms)\n", timeout_ms);
++                told = true;
 +                return 0;
++            }
++        } else {
++            ff_id = -1;
 +        }
 +        if (!told)
 +            LOGI("vibreur : retour de force refusé (errno %d), essai par /sys/class/leds\n", errno);
@@ -25617,10 +25743,12 @@ index e497df6..705067d 100644
 +        if (!told)
 +            LOGI("vibreur : /sys/class/leds/vibrator (duration %s, activate %s, errno %d)\n",
 +                a == 0 ? "ok" : "refusé", b == 0 ? "ok" : "refusé", errno);
-+    } else {
++    } else if (access(VIBRATOR_TIMEOUT_FILE, F_OK) == 0) {
 +        int c = write_to_file(VIBRATOR_TIMEOUT_FILE, tout);
 +        if (!told)
-+            LOGI("vibreur : aucun pilote de vibration trouvé (timed_output %s)\n", c == 0 ? "ok" : "absent");
++            LOGI("vibreur : timed_output (%s)\n", c == 0 ? "ok" : "refusé");
++    } else if (!told) {
++        LOGI("vibreur : aucun pilote de vibration trouvé\n");
 +    }
 +    told = true;
  #endif
@@ -26054,10 +26182,10 @@ index 95200c2..c2b14c0 100644
  	TWFunc::Update_Intent_File(startup.Get_Intent());
 diff --git a/yjjournal.cpp b/yjjournal.cpp
 new file mode 100644
-index 0000000..899fdee
+index 0000000..b7aa00c
 --- /dev/null
 +++ b/yjjournal.cpp
-@@ -0,0 +1,397 @@
+@@ -0,0 +1,505 @@
 +/*
 +	yoannjap: startup journal and watchdog for TWRP on the Xperia 1 VII.
 +
@@ -26273,6 +26401,9 @@ index 0000000..899fdee
 +static std::atomic<long long> g_frame_us(0);
 +static std::atomic<long> g_frame_max_us(0);
 +static std::atomic<long> g_frames_slow(0);
++static std::atomic<long> g_frames_boost(0);
++static std::atomic<long long> g_frame_boost_us(0);
++static std::atomic<bool> g_boost_on(false);
 +
 +void yj_note_frame(long us)
 +{
@@ -26280,6 +26411,10 @@ index 0000000..899fdee
 +	g_frame_us += us;
 +	if (us > 33333)
 +		g_frames_slow++;
++	if (g_boost_on.load()) {
++		g_frames_boost++;
++		g_frame_boost_us += us;
++	}
 +	long seen = g_frame_max_us.load();
 +	while (us > seen && !g_frame_max_us.compare_exchange_weak(seen, us)) {
 +	}
@@ -26299,6 +26434,102 @@ index 0000000..899fdee
 +	while (n > 0 && (buf[n - 1] == '\n' || buf[n - 1] == ' '))
 +		buf[--n] = 0;
 +	return buf;
++}
++
++// Frequency floor while the screen is in use. Recovery has no touch boost:
++// the cores stay near their lowest frequency (384 MHz measured) and one frame
++// took 120 ms to draw. From a touch or a key until 1.5 s after the last one,
++// each cpufreq policy gets a floor at a little over half of its highest
++// frequency; the usual floor comes back afterwards, so nothing changes while
++// the phone sits idle or works on a backup with the screen untouched.
++struct BoostPolicy {
++	std::string minPath;
++	std::string normal;
++	std::string floor;
++};
++static std::vector<BoostPolicy> g_boost;
++static bool g_boost_ready = false;
++static long long g_boost_last = 0;
++static std::string g_boost_text;
++
++static bool write_small(const std::string& path, const std::string& value)
++{
++	int fd = open(path.c_str(), O_WRONLY | O_TRUNC | O_CLOEXEC);
++	if (fd < 0)
++		return false;
++	bool ok = write(fd, value.c_str(), value.size()) == (ssize_t)value.size();
++	close(fd);
++	return ok;
++}
++
++#ifndef YJ_CPUFREQ_BASE
++#define YJ_CPUFREQ_BASE "/sys/devices/system/cpu/cpufreq"
++#endif
++
++static void boost_init()
++{
++	g_boost_ready = true;
++	const char* base = YJ_CPUFREQ_BASE;
++	DIR* d = opendir(base);
++	std::vector<std::string> names;
++	if (d) {
++		struct dirent* e;
++		while ((e = readdir(d)) != NULL)
++			if (strncmp(e->d_name, "policy", 6) == 0)
++				names.push_back(e->d_name);
++		closedir(d);
++	}
++	std::sort(names.begin(), names.end());
++	for (const std::string& n : names) {
++		std::string p = std::string(base) + "/" + n + "/";
++		long top = atol(read_small(p + "cpuinfo_max_freq").c_str());
++		std::string normal = read_small(p + "scaling_min_freq");
++		if (top <= 0 || normal == "?")
++			continue;
++		long want = top * 55 / 100, pick = 0;
++		std::string avail = read_small(p + "scaling_available_frequencies");
++		const char* c = avail.c_str();
++		while (*c) {
++			char* end;
++			long f = strtol(c, &end, 10);
++			if (end == c)
++				break;
++			if (f >= want && (pick == 0 || f < pick))
++				pick = f;
++			c = end;
++		}
++		if (pick == 0)
++			pick = want;
++		if (pick <= atol(normal.c_str()))
++			continue;
++		g_boost.push_back({ p + "scaling_min_freq", normal, std::to_string(pick) });
++		g_boost_text += n + " : plancher " + std::to_string(pick) + " kHz pendant l'usage (sinon " + normal + ")\n";
++	}
++	if (g_boost.empty())
++		g_boost_text = "aucun plancher de frequence possible\n";
++}
++
++void yj_boost_touch()
++{
++	g_boost_last = now_ms();
++	if (g_boost_on.load())
++		return;
++	if (!g_boost_ready)
++		boost_init();
++	bool any = false;
++	for (const BoostPolicy& b : g_boost)
++		any = write_small(b.minPath, b.floor) || any;
++	if (any)
++		g_boost_on = true;
++}
++
++void yj_boost_tick()
++{
++	if (!g_boost_on.load() || now_ms() - g_boost_last < 1500)
++		return;
++	for (const BoostPolicy& b : g_boost)
++		write_small(b.minPath, b.normal);
++	g_boost_on = false;
 +}
 +
 +// Processor cores and frequencies, and how long frames took to draw: the
@@ -26335,6 +26566,11 @@ index 0000000..899fdee
 +		frames, frames ? g_frame_us.load() / frames / 1000 : 0LL,
 +		g_frame_max_us.load() / 1000, g_frames_slow.load());
 +	text += line;
++	long boosted = g_frames_boost.load();
++	snprintf(line, sizeof(line), "dont pendant l'usage (plancher de frequence) : %ld, moyenne %lld ms\n",
++		boosted, boosted ? g_frame_boost_us.load() / boosted / 1000 : 0LL);
++	text += line;
++	text += g_boost_text;
 +	write_all(out, text.c_str(), text.size());
 +}
 +
@@ -26457,10 +26693,10 @@ index 0000000..899fdee
 +}
 diff --git a/yjjournal.hpp b/yjjournal.hpp
 new file mode 100644
-index 0000000..691bf38
+index 0000000..931f921
 --- /dev/null
 +++ b/yjjournal.hpp
-@@ -0,0 +1,41 @@
+@@ -0,0 +1,46 @@
 +/*
 +	yoannjap: startup journal and watchdog for TWRP on the Xperia 1 VII.
 +	This file is part of TWRP/TeamWin Recovery Project (GPLv3 or later).
@@ -26500,6 +26736,11 @@ index 0000000..691bf38
 +// Time spent drawing one frame (render + flip), for the speed figures that the
 +// journal gives with the processor frequencies.
 +void yj_note_frame(long microseconds);
++
++// A touch or a key: raises the processor frequency floor until 1.5 s after the
++// last one (yj_boost_tick, called from the interface loop, puts it back).
++void yj_boost_touch();
++void yj_boost_tick();
 +
 +#endif
 diff --git a/yjkernel.cpp b/yjkernel.cpp
@@ -27735,10 +27976,10 @@ index 0000000..b27e9d2
 +#endif
 diff --git a/yjunique.cpp b/yjunique.cpp
 new file mode 100644
-index 0000000..1592a56
+index 0000000..65d2135
 --- /dev/null
 +++ b/yjunique.cpp
-@@ -0,0 +1,2111 @@
+@@ -0,0 +1,2232 @@
 +/*
 +	yoannjap: single backup kept up to date ("sauvegarde unique").
 +
@@ -27754,6 +27995,8 @@ index 0000000..1592a56
 +	- Progress: percentage, amount done out of the total, current step and the
 +	  time left, refreshed four times a second; a backup can be cancelled and
 +	  then leaves the previous app data backup untouched.
++	- Check: reads everything back (block sums of the images, every sealed
++	  piece of the app data) like a restore does first, without writing.
 +	  The key comes from a dedicated password (PBKDF2-HMAC-SHA256, 600 000
 +	  rounds); neither the key nor the password is ever stored.
 +
@@ -28383,6 +28626,10 @@ index 0000000..1592a56
 +	std::vector<unsigned char> buf(kImageBlock);
 +	bool ok = true;
 +	for (uint64_t i = 0; ok && i < sums.size(); i++) {
++		if (cancelled()) {
++			close(fd);
++			return false;
++		}
 +		uint64_t off = i * kImageBlock;
 +		size_t n = (size_t)std::min<uint64_t>(kImageBlock, size - off);
 +		unsigned char digest[SHA256_DIGEST_LENGTH];
@@ -28395,8 +28642,6 @@ index 0000000..1592a56
 +		meter_advance(n);
 +	}
 +	close(fd);
-+	if (!ok)
-+		gui_print_color("error", "  La sauvegarde est abîmée : rien n'a été écrit.\n");
 +	return ok;
 +}
 +
@@ -28412,6 +28657,64 @@ index 0000000..1592a56
 +			total += 2 * (uint64_t)st.st_size;
 +	}
 +	return total;
++}
++
++// Bytes read by a check of the partitions: each image once.
++static uint64_t verify_partitions_work(bool boot, bool system)
++{
++	return restore_partitions_work(boot, system) / 2;
++}
++
++// Reads every image back and compares each 4 MiB block with its recorded
++// SHA-256, as a restore does first, but writes nothing to the phone.
++static bool verify_partitions(bool boot, bool system)
++{
++	std::string folder = partitions_folder();
++	std::string info;
++	if (!read_text_file(folder + "/sauvegarde_unique.info", info)) {
++		gui_print_color("error", "Aucune sauvegarde unique de partitions sur la carte.\n");
++		return false;
++	}
++	std::string slot = value_of(info, "slot");
++	if (!slot.empty() && slot != PartitionManager.Get_Active_Slot_Suffix())
++		gui_print_color("warning", "Sauvegarde faite sur le slot %s, téléphone sur le slot %s : elle ne pourra être "
++			"remise qu'après retour sur le slot %s.\n", slot.c_str(), PartitionManager.Get_Active_Slot_Suffix().c_str(),
++			slot.c_str());
++	bool ok = true;
++	int good = 0, missing = 0;
++	for (TWPartition* p : selected_partitions(boot, system)) {
++		if (cancelled())
++			return false;
++		std::string file = folder + "/" + p->Get_Backup_Name() + ".emmc.win";
++		std::string what = "Partition " + p->Get_Backup_Name();
++		struct stat st;
++		if (stat(file.c_str(), &st) != 0) {
++			missing++;
++			continue;
++		}
++		uint64_t size = (uint64_t)st.st_size;
++		if (access((file + ".encours").c_str(), F_OK) == 0) {
++			gui_print_color("error", "  %s : sauvegarde interrompue, à refaire avant de pouvoir la remettre.\n",
++				p->Get_Backup_Name().c_str());
++			meter_drop(size);
++			ok = false;
++			continue;
++		}
++		if (verify_image(file, size, what)) {
++			good++;
++		} else if (!cancelled()) {
++			gui_print_color("error", "  %s : abîmée.\n", p->Get_Backup_Name().c_str());
++			ok = false;
++		}
++	}
++	if (cancelled())
++		return false;
++	gui_print("Partitions : %d intacte%s", good, good > 1 ? "s" : "");
++	if (missing)
++		gui_print(", %d absente%s de la sauvegarde (jamais sauvegardée%s)", missing, missing > 1 ? "s" : "",
++			missing > 1 ? "s" : "");
++	gui_print(".\n");
++	return ok;
 +}
 +
 +static bool restore_partitions(bool boot, bool system)
@@ -28446,6 +28749,7 @@ index 0000000..1592a56
 +			continue;
 +		}
 +		if (!verify_image(file, size, what)) {
++			gui_print_color("error", "  La sauvegarde est abîmée : rien n'a été écrit.\n");
 +			meter_drop(size);
 +			ok = false;
 +			continue;
@@ -29260,7 +29564,7 @@ index 0000000..1592a56
 +
 +// Checks done before anything is written: a wrong or missing code, or data
 +// still locked, stop the whole run with one clear message.
-+static bool data_precheck(std::string& password, std::string& confirm, bool backup)
++static bool data_precheck(std::string& password, std::string& confirm, bool backup, bool needData)
 +{
 +	bool fresh = access((data_folder() + "/donnees.entete").c_str(), F_OK) != 0;
 +	const char* problem = NULL;
@@ -29275,7 +29579,7 @@ index 0000000..1592a56
 +		forget_passwords(password, confirm);
 +		return false;
 +	}
-+	if (!data_ready()) {
++	if (needData && !data_ready()) {
 +		forget_passwords(password, confirm);
 +		return false;
 +	}
@@ -29563,6 +29867,7 @@ index 0000000..1592a56
 +	std::vector<std::pair<Loc, std::string>> needed;  // pieces to verify, in pack order
 +	uint64_t verifyWork = 0, writeWork = 0;
 +	bool hasMedia = false;
++	bool verifyOnly = false;  // check of the backup: nothing is written to the phone
 +};
 +
 +static void job_close(RestoreJob& job)
@@ -29613,7 +29918,8 @@ index 0000000..1592a56
 +		return false;
 +	}
 +	if (g_media && !job.hasMedia)
-+		gui_print_color("warning", "Cette sauvegarde ne contient pas le stockage interne : seules les applis et "
++		gui_print_color("warning", job.verifyOnly ? "Cette sauvegarde ne contient pas le stockage interne.\n"
++			: "Cette sauvegarde ne contient pas le stockage interne : seules les applis et "
 +			"leurs données seront remises.\n");
 +	std::set<std::string> seen;
 +	for (const Entry& e : job.entries) {
@@ -29627,6 +29933,8 @@ index 0000000..1592a56
 +			}
 +		}
 +		// what will be written back: files that differ from the phone
++		if (job.verifyOnly)
++			continue;
 +		job.writeWork += 4096;
 +		if (e.type == 'f') {
 +			struct stat ds;
@@ -29642,26 +29950,58 @@ index 0000000..1592a56
 +	return true;
 +}
 +
-+static bool restore_data_run(RestoreJob& job)
++// Reads every piece the job needs back from the card and authenticates it
++// (AES-256-GCM): a damaged or altered piece, or a wrong code, is found here.
++static bool verify_pieces(RestoreJob& job)
 +{
 +	Store& s = job.s;
 +	bool ok = true;
-+	// Every piece is read back and authenticated before /data is touched.
 +	gui_print("Données : vérification de la sauvegarde…\n");
-+	{
-+		std::vector<unsigned char> piece;
-+		uint64_t checked = 0;
-+		for (size_t i = 0; ok && i < job.needed.size(); i++) {
-+			ok = load_piece(s, job.needed[i].second, piece);
-+			checked += job.needed[i].first.len;
-+			g_meter.detail = "Vérification de la sauvegarde : " + human(checked) + " / " + human(job.verifyWork);
-+			meter_advance(job.needed[i].first.len);
-+		}
-+		if (!ok) {
-+			gui_print_color("error", "La sauvegarde des données est abîmée : rien n'a été modifié.\n");
-+			job_close(job);
++	std::vector<unsigned char> piece;
++	uint64_t checked = 0;
++	for (size_t i = 0; ok && i < job.needed.size(); i++) {
++		if (cancelled())
 +			return false;
-+		}
++		ok = load_piece(s, job.needed[i].second, piece);
++		checked += job.needed[i].first.len;
++		g_meter.detail = "Vérification de la sauvegarde : " + human(checked) + " / " + human(job.verifyWork);
++		meter_advance(job.needed[i].first.len);
++	}
++	if (!piece.empty())
++		OPENSSL_cleanse(piece.data(), piece.size());
++	return ok;
++}
++
++static bool verify_data_run(RestoreJob& job)
++{
++	bool ok = verify_pieces(job);
++	if (cancelled()) {
++		job_close(job);
++		return false;
++	}
++	if (ok) {
++		uint64_t files = 0;
++		for (const Entry& e : job.entries)
++			if (restored(e) && e.type == 'f')
++				files++;
++		gui_print("Données : %llu fichiers, %llu éléments au total, %s vérifiés, état du %s.\n",
++			(unsigned long long)files, (unsigned long long)job.entries.size(), human(job.verifyWork).c_str(),
++			job.date.c_str());
++	} else {
++		gui_print_color("error", "La sauvegarde des données est abîmée : une restauration serait refusée.\n");
++	}
++	job_close(job);
++	return ok;
++}
++
++static bool restore_data_run(RestoreJob& job)
++{
++	Store& s = job.s;
++	// Every piece is read back and authenticated before /data is touched.
++	if (!verify_pieces(job)) {
++		gui_print_color("error", "La sauvegarde des données est abîmée : rien n'a été modifié.\n");
++		job_close(job);
++		return false;
 +	}
 +	gui_print("Données : état du %s.\n", job.date.c_str());
 +
@@ -29763,25 +30103,33 @@ index 0000000..1592a56
 +		gui_print_color("error", "%s : échec (détail juste au-dessus).\n", what);
 +}
 +
-+static int run(bool backup)
++enum Mode { kBackup, kRestore, kVerify };
++
++static int run(Mode mode)
 +{
++	const bool backup = mode == kBackup, verify = mode == kVerify;
 +	bool boot = DataManager::GetIntValue("tw_yj_u_boot") != 0;
 +	bool system = DataManager::GetIntValue("tw_yj_u_sys") != 0;
 +	bool data = DataManager::GetIntValue("tw_yj_u_data") != 0;
-+	g_media = data && DataManager::GetIntValue("tw_yj_u_media") != 0;
++	// a check looks at everything the backup holds, internal storage included
++	g_media = data && (verify || DataManager::GetIntValue("tw_yj_u_media") != 0);
 +	g_cancel = false;
 +	std::string password = take_password("tw_yj_unique_pass");
 +	std::string confirm = take_password("tw_yj_unique_pass2");
 +	meter_start(0);
-+	if (!sd_ready() || (data && !data_precheck(password, confirm, backup))) {
++	if (!sd_ready() || (data && !data_precheck(password, confirm, backup, !verify))) {
 +		forget_passwords(password, confirm);
-+		gui_print_color("error", "Rien n'a été modifié.\n");
++		gui_print_color("error", verify ? "Vérification impossible.\n" : "Rien n'a été modifié.\n");
 +		return 1;
 +	}
 +	bool partsOk = true, dataOk = true, dataReady = true;
 +	DataJob bjob;
 +	RestoreJob rjob;
-+	uint64_t partsWork = (boot || system) ? (backup ? partitions_work(boot, system) : restore_partitions_work(boot, system)) : 0;
++	rjob.verifyOnly = verify;
++	uint64_t partsWork = 0;
++	if (boot || system)
++		partsWork = backup ? partitions_work(boot, system) : verify ? verify_partitions_work(boot, system)
++			: restore_partitions_work(boot, system);
 +	meter_add_total(partsWork);
 +	if (data) {
 +		dataReady = backup ? backup_data_prepare(password, confirm, bjob) : restore_data_prepare(password, confirm, rjob);
@@ -29789,12 +30137,12 @@ index 0000000..1592a56
 +			// wrong code, card full, damaged backup, cancelled: stop before anything is written
 +			forget_passwords(password, confirm);
 +			if (cancelled()) {
-+				gui_print_color("warning", "Sauvegarde annulée : rien n'a été modifié.\n");
-+				meter_detail("Sauvegarde annulée");
++				gui_print_color("warning", verify ? "Vérification annulée.\n" : "Sauvegarde annulée : rien n'a été modifié.\n");
++				meter_detail(verify ? "Vérification annulée" : "Sauvegarde annulée");
 +				DataManager::SetValue("tw_yj_p_eta", "");
 +			} else {
-+				gui_print_color("error", "Rien n'a été modifié.\n");
-+				meter_detail("Arrêté : rien n'a été modifié");
++				gui_print_color("error", verify ? "Vérification impossible.\n" : "Rien n'a été modifié.\n");
++				meter_detail(verify ? "Arrêté" : "Arrêté : rien n'a été modifié");
 +				DataManager::SetValue("tw_yj_p_eta", "");
 +			}
 +			g_cancel = false;
@@ -29804,16 +30152,19 @@ index 0000000..1592a56
 +	}
 +	forget_passwords(password, confirm);
 +	if ((boot || system) && !cancelled()) {
-+		partsOk = backup ? backup_partitions(boot, system) : restore_partitions(boot, system);
++		partsOk = backup ? backup_partitions(boot, system) : verify ? verify_partitions(boot, system)
++			: restore_partitions(boot, system);
 +		summary(partsOk, "Partitions");
 +	}
 +	if (data) {
 +		if (cancelled()) {
 +			job_close(bjob);
++			job_close(rjob);
 +			dataOk = false;
-+			gui_print_color("warning", "Données : sauvegarde précédente conservée telle quelle.\n");
++			if (backup)
++				gui_print_color("warning", "Données : sauvegarde précédente conservée telle quelle.\n");
 +		} else {
-+			dataOk = backup ? backup_data_run(bjob) : restore_data_run(rjob);
++			dataOk = backup ? backup_data_run(bjob) : verify ? verify_data_run(rjob) : restore_data_run(rjob);
 +			summary(dataOk, "Données");
 +		}
 +	}
@@ -29821,10 +30172,16 @@ index 0000000..1592a56
 +	job_close(rjob);
 +	sync();
 +	if (cancelled()) {
-+		gui_print_color("warning", "Sauvegarde annulée.\n");
-+		meter_detail("Sauvegarde annulée");
++		gui_print_color("warning", verify ? "Vérification annulée.\n" : "Sauvegarde annulée.\n");
++		meter_detail(verify ? "Vérification annulée" : "Sauvegarde annulée");
 +		DataManager::SetValue("tw_yj_p_eta", "");
 +	} else {
++		if (verify && partsOk && dataOk)
++			gui_print_color("highlight", "La sauvegarde est complète et intacte, et ce code l'ouvre : elle peut être "
++				"remise.\n");
++		else if (verify)
++			gui_print_color("error", "La sauvegarde a un défaut (détail plus haut) : la refaire avant d'en avoir "
++				"besoin.\n");
 +		meter_detail(partsOk && dataOk ? "Terminé" : "Terminé avec des erreurs");
 +		DataManager::SetValue("ui_progress", 100);
 +		DataManager::SetValue("tw_yj_p_pct", "100 %");
@@ -29843,19 +30200,24 @@ index 0000000..1592a56
 +
 +int yj_unique_backup()
 +{
-+	return run(true);
++	return run(kBackup);
 +}
 +
 +int yj_unique_restore()
 +{
-+	return run(false);
++	return run(kRestore);
++}
++
++int yj_unique_verify()
++{
++	return run(kVerify);
 +}
 diff --git a/yjunique.hpp b/yjunique.hpp
 new file mode 100644
-index 0000000..3a38d18
+index 0000000..10cb777
 --- /dev/null
 +++ b/yjunique.hpp
-@@ -0,0 +1,24 @@
+@@ -0,0 +1,28 @@
 +/*
 +	yoannjap: single backup kept up to date ("sauvegarde unique").
 +	This file is part of TWRP/TeamWin Recovery Project (GPLv3 or later).
@@ -29876,7 +30238,11 @@ index 0000000..3a38d18
 +// tw_yj_u_media: internal storage too (backup and restore).
 +int yj_unique_restore();
 +
-+// Asks the running backup to stop; the previous app data backup is kept.
++// Reads the selected parts of the single backup back from the card and checks
++// every block and piece (and the code), without writing to the phone.
++int yj_unique_verify();
++
++// Asks the running backup or check to stop; the previous app data backup is kept.
 +void yj_unique_cancel();
 +
 +#endif
