@@ -26,7 +26,7 @@ index dbcf522..0a363ef 100755
  
  ifneq ($(wildcard system/core/libsparse/Android.mk),)
 diff --git a/data.cpp b/data.cpp
-index c4674cd..1a6eb26 100644
+index c4674cd..e50df47 100644
 --- a/data.cpp
 +++ b/data.cpp
 @@ -755,7 +755,8 @@ void DataManager::SetDefaultValues()
@@ -48,7 +48,7 @@ index c4674cd..1a6eb26 100644
  	mPersist.SetValue(TW_TIME_ZONE_GUIOFFSET, "0");
  	mPersist.SetValue(TW_TIME_ZONE_GUIDST, "1");
  	mPersist.SetValue(TW_AUTO_REFLASHTWRP_VAR, "0");
-@@ -789,7 +790,32 @@ void DataManager::SetDefaultValues()
+@@ -789,7 +790,44 @@ void DataManager::SetDefaultValues()
  	mData.SetValue("tw_terminal_state", "0");
  	mData.SetValue("tw_background_thread_running", "0");
  	mData.SetValue(TW_RESTORE_FILE_DATE, "0");
@@ -56,6 +56,18 @@ index c4674cd..1a6eb26 100644
 +	mPersist.SetValue("tw_military_time", "1");  // yoannjap: 24-hour clock by default
 +	mPersist.SetValue("tw_yj_theme_mode", "0");  // yoannjap: 0 = auto (Paris sun), 1 = light, 2 = dark
 +	mData.SetValue("tw_battery_temp", "");  // yoannjap: filled by the battery monitor
++	mData.SetValue("tw_yj_boost", "0");  // yoannjap: battery limit 41 °C (0) or 46 °C (1), back to 41 at each start
++	mData.SetValue("tw_yj_therm_on", "0");  // yoannjap: 1 while the temperature guard holds the phone back
++	mData.SetValue("tw_yj_theme_pending", "0");  // yoannjap: theme switched during an operation
++	mData.SetValue("tw_yj_unroot_busy", "0");
++	mData.SetValue("tw_yj_unroot_ok", "0");
++	mData.SetValue("tw_yj_unroot_hascode", "0");
++	mData.SetValue("tw_yj_unroot_file", "");
++	mData.SetValue("tw_yj_unroot_rel", "");
++	mData.SetValue("tw_yj_unroot_problem", "");
++	mData.SetValue("tw_yj_unroot_code", "");
++	mData.SetValue("tw_yj_unroot_code_display", "");
++	mData.SetValue("tw_yj_unroot_pick", "");
 +	mData.SetValue("tw_yj_restore_ok", "1");  // yoannjap: battery high enough to restore
 +	mData.SetValue("tw_yj_unique_kdrive", "0");  // yoannjap: restore from the kDrive copy
 +	mData.SetValue("tw_yj_unique_rollback", "0");  // yoannjap: return to the system of the backup offered
@@ -82,7 +94,7 @@ index c4674cd..1a6eb26 100644
  
  #ifdef TW_INCLUDE_CRYPTO
  	mPersist.SetValue(TW_USE_SHA2, "1");
-@@ -974,7 +1000,31 @@ void DataManager::SetDefaultValues()
+@@ -974,7 +1012,31 @@ void DataManager::SetDefaultValues()
  int DataManager::GetMagicValue(const string& varName, string& value)
  {
  	// Handle special dynamic cases
@@ -130,7 +142,7 @@ index db982c7..ba8ebd1 100644
      shared_libs: [
          "libminuitwrp",
 diff --git a/gui/action.cpp b/gui/action.cpp
-index 31d2c05..7b375c1 100755
+index 31d2c05..0671506 100755
 --- a/gui/action.cpp
 +++ b/gui/action.cpp
 @@ -36,6 +36,7 @@
@@ -153,7 +165,7 @@ index 31d2c05..7b375c1 100755
  #include "tw_atomic.hpp"
  
  GUIAction::mapFunc GUIAction::mf;
-@@ -169,6 +175,20 @@ GUIAction::GUIAction(xml_node<>* node)
+@@ -169,6 +175,21 @@ GUIAction::GUIAction(xml_node<>* node)
  		ADD_ACTION(key);
  		ADD_ACTION(page);
  		ADD_ACTION(reload);
@@ -165,6 +177,7 @@ index 31d2c05..7b375c1 100755
 +		ADD_ACTION(yjuniquecancel);
 +		ADD_ACTION(yjkernel);
 +		ADD_ACTION(yjroot);
++		ADD_ACTION(yjtheme);
 +		ADD_ACTION(yjfactoryprep);
 +		ADD_ACTION(yjsafemode);
 +		ADD_ACTION(yjtime);
@@ -174,7 +187,7 @@ index 31d2c05..7b375c1 100755
  		ADD_ACTION(savesettings);
  		ADD_ACTION(readBackup);
  		ADD_ACTION(set);
-@@ -221,6 +241,11 @@ GUIAction::GUIAction(xml_node<>* node)
+@@ -221,6 +242,13 @@ GUIAction::GUIAction(xml_node<>* node)
  		ADD_ACTION(refreshsizes);
  		ADD_ACTION(nandroid);
  		ADD_ACTION(fixcontexts);
@@ -182,11 +195,25 @@ index 31d2c05..7b375c1 100755
 +		ADD_ACTION(yjwifi);
 +		ADD_ACTION(yjkdrive);
 +		ADD_ACTION(yjkernelflash);
++		ADD_ACTION(yjunrootrun);
++		ADD_ACTION(yjunroot);
 +		ADD_ACTION(yjfactory);
  		ADD_ACTION(fixpermissions);
  		ADD_ACTION(dd);
  		ADD_ACTION(partitionsd);
-@@ -597,6 +622,311 @@ int GUIAction::reload(std::string arg __unused)
+@@ -543,6 +571,11 @@ void GUIAction::operation_end(const int operation_status)
+ 	}
+ 	DataManager::SetValue("tw_operation_state", 1);
+ 	DataManager::SetValue(TW_ACTION_BUSY, 0);
++	if (DataManager::GetIntValue("tw_yj_theme_pending")) {
++		// yoannjap: theme changed with the status bar button during the operation
++		DataManager::SetValue("tw_yj_theme_pending", 0);
++		PageManager::RequestReload();
++	}
+ 	blankTimer.resetTimerAndUnblank();
+ 	property_set("twrp.action_complete", "1");
+ 	time(&Stop);
+@@ -597,6 +630,348 @@ int GUIAction::reload(std::string arg __unused)
  	return 0;
  }
  
@@ -335,6 +362,43 @@ index 31d2c05..7b375c1 100755
 +int GUIAction::yjroot(std::string arg __unused)
 +{
 +	yj_root_status();
++	return 0;
++}
++
++int GUIAction::yjtheme(std::string arg __unused)
++{
++	// yoannjap: light/dark button of the status bar (the choice is the one of
++	// Settings > Screen); never reloaded during an operation: done at its end
++	DataManager::SetValue("tw_yj_theme_mode", DataManager::GetIntValue("tw_yj_night") ? 1 : 2);
++	DataManager::Flush();
++	if (DataManager::GetIntValue(TW_ACTION_BUSY))
++		DataManager::SetValue("tw_yj_theme_pending", 1);
++	else
++		PageManager::RequestReload();
++	return 0;
++}
++
++int GUIAction::yjunroot(std::string arg)
++{
++	// yoannjap: root removal, step 1 (in its own thread: boot images are read
++	// whole): "find" a kernel without KernelSU, or check "pick:<file>"
++	DataManager::SetValue("tw_yj_unroot_busy", 1);
++	if (arg == "find")
++		yj_unroot_find();
++	else if (arg.compare(0, 5, "pick:") == 0)
++		yj_unroot_pick(arg.substr(5));
++	DataManager::SetValue("tw_yj_unroot_busy", 0);
++	return 0;
++}
++
++int GUIAction::yjunrootrun(std::string arg __unused)
++{
++	// yoannjap: root removal after the three confirmations (code checked first)
++	operation_start("Retrait du root");
++	int op_status = simulate ? 0 : yj_unroot_run();
++	if (simulate)
++		simulate_progress_bar();
++	operation_end(op_status);
 +	return 0;
 +}
 +
@@ -498,7 +562,7 @@ index 31d2c05..7b375c1 100755
  int GUIAction::savesettings(std::string arg __unused)
  {
  	DataManager::Flush();
-@@ -647,7 +977,8 @@ int GUIAction::mount(std::string arg)
+@@ -647,7 +1022,8 @@ int GUIAction::mount(std::string arg)
  	} else if (!simulate) {
          TWPartition* part = PartitionManager.Find_Partition_By_Path(arg);
          if (part && part->Sony_FBE_Adopted && !part->Is_Decrypted) {
@@ -508,7 +572,7 @@ index 31d2c05..7b375c1 100755
                  gui_err("decrypt_before_mount=Unlock Data before mounting it.");
          } else if (PartitionManager.Mount_By_Path(arg, true)) {
              PartitionManager.Add_MTP_Storage(arg);
-@@ -706,6 +1037,16 @@ int GUIAction::copylog(std::string arg __unused)
+@@ -706,6 +1082,16 @@ int GUIAction::copylog(std::string arg __unused)
  			TWFunc::copy_kernel_log(curr_storage);
  		if (copy_logcat)
  			TWFunc::copy_logcat(curr_storage);
@@ -525,7 +589,7 @@ index 31d2c05..7b375c1 100755
  		sync();
  		gui_msg(Msg("copy_log=Copied recovery log to {1}")(dst));
  	} else
-@@ -1292,7 +1633,10 @@ int GUIAction::nandroid(std::string arg)
+@@ -1292,7 +1678,10 @@ int GUIAction::nandroid(std::string arg)
  
  			DataManager::GetValue("tw_restore", Restore_Name);
  			DataManager::GetValue("tw_enable_adb_backup", gui_adb_backup);
@@ -908,7 +972,7 @@ index 91cb7a7..11d1682 100644
  
  void GUIListBox::NotifySelect(size_t item_selected)
 diff --git a/gui/objects.hpp b/gui/objects.hpp
-index 975b9f9..1a368b1 100755
+index 975b9f9..f018f8c 100755
 --- a/gui/objects.hpp
 +++ b/gui/objects.hpp
 @@ -204,12 +204,22 @@ public:
@@ -934,7 +998,7 @@ index 975b9f9..1a368b1 100755
  	std::string mText;
  	std::string mLastValue;
  	COLOR mColor;
-@@ -310,6 +320,25 @@ protected:
+@@ -310,6 +320,28 @@ protected:
  	int key(std::string arg);
  	int page(std::string arg);
  	int reload(std::string arg);
@@ -948,6 +1012,9 @@ index 975b9f9..1a368b1 100755
 +	int yjkernel(std::string arg);
 +	int yjroot(std::string arg);
 +	int yjkernelflash(std::string arg);
++	int yjunroot(std::string arg);
++	int yjunrootrun(std::string arg);
++	int yjtheme(std::string arg);
 +	int yjfactoryprep(std::string arg);
 +	int yjfactory(std::string arg);
 +	int yjsafemode(std::string arg);
@@ -960,7 +1027,7 @@ index 975b9f9..1a368b1 100755
  	int savesettings(std::string arg);
  	int readBackup(std::string arg);
  	int set(std::string arg);
-@@ -425,6 +454,9 @@ protected:
+@@ -425,6 +457,9 @@ protected:
  	COLOR mFillColor;
  	COLOR mHighlightColor;
  	Placement TextPlacement;
@@ -970,7 +1037,7 @@ index 975b9f9..1a368b1 100755
  };
  
  class GUICheckbox: public GUIObject, public RenderObject, public ActionObject
-@@ -459,6 +491,8 @@ protected:
+@@ -459,6 +494,8 @@ protected:
  	int mLastState;
  	bool mRendered;
  	std::string mVarName;
@@ -979,7 +1046,7 @@ index 975b9f9..1a368b1 100755
  };
  
  class GUIScrollList : public GUIObject, public RenderObject, public ActionObject
-@@ -480,6 +514,9 @@ public:
+@@ -480,6 +517,9 @@ public:
  	//  Return 0 on success, >0 to ignore remainder of touch, and <0 on error
  	virtual int NotifyTouch(TOUCH_STATE state, int x, int y);
  
@@ -989,7 +1056,7 @@ index 975b9f9..1a368b1 100755
  	// NotifyVarChange - Notify of a variable change
  	virtual int NotifyVarChange(const std::string& varName, const std::string& value);
  
-@@ -498,9 +535,16 @@ protected:
+@@ -498,9 +538,16 @@ protected:
  	virtual void RenderItem(size_t itemindex, int yPos, bool selected);
  	// an item was selected
  	virtual void NotifySelect(size_t item_selected __unused) {}
@@ -1007,7 +1074,7 @@ index 975b9f9..1a368b1 100755
  
  	enum { NO_ITEM = (size_t)-1 };
  	// returns item index at coordinates or NO_ITEM if there is no item there
-@@ -652,15 +696,18 @@ public:
+@@ -652,15 +699,18 @@ public:
  	virtual size_t GetItemCount();
  	virtual void RenderItem(size_t itemindex, int yPos, bool selected);
  	virtual void NotifySelect(size_t item_selected);
@@ -1026,7 +1093,7 @@ index 975b9f9..1a368b1 100755
  	};
  
  protected:
-@@ -694,6 +741,7 @@ public:
+@@ -694,6 +744,7 @@ public:
  	virtual size_t GetItemCount();
  	virtual void RenderItem(size_t itemindex, int yPos, bool selected);
  	virtual void NotifySelect(size_t item_selected);
@@ -1035,7 +1102,7 @@ index 975b9f9..1a368b1 100755
  protected:
  	void MatchList();
 diff --git a/gui/pages.cpp b/gui/pages.cpp
-index d970fda..a58c346 100755
+index d970fda..7e6efc2 100755
 --- a/gui/pages.cpp
 +++ b/gui/pages.cpp
 @@ -52,6 +52,7 @@ extern "C" {
@@ -1067,6 +1134,26 @@ index d970fda..a58c346 100755
  	// init the loading context
  	LoadingContext ctx;
  
+@@ -1512,6 +1520,10 @@ int PageManager::RunReload() {
+ 	}
+ 
+ 	theme_path += "theme/ui.zip";
++	// yoannjap: the page shown stays on screen after the reload (light/dark switch)
++	std::string keep = GetCurrentPage();
++	if (keep == "action_page" && DataManager::GetIntValue("tw_operation_state") == 1)
++		keep = "action_complete";  // operation just over: its summary page
+ 	if (ret_val != 0 || ReloadPackage("TWRP", theme_path) != 0)
+ 	{
+ 		// Loading the custom theme failed - try loading the stock theme
+@@ -1531,6 +1543,8 @@ int PageManager::RunReload() {
+ 	DataManager::ReadSettingsFile();
+ 	// This makes the console re-translate
+ 	GUIConsole::Clear_For_Retranslation();
++	if (ret_val == 0 && !keep.empty() && keep != GetCurrentPage() && mCurrentSet && mCurrentSet->SetPage(keep) != 0)
++		LOGINFO("yoannjap theme: page '%s' not found after the reload\n", keep.c_str());
+ 
+ 	return ret_val;
+ }
 diff --git a/gui/partitionlist.cpp b/gui/partitionlist.cpp
 index 75568b2..e39c8c5 100755
 --- a/gui/partitionlist.cpp
@@ -2253,10 +2340,10 @@ literal 0
 HcmV?d00001
 
 diff --git a/gui/theme/common/languages/en.xml b/gui/theme/common/languages/en.xml
-index e284006..605c84f 100755
+index e284006..bc1c286 100755
 --- a/gui/theme/common/languages/en.xml
 +++ b/gui/theme/common/languages/en.xml
-@@ -776,5 +776,196 @@
+@@ -776,5 +776,217 @@
  		<string name="restore_with_pattern1">Pattern is enabled</string>
  		<string name="restore_with_pattern2">Pattern should be disabled before restore</string>
  		<string name="reboot_after_restore">It is recommended to reboot Android once after first boot.</string>
@@ -2451,10 +2538,31 @@ index e284006..605c84f 100755
 +		<string name="yj_unique_rolled">Back to the system of the backup</string>
 +		<string name="yj_unique_cancel_rollback_btn">Stop (before writing)</string>
 +		<string name="yj_rb_info">The phone goes back to system %tw_yj_unique_rb_target%. Android cannot read data upgraded by a newer system: Data is erased, then the data of the backup are put back.&#10;&#10;LOST&#10;• What changed in the apps since the data backup (%tw_yj_unique_date_data%): messages, texts and calls since, settings, apps installed or updated since.&#10;• Settings of the current system.&#10;• As after a reset: fingerprints and face, payment cards, apps keeping a secret in the security chip (banks, Signal, two-factor apps).&#10;&#10;NOT LOST&#10;• Personal files of the internal storage added or changed since the backup: TWRP copies them to the card first (folder Fichiers-recents-avant-retour).&#10;• The microSD card and the backup.&#10;&#10;TO LOSE NOTHING ELSE, BEFORE (on the current system)&#10;1. Swift Backup: all apps with data, texts and call log, to the card; restore them after.&#10;2. WhatsApp, Signal: their own backup. Authenticator: export the accounts.&#10;A computer does not avoid the erase: a downgrade with a PC (newflasher or Emma) erases Data too.&#10;&#10;THEN&#10;1. Start Android, set it up, choose a lock code.&#10;2. Back in TWRP: Single backup, tick the data, Restore, yes to internal storage.&#10;3. Put the saved files back, then Swift Backup data if needed.</string>
++		<string name="yj_theme_btn">Light or dark theme</string>
++		<string name="yj_boost_btn">Battery temperature limit</string>
++		<string name="yj_unroot_btn">Remove the root…</string>
++		<string name="yj_unroot_searching">Looking for a kernel without root on the card and in Download…</string>
++		<string name="yj_unroot_hdr">Remove the root</string>
++		<string name="yj_unroot_sub1">Confirmation 1 of 3: what will be done</string>
++		<string name="yj_unroot_what">What will be done:&#10;1. The current kernel (with KernelSU) is copied to the card (Backups/TWRP).&#10;2. The original kernel below, without KernelSU, is written to boot and read back.&#10;3. /data/adb is emptied: KernelSU, all modules (LSPosed/Vector, Zygisk, Tricky Store…) and their settings.&#10;&#10;Then no app has root any more and modules no longer run. TWRP stays installed. After the restart, uninstall the KernelSU Next app.&#10;&#10;Going back: put the saved kernel back (Install &gt; Image) and restore the data of the Sauvegarde unique. Update it just before.</string>
++		<string name="yj_unroot_found">Kernel without root: %tw_yj_unroot_rel%</string>
++		<string name="yj_unroot_none">No kernel without root usable: %tw_yj_unroot_problem% Put the boot.img of the Sony firmware of the same version in Download, or pick it.</string>
++		<string name="yj_unroot_pick_btn">Pick a file…</string>
++		<string name="yj_unroot_next">Continue</string>
++		<string name="yj_unroot_checking">Reading the kernel of the file…</string>
++		<string name="yj_unroot_pick_sub">Pick the boot image of the Sony firmware</string>
++		<string name="yj_unroot_sub2">Confirmation 2 of 3: your code</string>
++		<string name="yj_unroot_code">Code of the Sauvegarde unique:</string>
++		<string name="yj_unroot_sentence">No Sauvegarde unique: type RETIRER LE ROOT</string>
++		<string name="yj_unroot_sub3">Confirmation 3 of 3: last warning</string>
++		<string name="yj_unroot_last">Last warning.&#10;&#10;KernelSU, its modules and their settings will be removed from this phone, and the original kernel %tw_yj_unroot_rel% installed.&#10;&#10;Apps that need root, LSPosed/Vector and all your modules (including TWRP yoannjap's, Wi-Fi maison, ChargeGuard…) will stop working.&#10;&#10;The code is checked before anything is written: if it is wrong, nothing is changed.</string>
++		<string name="yj_unroot_swipe">Swipe to remove the root</string>
++		<string name="yj_unroot_running">Removing the root…</string>
++		<string name="yj_unroot_done">Root removed</string>
  	</resources>
  </language>
 diff --git a/gui/theme/common/languages/fr.xml b/gui/theme/common/languages/fr.xml
-index 402ce88..4325239 100644
+index 402ce88..057229c 100644
 --- a/gui/theme/common/languages/fr.xml
 +++ b/gui/theme/common/languages/fr.xml
 @@ -8,8 +8,8 @@
@@ -2852,7 +2960,7 @@ index 402ce88..4325239 100644
          <string name="error_opening_strerr">Erreur d'ouverture: '{1}' ({2})</string>
          <string name="unable_locate_part_backup_name">Impossible de localiser la partition nommée: '{1}'</string>
          <string name="unable_find_part_path">Impossible de trouver la partition pour le chemin '{1}'</string>
-@@ -624,5 +624,350 @@
+@@ -624,5 +624,371 @@
          <string name="no_real_sdcard">Cet appareil n'a pas une vraie carte SD! Abandon!</string>
          <string name="cancel_sideload">Annulation du transfert par ADB...</string>
          <string name="change_fs_err">Erreur lors du changement du système de fichier.</string>
@@ -3201,10 +3309,31 @@ index 402ce88..4325239 100644
 +        <string name="yj_unique_rolled">Retour au système de la sauvegarde fait</string>
 +        <string name="yj_unique_cancel_rollback_btn">Arrêter (avant l'écriture)</string>
 +        <string name="yj_rb_info">Le téléphone revient au système %tw_yj_unique_rb_target%. Android ne relit pas des données mises à niveau par un système plus récent : Data est entièrement effacée, puis vous remettez les données de la sauvegarde.&#10;&#10;CE QUI EST PERDU&#10;• Tout ce qui a changé dans les applis depuis la sauvegarde des données (%tw_yj_unique_date_data%) : messages, SMS et appels reçus depuis, réglages, applis installées ou mises à jour depuis, progression dans les jeux…&#10;• Les réglages et les nouveautés du système actuel.&#10;• Comme après une réinitialisation : empreintes et visage (à refaire), cartes de paiement (Google Wallet), et l'accès des applis qui gardent un secret dans la puce de sécurité : banques, Signal, applis de double authentification… (à reconnecter, parfois à réinstaller).&#10;&#10;CE QUI N'EST PAS PERDU&#10;• Les fichiers personnels du stockage interne ajoutés ou modifiés depuis la sauvegarde (photos, vidéos, Download, médias de WhatsApp…) : TWRP les copie d'abord sur la carte, dossier Fichiers-recents-avant-retour, avec leurs dates. Les remettre ensuite avec X-plore.&#10;• La carte microSD et la sauvegarde.&#10;&#10;POUR NE RIEN PERDRE D'AUTRE, AVANT (sous le système actuel)&#10;1. Swift Backup : sauvegarder toutes les applis avec leurs données, les SMS et le journal d'appels, sur la carte microSD. Après le retour, les restaurer avec Swift Backup.&#10;2. WhatsApp, Signal : faire leur propre sauvegarde. Google Authenticator : exporter les comptes. Banques : avoir ses identifiants.&#10;3. Vérifier que Google Photos et les contacts sont synchronisés.&#10;Un ordinateur n'évite pas l'effacement : le retour avec un PC (newflasher ou Emma, firmware Sony complet) efface aussi Data, car Android ne sait pas revenir en arrière sans effacer. Le PC sert seulement à copier des fichiers en plus (câble USB, transfert de fichiers).&#10;&#10;ENSUITE&#10;1. Redémarrer sur Android, passer la configuration, choisir un code.&#10;2. Revenir dans TWRP : Sauvegarde unique, cocher les données, Restaurer, oui au stockage interne.&#10;3. Remettre les fichiers mis à l'abri, puis si besoin les données de Swift Backup.</string>
++        <string name="yj_theme_btn">Thème clair ou sombre</string>
++        <string name="yj_boost_btn">Limite de température de la batterie</string>
++        <string name="yj_unroot_btn">Retirer le root…</string>
++        <string name="yj_unroot_searching">Recherche d'un noyau sans root sur la carte et dans Download…</string>
++        <string name="yj_unroot_hdr">Retirer le root</string>
++        <string name="yj_unroot_sub1">Confirmation 1 sur 3 : ce qui va être fait</string>
++        <string name="yj_unroot_what">Ce qui va être fait :&#10;1. Le noyau actuel (avec KernelSU) est copié sur la carte (Backups/TWRP).&#10;2. Le noyau d'origine ci-dessous, sans KernelSU, est écrit dans boot puis relu.&#10;3. /data/adb est vidé : KernelSU, tous les modules (LSPosed/Vector, Zygisk, Tricky Store…) et leurs réglages.&#10;&#10;Ensuite : plus aucune appli n'a le root, les modules ne tournent plus. TWRP reste installé. Après le redémarrage, désinstallez l'appli KernelSU Next.&#10;&#10;Retour possible : remettre le noyau gardé (Installer &gt; Image) et restaurer les données de la Sauvegarde unique. Mettez-la à jour juste avant.</string>
++        <string name="yj_unroot_found">Noyau sans root : %tw_yj_unroot_rel%</string>
++        <string name="yj_unroot_none">Aucun noyau sans root utilisable : %tw_yj_unroot_problem% Mettez le boot.img du micrologiciel Sony de la même version dans Download, ou choisissez-le.</string>
++        <string name="yj_unroot_pick_btn">Choisir un fichier…</string>
++        <string name="yj_unroot_next">Continuer</string>
++        <string name="yj_unroot_checking">Lecture du noyau du fichier…</string>
++        <string name="yj_unroot_pick_sub">Choisir l'image boot du micrologiciel Sony</string>
++        <string name="yj_unroot_sub2">Confirmation 2 sur 3 : votre code</string>
++        <string name="yj_unroot_code">Code de la Sauvegarde unique :</string>
++        <string name="yj_unroot_sentence">Pas de Sauvegarde unique : tapez RETIRER LE ROOT</string>
++        <string name="yj_unroot_sub3">Confirmation 3 sur 3 : dernier avertissement</string>
++        <string name="yj_unroot_last">Dernier avertissement.&#10;&#10;KernelSU, ses modules et leurs réglages vont être supprimés de ce téléphone, et le noyau d'origine %tw_yj_unroot_rel% installé.&#10;&#10;Les applis qui ont besoin du root, LSPosed/Vector et tous vos modules (dont ceux de TWRP yoannjap, Wi-Fi maison, ChargeGuard…) cesseront de fonctionner.&#10;&#10;Le code est vérifié avant toute écriture : s'il est faux, rien n'est modifié.</string>
++        <string name="yj_unroot_swipe">Glisser pour retirer le root</string>
++        <string name="yj_unroot_running">Retrait du root…</string>
++        <string name="yj_unroot_done">Root retiré</string>
      </resources>
  </language>
 diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
-index 99eeef6..3650e19 100755
+index 99eeef6..f6fa4d4 100755
 --- a/gui/theme/common/portrait.xml
 +++ b/gui/theme/common/portrait.xml
 @@ -9,6 +9,26 @@
@@ -5627,7 +5756,7 @@ index 99eeef6..3650e19 100755
  				<condition var1="tw_crypto_pwtype" var2="3"/>
  				<placement x="%col1_x_header%" y="%row3_header_y%"/>
  				<text>{@restore_pin=Restore While PIN Enabled?}</text>
-@@ -5841,5 +6184,2081 @@
+@@ -5841,5 +6184,2363 @@
  				</actions>
  			</action>
  		</page>
@@ -7003,9 +7132,291 @@ index 99eeef6..3650e19 100755
 +				<action function="page">yj_kernel</action>
 +			</button>
 +
++			<!-- yoannjap: complete removal of KernelSU (three confirmations) -->
++			<button style="main_button_half_height">
++				<conditions>
++					<condition var1="tw_yj_rooted" var2="1"/>
++					<condition var1="tw_yj_root_kind" var2="KernelSU"/>
++					<condition var1="tw_yj_unroot_busy" var2="0"/>
++				</conditions>
++				<placement x="%indent%" y="1500"/>
++				<text>{@yj_unroot_btn=Remove the root…}</text>
++				<help key="yj_unroot_btn" title="{@yj_unroot_btn=Remove the root…}"/>
++				<actions>
++					<action function="yjunroot">find</action>
++					<action function="page">yj_unroot1</action>
++				</actions>
++			</button>
++
++			<text style="text_m">
++				<condition var1="tw_yj_unroot_busy" var2="1"/>
++				<placement x="%col1_x_left%" y="1380"/>
++				<text>{@yj_unroot_searching=Looking for a kernel without root on the card and in Download…}</text>
++			</text>
++
 +			<action>
 +				<touch key="back"/>
 +				<action function="page">yj_kernel</action>
++			</action>
++		</page>
++
++		<!-- yoannjap: root removal, 1/3: what happens, kernel without KernelSU found -->
++		<page name="yj_unroot1">
++			<template name="page"/>
++
++			<text style="header_l">
++				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<text>{@yj_unroot_hdr=Remove the root}</text>
++			</text>
++
++			<text style="header_m">
++				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<text>{@yj_unroot_sub1=Confirmation 1 of 3: what will be done}</text>
++			</text>
++
++			<textbox>
++				<placement x="%indent%" y="300" w="%content_width%" h="760"/>
++				<background color="%background_color%"/>
++				<font resource="font_m" color="%text_color%"/>
++				<color foreground="%text_color%" background="%background_color%"/>
++				<text>{@yj_unroot_what=What will be done:}</text>
++			</textbox>
++
++			<text style="text_m">
++				<condition var1="tw_yj_unroot_ok" var2="1"/>
++				<placement x="%col1_x_left%" y="1090"/>
++				<text>{@yj_unroot_found=Kernel without root: %tw_yj_unroot_rel%}</text>
++			</text>
++
++			<textbox>
++				<condition var1="tw_yj_unroot_ok" var2="1"/>
++				<placement x="%indent%" y="1160" w="%content_width%" h="120"/>
++				<background color="%background_color%"/>
++				<font resource="font_m" color="%text_color%"/>
++				<color foreground="%text_color%" background="%background_color%"/>
++				<text>%tw_yj_unroot_file%</text>
++			</textbox>
++
++			<textbox>
++				<condition var1="tw_yj_unroot_ok" var2="0"/>
++				<placement x="%indent%" y="1090" w="%content_width%" h="190"/>
++				<background color="%background_color%"/>
++				<font resource="font_m" color="%text_fail_color%"/>
++				<color foreground="%text_fail_color%" background="%background_color%"/>
++				<text>{@yj_unroot_none=No kernel without root usable: %tw_yj_unroot_problem% Put the boot.img of the Sony firmware of the same version in Download, or pick it.}</text>
++			</textbox>
++
++			<button style="main_button_half_height">
++				<condition var1="tw_yj_unroot_busy" var2="0"/>
++				<placement x="%indent%" y="1500"/>
++				<text>{@yj_unroot_pick_btn=Pick a file…}</text>
++				<actions>
++					<action function="set">tw_yj_unroot_pick=</action>
++					<action function="page">yj_unroot_pick</action>
++				</actions>
++			</button>
++
++			<button style="main_button_half_height">
++				<conditions>
++					<condition var1="tw_yj_unroot_ok" var2="1"/>
++					<condition var1="tw_yj_unroot_busy" var2="0"/>
++				</conditions>
++				<placement x="%center_x%" y="1500"/>
++				<text>{@yj_unroot_next=Continue}</text>
++				<actions>
++					<action function="set">tw_yj_unroot_code=</action>
++					<action function="set">tw_yj_unroot_code_display=</action>
++					<action function="page">yj_unroot2</action>
++				</actions>
++			</button>
++
++			<text style="text_m">
++				<condition var1="tw_yj_unroot_busy" var2="1"/>
++				<placement x="%col1_x_left%" y="1380"/>
++				<text>{@yj_unroot_checking=Reading the kernel of the file…}</text>
++			</text>
++
++			<action>
++				<touch key="home"/>
++				<action function="page">main</action>
++			</action>
++
++			<action>
++				<touch key="back"/>
++				<action function="page">yj_root</action>
++			</action>
++		</page>
++
++		<page name="yj_unroot_pick">
++			<template name="page"/>
++
++			<text style="header_l">
++				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<text>{@yj_unroot_hdr=Remove the root}</text>
++			</text>
++
++			<text style="header_m">
++				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<text>{@yj_unroot_pick_sub=Pick the boot image of the Sony firmware}</text>
++			</text>
++
++			<template name="sort_options"/>
++
++			<fileselector>
++				<placement x="%indent%" y="%row3_y%" w="%content_width%" h="%fileselector_install_height%"/>
++				<text>%tw_yj_kdir%</text>
++				<filter extn=".img;.IMG" folders="1" files="1"/>
++				<path name="tw_yj_kdir" default="/sdcard/Download"/>
++				<data name="tw_yj_unroot_pick"/>
++				<selection name="tw_yj_unroot_sel"/>
++			</fileselector>
++
++			<button style="main_button_half_height">
++				<placement x="%center_x%" y="%row21a_y%"/>
++				<text>{@yj_kpick_sd_btn=microSD card}</text>
++				<actions>
++					<action function="set">tw_yj_kdir=/external_sd</action>
++					<action function="page">yj_unroot_pick</action>
++				</actions>
++			</button>
++
++			<button style="main_button_half_height">
++				<placement x="%indent%" y="%row21a_y%"/>
++				<text>{@yj_kpick_dl_btn=Downloads}</text>
++				<actions>
++					<action function="set">tw_yj_kdir=/sdcard/Download</action>
++					<action function="page">yj_unroot_pick</action>
++				</actions>
++			</button>
++
++			<action>
++				<condition var1="tw_yj_unroot_pick" op="modified"/>
++				<actions>
++					<action function="page">yj_unroot1</action>
++					<action function="yjunroot">pick:%tw_yj_unroot_pick%</action>
++				</actions>
++			</action>
++
++			<action>
++				<touch key="back"/>
++				<action function="page">yj_unroot1</action>
++			</action>
++		</page>
++
++		<!-- yoannjap: root removal, 2/3: code of the Sauvegarde unique (or the sentence) -->
++		<page name="yj_unroot2">
++			<template name="page"/>
++
++			<text style="header_l">
++				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<text>{@yj_unroot_hdr=Remove the root}</text>
++			</text>
++
++			<text style="header_m">
++				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<text>{@yj_unroot_sub2=Confirmation 2 of 3: your code}</text>
++			</text>
++
++			<text style="text_m">
++				<condition var1="tw_yj_unroot_hascode" var2="1"/>
++				<placement x="%col1_x_left%" y="%row2_y%"/>
++				<text>{@yj_unroot_code=Code of the Sauvegarde unique:}</text>
++			</text>
++
++			<text style="text_m">
++				<condition var1="tw_yj_unroot_hascode" var2="0"/>
++				<placement x="%col1_x_left%" y="%row2_y%"/>
++				<text>{@yj_unroot_sentence=No Sauvegarde unique: type RETIRER LE ROOT}</text>
++			</text>
++
++			<input>
++				<condition var1="tw_yj_unroot_hascode" var2="1"/>
++				<placement x="%indent%" y="%row4_y%" w="%content_width%" h="%input_height%"/>
++				<text>%tw_yj_unroot_code_display%</text>
++				<data name="tw_yj_unroot_code" mask="*" maskvariable="tw_yj_unroot_code_display"/>
++				<restrict minlen="6" maxlen="64"/>
++				<action function="page">yj_unroot3</action>
++			</input>
++
++			<input>
++				<condition var1="tw_yj_unroot_hascode" var2="0"/>
++				<placement x="%indent%" y="%row4_y%" w="%content_width%" h="%input_height%"/>
++				<text>%tw_yj_unroot_code%</text>
++				<data name="tw_yj_unroot_code"/>
++				<restrict minlen="15" maxlen="15"/>
++				<action function="page">yj_unroot3</action>
++			</input>
++
++			<fill color="%accent_color%">
++				<placement x="%indent%" y="row5_y" w="%content_width%" h="input_line_width" placement="1"/>
++			</fill>
++
++			<template name="keyboardtemplate"/>
++
++			<action>
++				<touch key="back"/>
++				<actions>
++					<action function="set">tw_yj_unroot_code=</action>
++					<action function="set">tw_yj_unroot_code_display=</action>
++					<action function="page">yj_unroot1</action>
++				</actions>
++			</action>
++		</page>
++
++		<!-- yoannjap: root removal, 3/3: last warning and slider -->
++		<page name="yj_unroot3">
++			<template name="page"/>
++
++			<text style="header_l">
++				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<text>{@yj_unroot_hdr=Remove the root}</text>
++			</text>
++
++			<text style="header_m">
++				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<text>{@yj_unroot_sub3=Confirmation 3 of 3: last warning}</text>
++			</text>
++
++			<textbox>
++				<placement x="%indent%" y="300" w="%content_width%" h="900"/>
++				<background color="%background_color%"/>
++				<font resource="font_m" color="%text_fail_color%"/>
++				<color foreground="%text_fail_color%" background="%background_color%"/>
++				<text>{@yj_unroot_last=Last warning.}</text>
++			</textbox>
++
++			<slider>
++				<text>{@yj_unroot_swipe=Swipe to remove the root}</text>
++				<actions>
++					<action function="set">tw_back=yj_root</action>
++					<action function="set">tw_action=yjunrootrun</action>
++					<action function="set">tw_action_param=</action>
++					<action function="set">tw_has_action2=0</action>
++					<action function="set">tw_has_cancel=0</action>
++					<action function="set">tw_action_text1={@yj_unroot_running=Removing the root…}</action>
++					<action function="set">tw_action_text2=%tw_yj_unroot_rel%</action>
++					<action function="set">tw_complete_text1={@yj_unroot_done=Root removed}</action>
++					<action function="set">tw_show_reboot=1</action>
++					<action function="page">action_page</action>
++				</actions>
++			</slider>
++
++			<action>
++				<touch key="home"/>
++				<actions>
++					<action function="set">tw_yj_unroot_code=</action>
++					<action function="set">tw_yj_unroot_code_display=</action>
++					<action function="page">main</action>
++				</actions>
++			</action>
++
++			<action>
++				<touch key="back"/>
++				<actions>
++					<action function="set">tw_yj_unroot_code=</action>
++					<action function="set">tw_yj_unroot_code_display=</action>
++					<action function="page">yj_unroot1</action>
++				</actions>
 +			</action>
 +		</page>
 +
@@ -7711,10 +8122,10 @@ index 99eeef6..3650e19 100755
  </recovery>
 diff --git a/gui/theme/portrait_hdpi/help.xml b/gui/theme/portrait_hdpi/help.xml
 new file mode 100644
-index 0000000..646312c
+index 0000000..2260407
 --- /dev/null
 +++ b/gui/theme/portrait_hdpi/help.xml
-@@ -0,0 +1,980 @@
+@@ -0,0 +1,1003 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- Aide de TWRP yoannjap : appui long sur un élément. Clé = identifiant du libellé.
 +     Une clé peut en regrouper plusieurs (séparées par des virgules).
@@ -8693,6 +9104,29 @@ index 0000000..646312c
 +ANTI-RETOUR : si une mise à jour Sony a relevé le niveau anti-retour du chargeur de démarrage, l'ancien système ne démarrerait plus jamais (ni par TWRP, ni par ordinateur). TWRP le contrôle de deux façons et refuse alors le retour, sans rien écrire, avec un message rouge sur la page :
 +• il lit le numéro d'anti-retour (Qualcomm et Sony) dans la signature de chaque micrologiciel (xbl, xbl_config, abl, tz…) du téléphone et de la sauvegarde, et le compare ;
 +• il lit la liste des versions Sony connues pour relever l'anti-retour, vérifiée chaque semaine et copiée sur la carte (TWRP/anti-retour.txt) toutes les 12 h par le petit script KernelSU de TWRP (avec le curl de Termux). La date de dernière vérification est affichée pendant le retour.
++</item>
++<item key="yj_theme_btn">
++Bouton de la barre d'état, toujours visible : la lune passe au thème sombre, le soleil au thème clair. Le choix est gardé (c'est le même que Paramètres > Écran > Thème, qui permet aussi de revenir au mode automatique selon le soleil).
++
++Pendant une opération (sauvegarde, restauration…), le changement est appliqué à la fin de l'opération.
++</item>
++<item key="yj_boost_btn">
++Garde de température de la batterie, toujours active dans TWRP.
++
++Voiture (réglage par défaut, repris à chaque démarrage de TWRP) : la batterie est tenue sous 41 °C. Toucher la voiture passe en mode boost : limite 46 °C, plus rapide pour les longues opérations. La feuille verte s'affiche alors ; la toucher ramène à 41 °C.
++
++Comment : à la limite, la vitesse maximale du processeur baisse d'un palier toutes les 10 s (jusqu'à 40 %) et la charge est mise en pause (le chargeur alimente alors seulement le téléphone). 1,5 °C sous la limite, la vitesse remonte d'un palier toutes les 10 s ; la charge reprend 2 °C sous la limite. La température s'affiche en orange tant que la garde freine le téléphone.
++</item>
++<item key="yj_unroot_btn,page:yj_unroot1,page:yj_unroot2,page:yj_unroot3,page:yj_unroot_pick">
++Retirer le root KernelSU complètement, en trois confirmations.
++
++1. TWRP cherche une image boot sans KernelSU de ce téléphone (même interface des pilotes que le noyau actuel) dans Backups et TWRP de la carte et dans Download (sous-dossiers compris) ; la plus récente est proposée. Sinon : « Choisir un fichier… ». Le boot.img d'origine se tire du micrologiciel Sony de la même version (71.1.A.2.248).
++2. Code de la Sauvegarde unique à saisir (ou, sans Sauvegarde unique, la phrase RETIRER LE ROOT).
++3. Glisser pour confirmer.
++
++Puis : le noyau actuel (avec KernelSU) est copié sur la carte (Backups/TWRP), l'image d'origine est écrite et relue, et /data/adb est vidé (KernelSU, ses 50 et quelques modules, LSPosed/Vector, Zygisk, réglages). Après le redémarrage, désinstaller l'appli de gestion KernelSU Next.
++
++Pour revenir en arrière : Installer > Image > le boot gardé sur la carte (partition Boot), puis Restaurer les données depuis la Sauvegarde unique (les modules reviennent avec). Mettre la Sauvegarde unique à jour juste avant est donc conseillé.
 +</item>
 +</help>
 diff --git a/gui/theme/portrait_hdpi/images/back.png b/gui/theme/portrait_hdpi/images/back.png
@@ -25886,6 +26320,160 @@ TX^3KQ;Xz0H8K~l+ZRCFeK4b@S
 literal 0
 HcmV?d00001
 
+diff --git a/gui/theme/portrait_hdpi/images/yj_car.png b/gui/theme/portrait_hdpi/images/yj_car.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..0f3be428cd2c6bebafa7cf293c56f4ef0c4c78b9
+GIT binary patch
+literal 1109
+zcmV-b1giUqP)<h;3K|Lk000e1NJLTq001xm001xu1^@s6R|5Hm000CWNkl<Zc-rll
+zPiS3L5XQf`FNsZKOwxb_!H7k1Ar=Z+qk=X>sTB8a#hsul-IrQiyK>vQ5sJ9dji8{d
+zASQtz-PC_8iz3yu(Sp(Bz58?FcjNK;Zr;7gYwh9=91i!~nRDjMd}n6Pky>i0rIuQ1
+zsil^7O>v_a02-|k5!^D?X{!7!<pCff0$@r~CW!&-VGpbqvj5u#fKEj8fJI5?yiQcC
+zT`1a<G$QHEh&Wx$(a2&uwTAO#z$EY;&1nlbQW#=rSgpGWV8s1fR_IUn*MK$Ps{2hK
+zPrk33F9%kEQJ_=Xc))Z;n*p-A&~d+LWj5Tu2h1jI2KXH40(bj+8hADF#L3hkJ1sf}
+zoCAIVuDCDS&u(9Op-MRQflk+oTm)wN@Siu&cxn8s<^HGzC15{rX#g&B;6d|e6=$am
+zoh`%SaA8UFb=+U@2JT44GwZYLIaUm%kt!5~CqE$Ra7AbfNk2ryw`q8@C$cnBIO=>X
+zsq2XHd_=qpjCo8Bskx-{k{**ZE9tt|$sCOiN&3S7PDaG*sqrEr-%V)D3izZjvc(Pn
+z_Zm7m&;wo@FyANkKvwa89=L8O9dkbUPe4f(%Kpjb(XEl7?viv$(s4->lE&Szg)eyi
+zs)Tez(v+mnZ1plSHYGi3o?OzJz4AsxECE?W<W&c9y1G<}Yrw3eRY`LdkQ-`VEX~=K
+zbRr@?0y<H0%c!JxBrSN?S)Yk6Nm`fmoUJrkk=X}j(aik48a#y;w<L{8`r2o<TgLQ0
+zNf#yEw+qYMEGi6pG$K|;iW1h?-T>w$J+#9F8<O6abmtD6V2`y{9r;N))RhnDnxs#6
+zIK=x(uu%y%X+XeZotm3zBH!EIz@YNgp{`^1P3&N?B4hsMv8lvJ<ukQc`6v!a0inuT
+z$UIw4T6x7;2uW`{tR8ZNdR)?JNxvouOhb~7rnS(V`Da``=1xSpd7n)@HVWLHd_Mpz
+zxjg8VN|dJZTkfB1Tni<2&xc8=+ykERT=xKHfXm+G2f!2lcM$j~$<)PWn#liXqg?@}
+zwxg#@fn$BzQ||9CmCFw&mN?_FIpF(>3(5)eyl90tlg*!PApe5LUaD1U_q)&}{nPf`
+zVxKa&fJSkd`O2`E1b#0mxX?g;)<%f!!mdv()K~ws0xaqfTcG3Y_>H84ed2fS?|Dfp
+zk{(GSSuSbGVR@i@L@bvT8%f?`dJW!ga$mZ;lDfctNw*CUoA5fzeY`tfN4^L;5wV%p
+z8oPUs`TNx&d@j~)$#A`rCL3Hyt|k|kf3+s^rT;^DLdlYYU5+jVy<BxQ+^hUhU*Le_
+zz5^F@8F;1NRdks0!}df590eANWK{FnW>4}%dy%U%Hca`rL2xSEoi}}L-m82|Ew$9r
+b&85EpFrP|^n#^~@00000NkvXXu0mjfvK<)5
+
+literal 0
+HcmV?d00001
+
+diff --git a/gui/theme/portrait_hdpi/images/yj_car_night.png b/gui/theme/portrait_hdpi/images/yj_car_night.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..babbd6b7d7b8d4ff266988c832de0aca6643cad1
+GIT binary patch
+literal 2095
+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
+Ze*uVWU&_5<W1;{6002ovPDHLkV1mHa`dt73
+
+literal 0
+HcmV?d00001
+
+diff --git a/gui/theme/portrait_hdpi/images/yj_leaf.png b/gui/theme/portrait_hdpi/images/yj_leaf.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..172b1fadc93a7fd8b705de39c1bf6fe978343024
+GIT binary patch
+literal 1939
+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
+Z{{f@=Iv>QNsf7Rl002ovPDHLkV1l4HrELHJ
+
+literal 0
+HcmV?d00001
+
+diff --git a/gui/theme/portrait_hdpi/images/yj_moon.png b/gui/theme/portrait_hdpi/images/yj_moon.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..58a4137c3805f49c2d7b5274ae16875f3ba82b74
+GIT binary patch
+literal 873
+zcmV-v1D5=WP)<h;3K|Lk000e1NJLTq001xm001xu1^@s6R|5Hm0009pNkl<Zc-rlm
+zO{h&#6vzMT+>42i_b5C{2_-`l85tlHF)%SwO1+7axs;KaGNcR`h=DhG%0LOFd}Tru
+zQ$nvE67udjKZCap+wR_b&b{ut_q@9QI-PyK_Fil6wg2nmNJ9)U#Jq;}sw2Q8)g)zR
+zmd%?P0BS%jx|hrc!7UUVSPL8jE&!|jxm9-7gZ56~3NXzq4#)3QQg~nuaG8H`)}Pg@
+zDtz6~dw};Y^bGI|cnvHCl1iFRF!RTQ8K3b3;8bO2zlrb-AO$kN{tAp$a^nWV?+%2|
+zf;Pb9py)Fx5I&hbv0BnqNx1XNXBj`=F4JG%6_8}^RnJLUB`J-*$=fd@g(_t_JKWwI
+z5oKn6d<E83(u5r2{vIu2sToOM2DJi7t1!XLQeaHdeiy9PCLkPG?9*!CT-e=`7E8+7
+zM6M>OUNr@BQ`ptUG|UxSCTUaESO|AW8w&D<oK`pVI=|>z0k{9MGh1e*2F5}rX+gpF
+zfA$KnSW?#SP@>3Yvl1z3Drrp80W)jIRs&gqPB!Iu9(q(IU91Do-0P;aNA9JM`u7W}
+z5=PvN1Z;)Om7D_B_cNtT3d$`HO0rA-{t8JqfKm74wLz^w;^)ntab=W4o}EnqO9q;u
+z<+&|z*A-}VsKjHBrJB}``kBBVi3BTyT-kTPz9!_*H1YT6NzYa-?+mzKax;ernd=&`
+zy^X+0x4DEBDPU$9uvOCIAgnIyZHdNtC}~2{JxOoPY&sfmMAAx+f*+dM^IV3mi@QM0
+z8Rev;^Pa$T%JX?D8jkl_(i=(N{JJh_qkHu`k`77w>BVAt<rglxN&M=7nc}@s#A;7~
+zr9s8JXP!BUlxURj&_&KKSLlb|djyQmNq!wEaVDb8v`Ym-X1fk7pVQ(%q{JTJMHBN#
+zTbM`|R5wC4`v{!q>%WD-M=S(R1Fu@pXn4f<09*prhK{puznF4%^7bN0dnFx|v`x|)
+zNh8rG-z7~+dMasB(k(Ol6!+EFe`G#mNjSJO)~KW{QF8NE(v+F~h~E7#nzSDN;7hy~
+znU<hrla&59zt2S#A+Y15iC3l<LJu*-5P$I-<Qh)-f;g4a00000NkvXXu0mjfv4fhx
+
+literal 0
+HcmV?d00001
+
 diff --git a/gui/theme/portrait_hdpi/images/yj_prog_empty.png b/gui/theme/portrait_hdpi/images/yj_prog_empty.png
 new file mode 100644
 index 0000000000000000000000000000000000000000..13ad18c68dd933c4b91fc4047c490b76022c1b90
@@ -26008,8 +26596,64 @@ N&j~?cxHc>`|34<0D7OFr
 literal 0
 HcmV?d00001
 
+diff --git a/gui/theme/portrait_hdpi/images/yj_sun.png b/gui/theme/portrait_hdpi/images/yj_sun.png
+new file mode 100644
+index 0000000000000000000000000000000000000000..0dbb71c2f6508d1c2a8bfa9f6bf57faab07adde8
+GIT binary patch
+literal 2390
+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
+IM6N<$g4<7$iU0rr
+
+literal 0
+HcmV?d00001
+
 diff --git a/gui/theme/portrait_hdpi/ui.xml b/gui/theme/portrait_hdpi/ui.xml
-index 104c3f6..16e5e0f 100755
+index 104c3f6..5701a09 100755
 --- a/gui/theme/portrait_hdpi/ui.xml
 +++ b/gui/theme/portrait_hdpi/ui.xml
 @@ -14,9 +14,12 @@
@@ -26037,11 +26681,15 @@ index 104c3f6..16e5e0f 100755
  		<image name="slider" filename="slider"/>
  		<image name="slider_used" filename="slider_used"/>
  		<image name="slider_touch" filename="slider_touch"/>
-@@ -59,6 +64,54 @@
+@@ -59,6 +64,58 @@
  		<image name="tab_vibration" filename="tab_vibration" retainaspect="1"/>
  		<image name="tab_language" filename="tab_language" retainaspect="1"/>
  
 +		<image name="charging" filename="charging" retainaspect="1"/>
++		<image name="yj_moon" filename="yj_moon" retainaspect="1"/>
++		<image name="yj_sun" filename="yj_sun" retainaspect="1"/>
++		<image name="yj_car" filename="yj_car" retainaspect="1"/>
++		<image name="yj_leaf" filename="yj_leaf" retainaspect="1"/>
 +		<image name="ic_install" filename="ic_install" retainaspect="1"/>
 +		<image name="ic_wipe" filename="ic_wipe" retainaspect="1"/>
 +		<image name="ic_backup" filename="ic_backup" retainaspect="1"/>
@@ -26092,7 +26740,7 @@ index 104c3f6..16e5e0f 100755
  		<image name="backspace" filename="backspace" retainaspect="1"/>
  		<image name="enter" filename="enter" retainaspect="1"/>
  		<image name="shift" filename="shift" retainaspect="1"/>
-@@ -177,22 +230,43 @@
+@@ -177,22 +234,43 @@
  		<variable name="navbar_btn_y" value="1856"/>
  		<variable name="keyboard_y" value="1149"/>
  		<variable name="keyboard_terminal_y" value="1053"/>
@@ -26151,7 +26799,7 @@ index 104c3f6..16e5e0f 100755
  		<variable name="fileselector_separatorheight" value="2"/>
  		<variable name="fileselector_spacing" value="0"/>
  		<variable name="fileselector_install_height" value="1152"/>
-@@ -242,10 +316,15 @@
+@@ -242,10 +320,15 @@
  		<template name="page">
  			<background color="%background_color%"/>
  
@@ -26168,7 +26816,7 @@ index 104c3f6..16e5e0f 100755
  			<image>
  				<condition var1="tw_busy" var2="1"/>
  				<image resource="logo"/>
-@@ -256,10 +335,11 @@
+@@ -256,10 +339,11 @@
  				<condition var1="tw_busy" var2="0"/>
  				<placement x="0" y="0"/>
  				<image resource="logo"/>
@@ -26181,7 +26829,7 @@ index 104c3f6..16e5e0f 100755
  				<condition var1="tw_simulate_actions" var2="0"/>
  				<placement x="0" y="0" w="%screen_width%" h="%status_height%"/>
  			</fill>
-@@ -269,99 +349,73 @@
+@@ -269,99 +353,116 @@
  				<placement x="0" y="0" w="%screen_width%" h="%status_height%"/>
  			</fill>
  
@@ -26221,19 +26869,19 @@ index 104c3f6..16e5e0f 100755
 +			<!-- yoannjap: touching the clock opens the date and time setting -->
 +			<button>
 +				<condition var1="tw_busy" var2="0"/>
-+				<placement x="0" y="0" w="640" h="%status_height%"/>
++				<placement x="0" y="0" w="590" h="%status_height%"/>
 +				<fill color="%transparent%"/>
 +				<help key="yj_clock" title="{@yj_time_hdr=Date and time}"/>
 +				<action function="page">yj_time</action>
 +			</button>
-+
+ 
+-			<text color="%text_color%">
 +			<image>
 +				<condition var1="tw_charging" var2="1"/>
 +				<placement x="908" y="36" placement="4"/>
 +				<image resource="charging"/>
 +			</image>
- 
--			<text color="%text_color%">
++
 +			<text color="%statusbar_text_color%">
  				<conditions>
  					<condition var1="tw_no_battery_percent" var2="0"/>
@@ -26258,16 +26906,28 @@ index 104c3f6..16e5e0f 100755
 -				<font resource="font_m"/>
 -				<placement x="%tw_cpu_pos_x%" y="%row1_header_y%"/>
 -				<text>%tw_version%</text>
--			</text>
--
++			<!-- yoannjap: battery temperature, left of the charge icon (an empty value draws nothing);
++			     orange while the temperature guard holds the phone back -->
++			<text color="%statusbar_text_color%">
++				<condition var1="tw_yj_therm_on" var2="0"/>
++				<font resource="font_status"/>
++				<placement x="872" y="%row1_header_y%" placement="1"/>
++				<text>%tw_battery_temp%</text>
+ 			</text>
+ 
 -			<text color="%text_color%">
 -				<condition var1="tw_no_cpu_temp" var2="0"/>
 -				<condition var1="tw_cpu_pos_x" op="!=" var2="0"/>
 -				<font resource="font_m"/>
 -				<placement x="%tw_cpu_pos_x%" y="%row1_header_y%"/>
 -				<text>{@cpu_temp=CPU: %tw_cpu_temp% °C}</text>
--			</text>
--
++			<text color="#FFB74D">
++				<condition var1="tw_yj_therm_on" var2="1"/>
++				<font resource="font_status"/>
++				<placement x="872" y="%row1_header_y%" placement="1"/>
++				<text>%tw_battery_temp%</text>
+ 			</text>
+ 
 -			<text color="%text_color%">
 -				<condition var1="tw_clock_12_pos_x" op="!=" var2="0"/>
 -				<condition var1="tw_military_time" var2="0"/>
@@ -26275,7 +26935,15 @@ index 104c3f6..16e5e0f 100755
 -				<placement x="%tw_clock_12_pos_x%" y="%row1_header_y%"/>
 -				<text>%tw_time%</text>
 -			</text>
--
++			<!-- yoannjap: light/dark switch (the moon brings the dark theme, the sun the light one) -->
++			<button>
++				<condition var1="tw_yj_night" var2="0"/>
++				<placement x="600" y="12"/>
++				<image resource="yj_moon"/>
++				<help key="yj_theme_btn" title="{@yj_theme_btn=Light or dark theme}"/>
++				<action function="yjtheme"/>
++			</button>
+ 
 -			<text color="%text_color%">
 -				<condition var1="tw_clock_24_pos_x" op="!=" var2="0"/>
 -				<condition var1="tw_military_time" var2="1"/>
@@ -26283,7 +26951,14 @@ index 104c3f6..16e5e0f 100755
 -				<placement x="%tw_clock_24_pos_x%" y="%row1_header_y%"/>
 -				<text>%tw_time%</text>
 -			</text>
--
++			<button>
++				<condition var1="tw_yj_night" var2="1"/>
++				<placement x="600" y="12"/>
++				<image resource="yj_sun"/>
++				<help key="yj_theme_btn" title="{@yj_theme_btn=Light or dark theme}"/>
++				<action function="yjtheme"/>
++			</button>
+ 
 -			<text color="%text_color%">
 -				<conditions>
 -					<condition var1="tw_no_battery_percent" var2="0"/>
@@ -26294,15 +26969,25 @@ index 104c3f6..16e5e0f 100755
 -				<font resource="font_m"/>
 -				<placement x="%tw_battery_pos_x%" y="%row1_header_y%"/>
 -				<text>{@battery_pct=Battery: %tw_battery%}</text>
-+			<!-- yoannjap: battery temperature, left of the charge icon (an empty value draws nothing) -->
-+			<text color="%statusbar_text_color%">
-+				<font resource="font_status"/>
-+				<placement x="872" y="%row1_header_y%" placement="1"/>
-+				<text>%tw_battery_temp%</text>
- 			</text>
+-			</text>
++			<!-- yoannjap: battery limit 41 °C (car: tap for boost, 46 °C) or 46 °C (leaf: tap to go back to 41 °C) -->
++			<button>
++				<condition var1="tw_yj_boost" var2="0"/>
++				<placement x="668" y="12"/>
++				<image resource="yj_car"/>
++				<help key="yj_boost_btn" title="{@yj_boost_btn=Battery temperature limit}"/>
++				<action function="set">tw_yj_boost=1</action>
++			</button>
  
 -			<!-- Custom position for status bar items if defined END -->
--
++			<button>
++				<condition var1="tw_yj_boost" var2="1"/>
++				<placement x="668" y="12"/>
++				<image resource="yj_leaf"/>
++				<help key="yj_boost_btn" title="{@yj_boost_btn=Battery temperature limit}"/>
++				<action function="set">tw_yj_boost=0</action>
++			</button>
+ 
 -			<fill color="#000000">
 +			<fill color="%navbar_color%">
  				<condition var1="tw_busy" var2="0"/>
@@ -26325,7 +27010,7 @@ index 104c3f6..16e5e0f 100755
  				<condition var1="tw_busy" var2="0"/>
  				<action function="key">back</action>
  			</button>
-@@ -370,6 +424,7 @@
+@@ -370,6 +471,7 @@
  				<condition var1="tw_samsung_navbar" op="=" var2="1"/>
  				<placement x="%back_button_x%" y="%navbar_btn_y%" placement="4"/>
  				<image resource="console"/>
@@ -26333,7 +27018,7 @@ index 104c3f6..16e5e0f 100755
  				<condition var1="tw_busy" var2="0"/>
  				<action function="overlay">slideout</action>
  			</button>
-@@ -377,6 +432,7 @@
+@@ -377,6 +479,7 @@
  			<button>
  				<placement x="%center_x%" y="%navbar_btn_y%" placement="4"/>
  				<image resource="home"/>
@@ -26341,7 +27026,7 @@ index 104c3f6..16e5e0f 100755
  				<condition var1="tw_busy" var2="0"/>
  				<action function="key">home</action>
  			</button>
-@@ -385,6 +441,7 @@
+@@ -385,6 +488,7 @@
  				<condition var1="tw_samsung_navbar" op="!=" var2="1"/>
  				<placement x="%console_button_x%" y="%navbar_btn_y%" placement="4"/>
  				<image resource="console"/>
@@ -26349,7 +27034,7 @@ index 104c3f6..16e5e0f 100755
  				<condition var1="tw_busy" var2="0"/>
  				<action function="overlay">slideout</action>
  			</button>
-@@ -393,6 +450,7 @@
+@@ -393,6 +497,7 @@
  				<condition var1="tw_samsung_navbar" op="=" var2="1"/>
  				<placement x="%console_button_x%" y="%navbar_btn_y%" placement="4"/>
  				<image resource="back"/>
@@ -26357,7 +27042,7 @@ index 104c3f6..16e5e0f 100755
  				<condition var1="tw_busy" var2="0"/>
  				<action function="key">back</action>
  			</button>
-@@ -423,6 +481,39 @@
+@@ -423,6 +528,39 @@
  			</animation>
  		</template>
  
@@ -26397,7 +27082,7 @@ index 104c3f6..16e5e0f 100755
  		<template name="sort_options">
  			<image>
  				<placement x="%indent%" y="%row1a_y%"/>
-@@ -540,7 +631,7 @@
+@@ -540,7 +678,7 @@
  		</template>
  
  		<template name="tabs_backup">
@@ -26406,7 +27091,7 @@ index 104c3f6..16e5e0f 100755
  				<placement x="0" y="row1_y" w="%screen_width%" h="tab_height"/>
  			</fill>
  
-@@ -558,7 +649,7 @@
+@@ -558,7 +696,7 @@
  		</template>
  
  		<template name="tabs_settings">
@@ -26415,7 +27100,7 @@ index 104c3f6..16e5e0f 100755
  				<placement x="0" y="row1_y" w="%screen_width%" h="tab_height"/>
  			</fill>
  
-@@ -626,10 +717,10 @@
+@@ -626,10 +764,10 @@
  				<condition var1="tw_hide_kb" var2="0"/>
  				<placement x="0" y="%keyboard_terminal_y%" w="%screen_width%" h="96"/>
  				<keymargin x="0" y="0"/>
@@ -26430,7 +27115,7 @@ index 104c3f6..16e5e0f 100755
  				<keylabel key="0:k:29" text="Ctrl"/>
  				<keylabel key="0:c:27" text="Esc"/>
  				<keylabel key="0:c:9" text="Tab"/>
-@@ -638,7 +729,7 @@
+@@ -638,7 +776,7 @@
  				<keylabel key="0:k:103" text="^" resource="kb_arrow_up"/>
  				<keylabel key="0:k:106" text="&gt;" resource="kb_arrow_right"/>
  				<highlight color="%highlight_color%"/>
@@ -26439,7 +27124,7 @@ index 104c3f6..16e5e0f 100755
  				<layout1>
  					<keysize height="96" width="154"/>
  					<row1 key01="155:k:29" key02="155:c:27" long02=":c:3" key03="154:c:9" key04="154:k:105" key05="154:k:108" key06="154:k:103" key07="154:k:106"/>
-@@ -650,11 +741,11 @@
+@@ -650,11 +788,11 @@
  			<keyboard>
  				<condition var1="tw_hide_kb" var2="0"/>
  				<placement x="0" y="%keyboard_y%" w="1080" h="644"/>
@@ -26456,7 +27141,7 @@ index 104c3f6..16e5e0f 100755
  				<keylabel key="0:c:8" text="Bksp" resource="backspace"/>
  				<keylabel key="0:action" text="Enter" resource="enter"/>
  				<keylabel key=" " text="Space" resource="space"/>
-@@ -662,18 +753,18 @@
+@@ -662,18 +800,18 @@
  				<capshighlight color="%highlight_color%"/>
  				<layout1>
  					<keysize height="161" width="108"/>
@@ -26481,7 +27166,7 @@ index 104c3f6..16e5e0f 100755
  					<row4 key01="162:layout3" key02="/" key03="540: " key04="." key05="162:action"/>
  					<keylabel key="0:layout1" text="Shift" resource="shift_fill"/>
  					<keylabel key="0:layout3" text="?123"/>
-@@ -703,11 +794,11 @@
+@@ -703,11 +841,11 @@
  			<keyboard>
  				<condition var1="tw_hide_kb" var2="0"/>
  				<placement x="0" y="%keyboard_y%" w="1080" h="644"/>
@@ -27155,7 +27840,7 @@ index 03548e3..902fec9 100644
  	// Always force a sync before we reboot
  	sync();
 diff --git a/twrp.cpp b/twrp.cpp
-index 95200c2..4d84c39 100644
+index 95200c2..2c5506f 100644
 --- a/twrp.cpp
 +++ b/twrp.cpp
 @@ -53,10 +53,14 @@ extern "C" {
@@ -27189,7 +27874,100 @@ index 95200c2..4d84c39 100644
  #include <fstream>
  #include <fcntl.h>
  #include <inttypes.h>
-@@ -293,7 +299,9 @@ static void process_recovery_mode(twrpAdbBuFifo* adb_bu_fifo, bool skip_decrypti
+@@ -118,6 +124,92 @@ TWPartitionManager PartitionManager;
+ int Log_Offset;
+ bool datamedia;
+ 
++// yoannjap: battery temperature guard. Limit 41 °C by default, 46 °C in boost
++// mode (status bar button, tw_yj_boost). At the limit, the top speed of the
++// processor is lowered one step every 10 s and charging is paused (the
++// charger then only feeds the phone); 1.5 °C below, the speed comes back one
++// step every 10 s, and charging resumes 2 °C below.
++static bool yj_sysfs_read(const std::string& path, std::string& out)
++{
++	FILE* f = fopen(path.c_str(), "re");
++	if (!f)
++		return false;
++	char buf[64] = "";
++	bool ok = fgets(buf, sizeof(buf), f) != NULL;
++	fclose(f);
++	out = buf;
++	while (!out.empty() && (out.back() == '\n' || out.back() == ' '))
++		out.pop_back();
++	return ok && !out.empty();
++}
++
++static bool yj_sysfs_write(const std::string& path, const std::string& value)
++{
++	FILE* f = fopen(path.c_str(), "we");
++	if (!f)
++		return false;
++	bool ok = fputs(value.c_str(), f) >= 0;
++	ok = fclose(f) == 0 && ok;
++	return ok;
++}
++
++static void yj_thermal_guard(int tenths, bool charging)
++{
++	static const double kShare[] = { 1.0, 0.8, 0.65, 0.5, 0.4 };
++	static const int kSteps = 4;
++	static const std::string kChg = "/sys/class/qcom-battery/restrict_chg";
++	static const std::string kCur = "/sys/class/qcom-battery/restrict_cur";
++	static int step = 0;
++	static double changed = 0;
++	static bool paused = false, savedCpu = false;
++	static std::string chgOld, curOld;
++	static std::vector<std::pair<std::string, std::string>> policies;  // scaling_max_freq, original value
++	static std::vector<long> maxima;
++	double now = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
++	int limit = DataManager::GetIntValue("tw_yj_boost") ? 460 : 410;
++	if (!savedCpu) {
++		savedCpu = true;
++		for (int i = 0; i < 10; i++) {
++			std::string dir = "/sys/devices/system/cpu/cpufreq/policy" + std::to_string(i);
++			std::string cur, top;
++			if (yj_sysfs_read(dir + "/scaling_max_freq", cur) && yj_sysfs_read(dir + "/cpuinfo_max_freq", top)) {
++				policies.push_back(std::make_pair(dir + "/scaling_max_freq", cur));
++				maxima.push_back(atol(top.c_str()));
++			}
++		}
++	}
++	int want = step;
++	if (tenths >= limit && step < kSteps && now - changed >= 10)
++		want = step + 1;
++	else if (tenths <= limit - 15 && step > 0 && now - changed >= 10)
++		want = step - 1;
++	if (want != step) {
++		step = want;
++		changed = now;
++		for (size_t i = 0; i < policies.size(); i++)
++			yj_sysfs_write(policies[i].first, step == 0 ? policies[i].second :
++				std::to_string((long)(maxima[i] * kShare[step])));
++		LOGINFO("yoannjap température : batterie %d,%d °C, limite %d °C, processeur au palier %d/%d\n", tenths / 10,
++			tenths % 10, limit / 10, step, kSteps);
++	}
++	if (!paused && tenths >= limit && charging) {
++		yj_sysfs_read(kChg, chgOld);
++		yj_sysfs_read(kCur, curOld);
++		paused = yj_sysfs_write(kCur, "0") && yj_sysfs_write(kChg, "1");
++		LOGINFO("yoannjap température : charge %s à %d,%d °C\n", paused ? "en pause" : "impossible à suspendre",
++			tenths / 10, tenths % 10);
++	} else if (paused && tenths <= limit - 20) {
++		yj_sysfs_write(kChg, chgOld.empty() ? "0" : chgOld);
++		if (!curOld.empty())
++			yj_sysfs_write(kCur, curOld);
++		paused = false;
++		LOGINFO("yoannjap température : charge reprise à %d,%d °C\n", tenths / 10, tenths % 10);
++	}
++	int on = (step > 0 || paused) ? 1 : 0;
++	if (DataManager::GetIntValue("tw_yj_therm_on") != on)
++		DataManager::SetValue("tw_yj_therm_on", on);
++}
++
+ static void Print_Prop(const char *key, const char *name, void *cookie) {
+ 	printf("%s=%s\n", key, name);
+ }
+@@ -293,7 +385,9 @@ static void process_recovery_mode(twrpAdbBuFifo* adb_bu_fifo, bool skip_decrypti
  	if (access("/xperia_ce_local_ui", F_OK) != 0)
  		android::keystore::copySqliteDb();
  #endif
@@ -27199,7 +27977,7 @@ index 95200c2..4d84c39 100644
  
  	// Check for and load custom theme if present
  	TWFunc::check_selinux_support();
-@@ -301,8 +309,14 @@ static void process_recovery_mode(twrpAdbBuFifo* adb_bu_fifo, bool skip_decrypti
+@@ -301,8 +395,14 @@ static void process_recovery_mode(twrpAdbBuFifo* adb_bu_fifo, bool skip_decrypti
  	PartitionManager.Output_Partition_Logging();
  
  	// Fixup the RTC clock on devices which require it
@@ -27215,7 +27993,7 @@ index 95200c2..4d84c39 100644
  
  	DataManager::LoadTWRPFolderInfo();
  	DataManager::ReadSettingsFile();
-@@ -876,6 +890,12 @@ static bool ProbeSonyDeKeys(const char* target, SonyCeProbe* ce) {
+@@ -876,6 +976,12 @@ static bool ProbeSonyDeKeys(const char* target, SonyCeProbe* ce) {
  	                               reference.peek() == std::char_traits<char>::eof() &&
  	                               expected == device_policy.key_raw_ref;
  	printf("Sony DE probe: system key matches existing filesystem reference=%d\n", reference_matches);
@@ -27228,7 +28006,7 @@ index 95200c2..4d84c39 100644
  
  	android::fscrypt::EncryptionPolicy user_policy;
  	const bool user_installed =
-@@ -1183,6 +1203,78 @@ static void LogSonyHealthKernel() {
+@@ -1183,6 +1289,78 @@ static void LogSonyHealthKernel() {
      }
  }
  
@@ -27307,7 +28085,7 @@ index 95200c2..4d84c39 100644
  static void ProbeSonyFbeServices() {
  	if (access("/tmp/xperia-fbe-startup-failed", F_OK) == 0) {
  		printf("Sony FBE disabled after startup failure\n");
-@@ -1205,6 +1297,8 @@ static void ProbeSonyFbeServices() {
+@@ -1205,6 +1383,8 @@ static void ProbeSonyFbeServices() {
  	if (storage_status && statvfs("/vendor", &vendor) == 0 && (vendor.f_flag & ST_RDONLY))
  		DataManager::SetValue("tw_xperia_storage_vendor", "Read-only mount verified");
  	const bool services_started = property_get_bool("sys.xperia.fbe_probe", false);
@@ -27316,7 +28094,7 @@ index 95200c2..4d84c39 100644
  	if (!services_started && property_set("sys.xperia.fbe_probe", "1") != 0) {
  		printf("Sony FBE probe could not trigger security services\n");
  		return;
-@@ -1247,7 +1341,10 @@ static void ProbeSonyFbeServices() {
+@@ -1247,7 +1427,10 @@ static void ProbeSonyFbeServices() {
  				{"android.system.keystore2.IKeystoreService/default", "init.svc.xperia_keystore2"},
  				{"android.security.authorization", "init.svc.xperia_keystore2"},
  			}, 30);
@@ -27328,7 +28106,7 @@ index 95200c2..4d84c39 100644
  				if (access("/xperia_ce_local_ui", F_OK) == 0) {
  					SonyCeProbe ce;
  					if (MountSonyEncryptedData(&ce)) {
-@@ -1264,8 +1361,10 @@ static void ProbeSonyFbeServices() {
+@@ -1264,8 +1447,10 @@ static void ProbeSonyFbeServices() {
  			printf("Sony FBE probe could not start Keystore2 after the HALs\n");
  		}
  	}
@@ -27340,7 +28118,7 @@ index 95200c2..4d84c39 100644
  	ExportSonyStockKeystore();
  	LogSonyFbeProbeDiagnostics();
  }
-@@ -1288,6 +1387,15 @@ void XperiaDataUnmounted() {
+@@ -1288,6 +1473,15 @@ void XperiaDataUnmounted() {
  #endif
  }
  
@@ -27356,7 +28134,7 @@ index 95200c2..4d84c39 100644
  bool XperiaRequestDataUnlock() {
  #ifdef TW_INCLUDE_CRYPTO
      if (!sony_ce_credential_type) return false;
-@@ -1327,6 +1435,35 @@ bool XperiaCheckCeFromGui([[maybe_unused]] std::string& password) {
+@@ -1327,6 +1521,35 @@ bool XperiaCheckCeFromGui([[maybe_unused]] std::string& password) {
  #endif
  }
  
@@ -27392,7 +28170,7 @@ index 95200c2..4d84c39 100644
  #if defined(__aarch64__)
  static int LogDisplayModule(dl_phdr_info* info, size_t, void*) {
  	const char* path = info->dlpi_name;
-@@ -1404,6 +1541,12 @@ int main(int argc, char **argv) {
+@@ -1404,6 +1627,12 @@ int main(int argc, char **argv) {
  	time_t StartupTime = time(NULL);
  	printf("Starting TWRP %s-%s on %s (pid %d)\n", TW_VERSION_STR, TW_GIT_REVISION, ctime(&StartupTime), getpid());
  
@@ -27405,7 +28183,7 @@ index 95200c2..4d84c39 100644
  	// Load default values to set DataManager constants and handle ifdefs
  	DataManager::SetDefaultValues();
  	// Sony service bootstrap must not consume BCB/startup arguments or open a GUI.
-@@ -1421,6 +1564,7 @@ int main(int argc, char **argv) {
+@@ -1421,6 +1650,7 @@ int main(int argc, char **argv) {
  			printf("Sony bootstrap: vendor is not verified read-only\n");
  			return EXIT_FAILURE;
  		}
@@ -27413,7 +28191,7 @@ index 95200c2..4d84c39 100644
  		if (property_set("sys.xperia.fbe_probe", "1") != 0)
  			return EXIT_FAILURE;
  		printf("Sony bootstrap: security service startup requested\n");
-@@ -1452,6 +1596,15 @@ int main(int argc, char **argv) {
+@@ -1452,6 +1682,15 @@ int main(int argc, char **argv) {
  		LOGERR("Failing out of recovery due to problem with fstab.\n");
  		return -1;
  	}
@@ -27429,7 +28207,7 @@ index 95200c2..4d84c39 100644
  
  #ifdef TW_LOAD_VENDOR_MODULES
  	if (startup.Get_Fastboot_Mode()) {
-@@ -1464,10 +1617,13 @@ int main(int argc, char **argv) {
+@@ -1464,10 +1703,13 @@ int main(int argc, char **argv) {
  #endif
  
  #ifdef TW_INCLUDE_CRYPTO
@@ -27443,7 +28221,7 @@ index 95200c2..4d84c39 100644
  	printf("Starting the UI...\n");
  #if defined(__aarch64__)
  	EnableDisplayCrashTrace();
-@@ -1475,9 +1631,11 @@ int main(int argc, char **argv) {
+@@ -1475,9 +1717,11 @@ int main(int argc, char **argv) {
  	if (gui_init() != 0)
  		return EXIT_FAILURE;
  
@@ -27455,7 +28233,7 @@ index 95200c2..4d84c39 100644
  	gui_loadResources();
  
  	std::string value;
-@@ -1519,17 +1677,58 @@ int main(int argc, char **argv) {
+@@ -1519,17 +1763,61 @@ int main(int argc, char **argv) {
  					charging = ' ';
  			}
  #else
@@ -27510,16 +28288,19 @@ index 95200c2..4d84c39 100644
 +			FILE* tf = fopen("/sys/class/power_supply/battery/temp", "re");
 +			if (tf) {
 +				int tenths = 0;
-+				if (fscanf(tf, "%d", &tenths) == 1 && tenths / 10 != yjLastTemp) {
-+					yjLastTemp = tenths / 10;
-+					DataManager::SetValue("tw_battery_temp", std::to_string(yjLastTemp) + " °C");
++				if (fscanf(tf, "%d", &tenths) == 1) {
++					if (tenths / 10 != yjLastTemp) {
++						yjLastTemp = tenths / 10;
++						DataManager::SetValue("tw_battery_temp", std::to_string(yjLastTemp) + " °C");
++					}
++					yj_thermal_guard(tenths, charging == '+');
 +				}
 +				fclose(tf);
 +			}
  
  			// Sleep for a specified interval (e.g., 1 second) before checking again
  			SampleRecoveryCpuBounded();
-@@ -1550,6 +1749,7 @@ int main(int argc, char **argv) {
+@@ -1550,6 +1838,7 @@ int main(int argc, char **argv) {
  		reboot();
  		return 0;
  	} else {
@@ -27527,7 +28308,7 @@ index 95200c2..4d84c39 100644
  		process_recovery_mode(adb_bu_fifo, startup.Should_Skip_Decryption());
  	}
  
-@@ -1559,6 +1759,7 @@ int main(int argc, char **argv) {
+@@ -1559,6 +1848,7 @@ int main(int argc, char **argv) {
  	TWFunc::checkforapp(); //Checking compatibility for TWRP app
  
  	// Launch the main GUI
@@ -28100,10 +28881,10 @@ index 0000000..931f921
 +#endif
 diff --git a/yjkernel.cpp b/yjkernel.cpp
 new file mode 100644
-index 0000000..7dd1ee1
+index 0000000..6d7a453
 --- /dev/null
 +++ b/yjkernel.cpp
-@@ -0,0 +1,596 @@
+@@ -0,0 +1,809 @@
 +/*
 +	yoannjap: kernel update and root status for the Xperia 1 VII.
 +
@@ -28134,11 +28915,14 @@ index 0000000..7dd1ee1
 +#include <sys/ioctl.h>
 +#include <sys/stat.h>
 +#include <sys/statvfs.h>
++#include <sys/utsname.h>
++#include <ftw.h>
 +
 +#include <algorithm>
 +#include <string>
 +#include <vector>
 +
++#include <openssl/mem.h>
 +#include <openssl/sha.h>
 +#include <zlib.h>
 +#include <ziparchive/zip_archive.h>
@@ -28148,6 +28932,7 @@ index 0000000..7dd1ee1
 +#include "twcommon.h"
 +#include "twrp-functions.hpp"
 +#include "yjkernel.hpp"
++#include "yjunique.hpp"
 +
 +static const size_t kMaxKernel = 160u << 20;  // a decompressed kernel never gets near this
 +
@@ -28421,6 +29206,11 @@ index 0000000..7dd1ee1
 +
 +static std::string running_release()
 +{
++	// SELinux refuses /proc/sys/kernel/osrelease to TWRP: uname() gives the same
++	// text (the PC bench still reads its test file)
++	struct utsname u;
++	if (strcmp(YJ_OSRELEASE, "/proc/sys/kernel/osrelease") == 0 && uname(&u) == 0)
++		return u.release;
 +	return read_line(YJ_OSRELEASE);
 +}
 +
@@ -28700,12 +29490,216 @@ index 0000000..7dd1ee1
 +	DataManager::SetValue("tw_yj_rooted", rooted);
 +	DataManager::SetValue("tw_yj_root_state", state);
 +}
++
++// ------------------------------------------------------------ root removal
++
++// A boot image of this phone without KernelSU: same module interface as the
++// running kernel, so that every driver still loads.
++static bool unroot_image_ok(const std::string& path, std::string& release, std::string& why)
++{
++	std::vector<uint8_t> img, raw, plain;
++	std::string format;
++	if (!read_file(path, img, 160u << 20) || !kernel_of_boot(img, raw)) {
++		why = "Ce fichier n'est pas une image boot valide.";
++		return false;
++	}
++	img.clear();
++	img.shrink_to_fit();
++	if (!plain_kernel(raw, plain, format)) {
++		why = "Noyau compressé illisible.";
++		return false;
++	}
++	release = release_of(plain);
++	std::string kNow = kmi_of(running_release()), kNew = kmi_of(release);
++	if (release.empty() || kNow.empty() || kNew.empty()) {
++		why = "Version du noyau impossible à lire : refusé par prudence.";
++		return false;
++	}
++	if (kNew != kNow) {
++		why = "Noyau " + kNew + " incompatible avec ce téléphone (" + kNow + ").";
++		return false;
++	}
++	if (has_kernelsu(plain)) {
++		why = "Ce noyau contient encore KernelSU.";
++		return false;
++	}
++	return true;
++}
++
++struct UnrootCandidate {
++	std::string path, release;
++	time_t mtime = 0;
++};
++
++// Boot images named *boot*.img (not init_boot or vendor_boot) of a plausible size.
++static void unroot_scan(const std::string& dir, int depth, std::vector<std::string>& files)
++{
++	DIR* d = opendir(dir.c_str());
++	if (!d)
++		return;
++	struct dirent* e;
++	while ((e = readdir(d)) != NULL && files.size() < 40) {
++		if (e->d_name[0] == '.')
++			continue;
++		std::string path = dir + "/" + e->d_name;
++		struct stat st;
++		if (lstat(path.c_str(), &st) != 0)
++			continue;
++		if (S_ISDIR(st.st_mode)) {
++			if (depth > 0)
++				unroot_scan(path, depth - 1, files);
++			continue;
++		}
++		std::string lower = e->d_name;
++		for (char& c : lower)
++			c = (char)tolower((unsigned char)c);
++		if (!S_ISREG(st.st_mode) || lower.size() < 5 || lower.compare(lower.size() - 4, 4, ".img") != 0 ||
++				lower.find("boot") == std::string::npos || lower.find("init_boot") != std::string::npos ||
++				lower.find("vendor_boot") != std::string::npos || st.st_size < (8 << 20) || st.st_size > (160 << 20))
++			continue;
++		files.push_back(path);
++	}
++	closedir(d);
++}
++
++static void unroot_publish(const std::string& file, const std::string& release, bool ok, const std::string& why)
++{
++	DataManager::SetValue("tw_yj_unroot_file", file);
++	DataManager::SetValue("tw_yj_unroot_rel", release);
++	DataManager::SetValue("tw_yj_unroot_ok", ok ? 1 : 0);
++	DataManager::SetValue("tw_yj_unroot_problem", why);
++	DataManager::SetValue("tw_yj_unroot_hascode", yj_unique_has_code() ? 1 : 0);
++	DataManager::SetValue("tw_yj_unroot_code", "");
++	DataManager::SetValue("tw_yj_unroot_code_display", "");
++}
++
++void yj_unroot_find()
++{
++	yj_root_status();
++	PartitionManager.Mount_By_Path("/external_sd", false);
++	PartitionManager.Mount_By_Path("/data", false);
++	std::vector<std::string> files;
++	unroot_scan("/external_sd/Backups", 4, files);
++	unroot_scan("/external_sd/TWRP", 1, files);
++	unroot_scan("/data/media/0/Download", 3, files);
++	std::sort(files.begin(), files.end());
++	files.erase(std::unique(files.begin(), files.end()), files.end());
++	UnrootCandidate best;
++	for (const std::string& f : files) {
++		std::string rel, why;
++		struct stat st;
++		if (stat(f.c_str(), &st) != 0 || !unroot_image_ok(f, rel, why)) {
++			LOGINFO("yoannjap root : %s écarté (%s)\n", f.c_str(), why.c_str());
++			continue;
++		}
++		if (st.st_mtime > best.mtime) {
++			best.path = f;
++			best.release = rel;
++			best.mtime = st.st_mtime;
++		}
++	}
++	if (best.path.empty())
++		unroot_publish("", "", false, files.empty() ? "Aucune image boot sur la carte ni dans Download." :
++			"Aucune des images boot trouvées n'est un noyau d'origine compatible (voir le journal).");
++	else
++		unroot_publish(best.path, best.release, true, "");
++	LOGINFO("yoannjap root : %zu images boot examinées, retenue : %s\n", files.size(),
++		best.path.empty() ? "aucune" : best.path.c_str());
++}
++
++bool yj_unroot_pick(const std::string& file)
++{
++	std::string rel, why;
++	bool ok = unroot_image_ok(file, rel, why);
++	unroot_publish(file, rel, ok, why);
++	return ok;
++}
++
++static int g_unroot_removed = 0, g_unroot_failed = 0;
++
++static int unroot_remove_one(const char* path, const struct stat*, int type, struct FTW* ftw)
++{
++	if (ftw->level == 0)
++		return 0;  // /data/adb itself stays (created by Android with its own label)
++	int r = (type == FTW_DP) ? rmdir(path) : unlink(path);
++	if (r == 0) {
++		g_unroot_removed++;
++	} else {
++		g_unroot_failed++;
++		if (g_unroot_failed <= 20)
++			LOGINFO("yoannjap root : %s non supprimé (%s)\n", path, strerror(errno));
++	}
++	return 0;
++}
++
++int yj_unroot_run()
++{
++	std::string kind = DataManager::GetStrValue("tw_yj_root_kind");
++	std::string file = DataManager::GetStrValue("tw_yj_unroot_file");
++	std::string code = DataManager::GetStrValue("tw_yj_unroot_code");
++	DataManager::SetValue("tw_yj_unroot_code", "");
++	DataManager::SetValue("tw_yj_unroot_code_display", "");
++	// key: the code of the Sauvegarde unique, or the sentence when there is none
++	if (yj_unique_has_code()) {
++		gui_print("Vérification du code de la Sauvegarde unique…\n");
++		if (yj_unique_code_check(code) != 0) {
++			gui_print_color("error", "Code incorrect : rien n'a été modifié.\n");
++			return 1;
++		}
++	} else {
++		std::string upper = code;
++		for (char& c : upper)
++			c = (char)toupper((unsigned char)c);
++		OPENSSL_cleanse(&code[0], code.size());
++		if (upper != "RETIRER LE ROOT") {
++			gui_print_color("error", "Phrase de confirmation incorrecte : rien n'a été modifié.\n");
++			return 1;
++		}
++	}
++	yj_root_status();
++	if (DataManager::GetStrValue("tw_yj_root_kind") != "KernelSU" && kind != "KernelSU") {
++		gui_print_color("error", "Pas de KernelSU sur ce téléphone : rien n'a été modifié.\n");
++		return 1;
++	}
++	std::string rel, why;
++	if (file.empty() || !unroot_image_ok(file, rel, why)) {
++		gui_print_color("error", "Noyau sans root refusé : %s Rien n'a été modifié.\n", why.c_str());
++		return 1;
++	}
++	if (!PartitionManager.Mount_By_Path("/data", false) || !exists("/data/adb")) {
++		gui_print_color("error", "Données non déverrouillées (/data/adb hors d'atteinte) : rien n'a été modifié.\n");
++		return 1;
++	}
++	std::string saved;
++	gui_print("Copie du noyau actuel (avec KernelSU) sur la carte microSD…\n");
++	if (!yj_kernel_save_boot(saved))
++		return 1;
++	gui_print("Écriture du noyau d'origine %s…\n", rel.c_str());
++	if (!yj_kernel_flash_image(file)) {
++		gui_print_color("error", "Écriture ou relecture de boot échouée : remettez le noyau gardé (Installer > Image > "
++			"%s, partition Boot) avant de redémarrer. /data/adb n'a pas été touché.\n", saved.c_str());
++		return 1;
++	}
++	gui_print("Suppression de KernelSU, des modules et de leurs réglages (/data/adb)…\n");
++	g_unroot_removed = g_unroot_failed = 0;
++	nftw("/data/adb", unroot_remove_one, 32, FTW_DEPTH | FTW_PHYS | FTW_MOUNT);
++	sync();
++	if (g_unroot_failed)
++		gui_print_color("warning", "%d éléments de /data/adb non supprimés (liste dans le journal).\n", g_unroot_failed);
++	gui_print_color("highlight", "Root retiré : noyau d'origine %s installé, %d éléments de /data/adb supprimés.\n",
++		rel.c_str(), g_unroot_removed);
++	gui_print("Noyau avec KernelSU gardé dans %s (pour revenir en arrière : Installer > Image, partition Boot ; "
++		"les modules reviennent avec la Sauvegarde unique).\n", saved.substr(strlen("/external_sd/")).c_str());
++	gui_print("Après le redémarrage, désinstallez l'appli de gestion KernelSU Next (Paramètres > Applis).\n");
++	yj_root_status();
++	return 0;
++}
 diff --git a/yjkernel.hpp b/yjkernel.hpp
 new file mode 100644
-index 0000000..162ffd4
+index 0000000..b1cc2bd
 --- /dev/null
 +++ b/yjkernel.hpp
-@@ -0,0 +1,26 @@
+@@ -0,0 +1,38 @@
 +/*
 +	yoannjap: kernel update and root status.
 +	This file is part of TWRP/TeamWin Recovery Project (GPLv3 or later).
@@ -28731,13 +29725,25 @@ index 0000000..162ffd4
 +// Fills tw_yj_root_state, tw_yj_rooted (0/1) and tw_yj_root_kind.
 +void yj_root_status();
 +
++// Root removal: looks for a boot image without KernelSU of this phone on the
++// card and in Download (tw_yj_unroot_file, _rel, _ok, _problem, _hascode).
++void yj_unroot_find();
++
++// Same check for a file picked by hand.
++bool yj_unroot_pick(const std::string& file);
++
++// Asks the code of the Sauvegarde unique (or the sentence « RETIRER LE ROOT »),
++// keeps the current boot on the card, writes the image found and empties
++// /data/adb (KernelSU, modules, their settings).
++int yj_unroot_run();
++
 +#endif
 diff --git a/yjtools.cpp b/yjtools.cpp
 new file mode 100644
-index 0000000..115779a
+index 0000000..a3b6ead
 --- /dev/null
 +++ b/yjtools.cpp
-@@ -0,0 +1,546 @@
+@@ -0,0 +1,617 @@
 +/*
 +	yoannjap: clock and KernelSU helpers for TWRP on the Xperia 1 VII.
 +
@@ -28758,6 +29764,7 @@ index 0000000..115779a
 +#include <sys/mount.h>
 +#include <sys/stat.h>
 +#include <sys/time.h>
++#include <sys/utsname.h>
 +#include <time.h>
 +#include <unistd.h>
 +
@@ -28974,21 +29981,6 @@ index 0000000..115779a
 +static const char* kSep = " — ";
 +static const char* kTwrpDisabled = "/data/adb/modules/.yj_desactives_par_twrp";
 +
-+static std::string read_first_line(const std::string& path)
-+{
-+	FILE* f = fopen(path.c_str(), "re");
-+	if (!f)
-+		return "";
-+	char buf[512] = "";
-+	if (!fgets(buf, sizeof(buf), f))
-+		buf[0] = 0;
-+	fclose(f);
-+	std::string s = buf;
-+	while (!s.empty() && (s.back() == '\n' || s.back() == '\r'))
-+		s.pop_back();
-+	return s;
-+}
-+
 +static std::string prop_value(const std::string& file, const std::string& key)
 +{
 +	FILE* f = fopen(file.c_str(), "re");
@@ -29093,18 +30085,65 @@ index 0000000..115779a
 +	return found;
 +}
 +
++// The Xposed database (LSPosed, Vector) carries the label system_file, on
++// which SELinux refuses TWRP file locks: it is read from a copy in /tmp (with
++// its write-ahead log), and a change is made on that copy then written back
++// over the original, the log being emptied (it is already in the copy).
++static const char* kXpCopy = "/tmp/yj-xposed.db";
++
++static bool copy_whole(const std::string& from, const std::string& to, bool missingOk)
++{
++	int in = open(from.c_str(), O_RDONLY | O_CLOEXEC);
++	if (in < 0)
++		return missingOk && errno == ENOENT;
++	int out = open(to.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
++	bool ok = out >= 0;
++	char buf[65536];
++	ssize_t n = 0;
++	while (ok && (n = read(in, buf, sizeof(buf))) > 0)
++		ok = write(out, buf, (size_t)n) == n;
++	ok = ok && n == 0;
++	if (out >= 0)
++		ok = close(out) == 0 && ok;
++	close(in);
++	return ok;
++}
++
++static void drop_copy()
++{
++	for (const char* sfx : { "", "-wal", "-shm", "-journal" })
++		unlink((std::string(kXpCopy) + sfx).c_str());
++}
++
++static bool take_copy(const std::string& db)
++{
++	drop_copy();
++	bool ok = copy_whole(db, kXpCopy, false) && copy_whole(db + "-wal", std::string(kXpCopy) + "-wal", true);
++	if (!ok) {
++		LOGINFO("yjtools: copie de %s impossible (%s)\n", db.c_str(), strerror(errno));
++		drop_copy();
++	}
++	return ok;
++}
++
 +// Calls back for every (package, enabled) row of the Xposed database.
 +template <typename F>
 +static bool xposed_rows(const std::string& db, F each)
 +{
++	if (!take_copy(db))
++		return false;
 +	sqlite3* h = NULL;
-+	if (sqlite3_open_v2(db.c_str(), &h, SQLITE_OPEN_READONLY, NULL) != SQLITE_OK) {
++	if (sqlite3_open_v2(kXpCopy, &h, SQLITE_OPEN_READWRITE, NULL) != SQLITE_OK) {
++		LOGINFO("yjtools: base Xposed illisible : %s\n", h ? sqlite3_errmsg(h) : "?");
 +		sqlite3_close(h);
++		drop_copy();
 +		return false;
 +	}
 +	sqlite3_stmt* st = NULL;
 +	bool ok = sqlite3_prepare_v2(h, "SELECT module_pkg_name, enabled FROM modules ORDER BY module_pkg_name", -1, &st,
 +		NULL) == SQLITE_OK;
++	if (!ok)
++		LOGINFO("yjtools: base Xposed : %s\n", sqlite3_errmsg(h));
 +	while (ok && sqlite3_step(st) == SQLITE_ROW) {
 +		const unsigned char* name = sqlite3_column_text(st, 0);
 +		if (name)
@@ -29112,14 +30151,47 @@ index 0000000..115779a
 +	}
 +	sqlite3_finalize(st);
 +	sqlite3_close(h);
++	drop_copy();
++	return ok;
++}
++
++// Writes the copy over the original in place (owner, rights and label kept).
++static bool write_back(const std::string& db)
++{
++	int in = open(kXpCopy, O_RDONLY | O_CLOEXEC);
++	if (in < 0)
++		return false;
++	int out = open(db.c_str(), O_WRONLY | O_TRUNC | O_CLOEXEC | O_NOFOLLOW);
++	bool ok = out >= 0;
++	char buf[65536];
++	ssize_t n = 0;
++	while (ok && (n = read(in, buf, sizeof(buf))) > 0)
++		ok = write(out, buf, (size_t)n) == n;
++	ok = ok && n == 0;
++	if (out >= 0) {
++		ok = fsync(out) == 0 && ok;
++		ok = close(out) == 0 && ok;
++	}
++	close(in);
++	if (!ok)
++		LOGINFO("yjtools: réécriture de %s impossible (%s)\n", db.c_str(), strerror(errno));
++	// the old log would be replayed over the new content: emptied in place
++	for (const char* sfx : { "-wal", "-shm" }) {
++		int fd = open((db + sfx).c_str(), O_WRONLY | O_TRUNC | O_CLOEXEC | O_NOFOLLOW);
++		if (fd >= 0)
++			close(fd);
++	}
 +	return ok;
 +}
 +
 +static bool xposed_set(const std::string& db, const std::string& pkg, bool enabled)
 +{
++	if (!take_copy(db))
++		return false;
 +	sqlite3* h = NULL;
-+	if (sqlite3_open_v2(db.c_str(), &h, SQLITE_OPEN_READWRITE, NULL) != SQLITE_OK) {
++	if (sqlite3_open_v2(kXpCopy, &h, SQLITE_OPEN_READWRITE, NULL) != SQLITE_OK) {
 +		sqlite3_close(h);
++		drop_copy();
 +		return false;
 +	}
 +	sqlite3_stmt* st = NULL;
@@ -29131,13 +30203,18 @@ index 0000000..115779a
 +		ok = sqlite3_step(st) == SQLITE_DONE && sqlite3_changes(h) == 1;
 +	}
 +	sqlite3_finalize(st);
++	// everything into the main file, the database staying in WAL mode
++	ok = ok && sqlite3_exec(h, "PRAGMA wal_checkpoint(TRUNCATE)", NULL, NULL, NULL) == SQLITE_OK;
 +	sqlite3_close(h);
++	ok = ok && write_back(db);
++	drop_copy();
 +	return ok;
 +}
 +
 +static void kernel_info()
 +{
-+	DataManager::SetValue("tw_yj_kernel", read_first_line("/proc/sys/kernel/osrelease"));
++	struct utsname u;
++	DataManager::SetValue("tw_yj_kernel", uname(&u) == 0 ? std::string(u.release) : std::string());
 +	bool ksu = exists("/data/adb/ksu") || exists("/data/adb/ksud");
 +	DataManager::SetValue("tw_yj_ksu", ksu ? 1 : 0);
 +}
@@ -29331,10 +30408,10 @@ index 0000000..b27e9d2
 +#endif
 diff --git a/yjunique.cpp b/yjunique.cpp
 new file mode 100644
-index 0000000..ac68bf4
+index 0000000..f6e46be
 --- /dev/null
 +++ b/yjunique.cpp
-@@ -0,0 +1,3533 @@
+@@ -0,0 +1,3765 @@
 +/*
 +	yoannjap: single backup kept up to date ("sauvegarde unique").
 +
@@ -29532,15 +30609,41 @@ index 0000000..ac68bf4
 +}
 +
 +// One meter for the whole run: the total is the amount of work known in
-+// advance (partition sizes, app data to read), the speed is averaged over
-+// the last quarter of a minute or so, and the time left follows from both.
++// advance (partition sizes, app data to read). Nothing is shown of it before
++// the measurement of what changed is over (the total would still grow). The
++// time left starts from the speed of the previous run of the same kind, then
++// counts down second by second and only slowly follows the measured speed
++// (averaged over about 45 s), so that it does not jump around.
 +struct Meter {
 +	uint64_t total = 0, done = 0;
 +	double start = 0, sampleTime = 0, shown = 0, rate = 0;
 +	uint64_t sampleDone = 0;
-+	std::string detail;
++	bool planned = false;
++	double planStart = 0, eta = -1, etaTime = 0, hint = 0;
++	uint64_t planDone = 0;
++	std::string kind, detail;
 +};
 +static Meter g_meter;
++
++static std::string speeds_file();
++static std::string value_of(const std::string& text, const std::string& key);
++static bool read_text_file(const std::string& path, std::string& out);
++static bool write_text_file(const std::string& path, const std::string& text);
++
++static std::string eta_text(double seconds)
++{
++	long t = (long)(seconds + 0.5);
++	char buf[48];
++	if (t >= 3600)
++		snprintf(buf, sizeof(buf), "≈ %ld h %02ld min", t / 3600, ((t + 30) / 60) % 60);
++	else if (t >= 600)
++		snprintf(buf, sizeof(buf), "≈ %ld min", (t + 30) / 60);
++	else if (t >= 60)
++		snprintf(buf, sizeof(buf), "≈ %ld min %02ld s", t / 60, (t % 60) / 10 * 10);
++	else
++		snprintf(buf, sizeof(buf), "moins d'une minute");
++	return buf;
++}
 +
 +static void meter_show(bool force)
 +{
@@ -29552,25 +30655,46 @@ index 0000000..ac68bf4
 +	double dt = now - m.sampleTime;
 +	if (dt >= 1.0) {
 +		double inst = (double)(m.done - m.sampleDone) / dt;
-+		m.rate = m.rate <= 0 ? inst : m.rate + (inst - m.rate) * (1.0 - exp(-dt / 15.0));
++		m.rate = m.rate <= 0 ? inst : m.rate + (inst - m.rate) * (1.0 - exp(-dt / 45.0));
 +		m.sampleTime = now;
 +		m.sampleDone = m.done;
++	}
++	DataManager::SetValue("tw_yj_p_detail", m.detail);
++	if (!m.planned) {
++		DataManager::SetValue("ui_progress", 0);
++		DataManager::SetValue("tw_yj_p_pct", "");
++		DataManager::SetValue("tw_yj_p_amount", "Mesure de ce qu'il y a à faire…");
++		DataManager::SetValue("tw_yj_p_eta", cancelled() ? "Annulation en cours…" : "Temps restant : estimé après la mesure");
++		return;
 +	}
 +	uint64_t total = std::max(m.total, m.done);
 +	int pct = total ? (int)(m.done * 100 / total) : 0;
 +	DataManager::SetValue("ui_progress", std::min(pct, 100));
 +	DataManager::SetValue("tw_yj_p_pct", std::to_string(std::min(pct, 100)) + " %");
 +	DataManager::SetValue("tw_yj_p_amount", human(m.done) + " / " + human(total));
-+	DataManager::SetValue("tw_yj_p_detail", m.detail);
++	// speed: the previous run's at first, the measured one taking over within a minute
++	double worked = now - m.planStart;
++	double share = std::min(1.0, worked / 60.0);
++	double speed = m.hint > 0 ? m.hint * (1.0 - share) + (m.rate > 0 ? m.rate : m.hint) * share : m.rate;
 +	std::string eta;
-+	if (cancelled())
++	if (cancelled()) {
 +		eta = "Annulation en cours…";
-+	else if (m.done >= total && total)
++	} else if (m.done >= total && total) {
 +		eta = "Presque terminé…";
-+	else if (now - m.start < 5 || m.rate <= 1)
++	} else if (speed <= 1 || (m.hint <= 0 && worked < 10)) {
 +		eta = "Temps restant : calcul…";
-+	else
-+		eta = "Temps restant : " + duration_text((double)(total - m.done) / m.rate);
++	} else {
++		double raw = (double)(total - m.done) / speed;
++		if (m.eta < 0) {
++			m.eta = raw;
++		} else {
++			double step = now - m.etaTime;
++			m.eta = std::max(0.0, m.eta - step);                // counts down
++			m.eta += (raw - m.eta) * (1.0 - exp(-step / 40.0));  // follows the measure slowly
++		}
++		m.etaTime = now;
++		eta = "Temps restant : " + eta_text(m.eta);
++	}
 +	DataManager::SetValue("tw_yj_p_eta", eta);
 +}
 +
@@ -29580,6 +30704,49 @@ index 0000000..ac68bf4
 +	g_meter.total = total;
 +	g_meter.start = g_meter.sampleTime = mono_now();
 +	meter_show(true);
++}
++
++// Stopped: no time left, and no amount when nothing was measured.
++static void meter_no_eta()
++{
++	DataManager::SetValue("tw_yj_p_eta", "");
++	if (!g_meter.planned)
++		DataManager::SetValue("tw_yj_p_amount", "");
++}
++
++// The whole work is known: amounts and time left can be shown.
++static void meter_planned()
++{
++	Meter& m = g_meter;
++	if (m.planned)
++		return;
++	m.planned = true;
++	m.planStart = m.sampleTime = mono_now();
++	m.planDone = m.sampleDone = m.done;
++	m.rate = 0;
++	std::string text;
++	if (!m.kind.empty() && read_text_file(speeds_file(), text))
++		m.hint = atof(value_of(text, m.kind).c_str());
++	meter_show(true);
++}
++
++// Speed of this run kept for the first estimate of the next one.
++static void meter_save_speed()
++{
++	Meter& m = g_meter;
++	double worked = mono_now() - m.planStart;
++	if (!m.planned || m.kind.empty() || worked < 30 || m.done <= m.planDone)
++		return;
++	char speed[32];
++	snprintf(speed, sizeof(speed), "%.0f", (double)(m.done - m.planDone) / worked);
++	std::string text, out;
++	read_text_file(speeds_file(), text);
++	for (const char* k : { "sauvegarde", "restauration", "verification", "retour" }) {
++		std::string v = (m.kind == k) ? std::string(speed) : value_of(text, k);
++		if (!v.empty())
++			out += std::string(k) + "=" + v + "\n";
++	}
++	write_text_file(speeds_file(), out);
 +}
 +
 +static void meter_add_total(uint64_t more)
@@ -29601,6 +30768,8 @@ index 0000000..ac68bf4
 +
 +static void meter_advance(uint64_t amount)
 +{
++	if (!g_meter.planned && amount)
++		meter_planned();
 +	g_meter.done += amount;
 +	meter_show(false);
 +}
@@ -29718,6 +30887,11 @@ index 0000000..ac68bf4
 +static std::string data_folder()
 +{
 +	return twrp_folder() + "/UNIQUE";
++}
++
++static std::string speeds_file()
++{
++	return data_folder() + "/vitesses.txt";
 +}
 +
 +int yj_battery_level()
@@ -31573,6 +32747,107 @@ index 0000000..ac68bf4
 +	return true;
 +}
 +
++// What a backup changed, for the summary at the end of the run.
++struct BackupReport {
++	bool have = false, first = false;
++	uint64_t addN = 0, addB = 0, modN = 0, modB = 0, delN = 0, delB = 0, allN = 0, allB = 0;
++};
++static BackupReport g_report;
++
++static uint64_t folder_bytes(const std::string& dir)
++{
++	uint64_t total = 0;
++	DIR* d = opendir(dir.c_str());
++	if (!d)
++		return 0;
++	struct dirent* e;
++	while ((e = readdir(d)) != NULL) {
++		if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
++			continue;
++		std::string path = dir + "/" + e->d_name;
++		struct stat st;
++		if (lstat(path.c_str(), &st) != 0)
++			continue;
++		if (S_ISDIR(st.st_mode))
++			total += folder_bytes(path);
++		else if (S_ISREG(st.st_mode))
++			total += (uint64_t)st.st_size;
++	}
++	closedir(d);
++	return total;
++}
++
++static std::string count_text(uint64_t n)
++{
++	std::string digits = std::to_string((unsigned long long)n), out;
++	for (size_t i = 0; i < digits.size(); i++) {
++		if (i && (digits.size() - i) % 3 == 0)
++			out += ' ';
++		out += digits[i];
++	}
++	return out;
++}
++
++static void report_compare(const DataJob& job, const std::vector<Entry>& entries)
++{
++	BackupReport& r = g_report;
++	r = BackupReport();
++	r.have = true;
++	r.first = job.previous.empty();
++	uint64_t oldN = 0, oldB = 0, matchedN = 0, matchedB = 0;
++	for (const Entry& e : job.previous)
++		if (e.type == 'f') {
++			oldN++;
++			oldB += e.size;
++		}
++	for (const Entry& e : entries) {
++		if (e.type != 'f')
++			continue;
++		r.allN++;
++		r.allB += e.size;
++		auto it = job.old.find(e.path);
++		if (it == job.old.end() || it->second->type != 'f') {
++			r.addN++;
++			r.addB += e.size;
++			continue;
++		}
++		matchedN++;
++		matchedB += it->second->size;
++		if (it->second->size != e.size || it->second->pieces != e.pieces) {
++			r.modN++;
++			r.modB += e.size;
++		}
++	}
++	r.delN = oldN - matchedN;
++	r.delB = oldB - matchedB;
++}
++
++static void report_print(uint64_t before, uint64_t after)
++{
++	gui_print_color("highlight", "Bilan de la sauvegarde :\n");
++	std::string change;
++	if (after > before)
++		change = "+" + human(after - before) + " depuis la précédente";
++	else if (before > after)
++		change = "−" + human(before - after) + " depuis la précédente";
++	else
++		change = "inchangée depuis la précédente";
++	gui_print("• Taille totale sur la carte : %s (%s)\n", human(after).c_str(), change.c_str());
++	const BackupReport& r = g_report;
++	if (!r.have)
++		return;
++	if (r.first) {
++		gui_print("• Première sauvegarde des données : %s fichiers (%s)\n", count_text(r.allN).c_str(),
++			human(r.allB).c_str());
++		return;
++	}
++	gui_print("• Fichiers ajoutés : %s (%s)\n", count_text(r.addN).c_str(), human(r.addB).c_str());
++	gui_print("• Fichiers modifiés : %s (%s)\n", count_text(r.modN).c_str(), human(r.modB).c_str());
++	gui_print("• Fichiers supprimés : %s (%s), retirés aussi de la sauvegarde\n", count_text(r.delN).c_str(),
++		human(r.delB).c_str());
++	gui_print("• Données sauvegardées : %s fichiers (%s)\n", count_text(r.allN).c_str(), human(r.allB).c_str());
++}
++
 +static bool backup_data_run(DataJob& job)
 +{
 +	Store& s = job.s;
@@ -31595,6 +32870,8 @@ index 0000000..ac68bf4
 +			}
 +		}
 +	}
++	if (!s.failed && !cancelled())
++		report_compare(job, entries);
 +	std::set<uint32_t> obsolete;
 +	bool ok = !s.failed && !cancelled() && !entries.empty();
 +	if (ok) {
@@ -32734,10 +34011,12 @@ index 0000000..ac68bf4
 +	std::string password = take_password("tw_yj_unique_pass");
 +	std::string confirm = take_password("tw_yj_unique_pass2");
 +	meter_start(0);
++	g_meter.kind = mode == kBackup ? "sauvegarde" : mode == kVerify ? "verification" : mode == kRollback ? "retour" :
++		"restauration";
 +	if ((mode == kRestore || mode == kRollback) && !yj_restore_battery_ok()) {
 +		forget_passwords(password, confirm);
 +		meter_detail("Arrêté : batterie trop faible");
-+		DataManager::SetValue("tw_yj_p_eta", "");
++		meter_no_eta();
 +		return 1;
 +	}
 +	g_from_kdrive = !backup && DataManager::GetIntValue("tw_yj_unique_kdrive") != 0;
@@ -32747,6 +34026,8 @@ index 0000000..ac68bf4
 +		forget_passwords(confirm, confirm);
 +		int rc = rollback_run(password);
 +		forget_passwords(password, confirm);
++		if (rc == 0)
++			meter_save_speed();
 +		meter_detail(rc == 0 ? "Terminé" : "Arrêté");
 +		if (rc == 0) {
 +			DataManager::SetValue("ui_progress", 100);
@@ -32769,6 +34050,8 @@ index 0000000..ac68bf4
 +		return 1;
 +	}
 +	bool partsOk = true, dataOk = true, dataReady = true;
++	g_report = BackupReport();
++	uint64_t sizeBefore = backup ? folder_bytes(data_folder()) : 0;
 +	DataJob bjob;
 +	RestoreJob rjob;
 +	rjob.verifyOnly = verify;
@@ -32785,17 +34068,18 @@ index 0000000..ac68bf4
 +			if (cancelled()) {
 +				gui_print_color("warning", verify ? "Vérification annulée.\n" : "Sauvegarde annulée : rien n'a été modifié.\n");
 +				meter_detail(verify ? "Vérification annulée" : "Sauvegarde annulée");
-+				DataManager::SetValue("tw_yj_p_eta", "");
++				meter_no_eta();
 +			} else {
 +				gui_print_color("error", verify ? "Vérification impossible.\n" : "Rien n'a été modifié.\n");
 +				meter_detail(verify ? "Arrêté" : "Arrêté : rien n'a été modifié");
-+				DataManager::SetValue("tw_yj_p_eta", "");
++				meter_no_eta();
 +			}
 +			g_cancel = false;
 +			return 1;
 +		}
 +		meter_add_total(backup ? bjob.work : rjob.verifyWork + rjob.writeWork);
 +	}
++	meter_planned();
 +	forget_passwords(password, confirm);
 +	if ((boot || system) && !cancelled()) {
 +		partsOk = backup ? backup_partitions(boot, system) : verify ? verify_partitions(boot, system)
@@ -32822,7 +34106,7 @@ index 0000000..ac68bf4
 +	if (cancelled()) {
 +		gui_print_color("warning", verify ? "Vérification annulée.\n" : "Sauvegarde annulée.\n");
 +		meter_detail(verify ? "Vérification annulée" : "Sauvegarde annulée");
-+		DataManager::SetValue("tw_yj_p_eta", "");
++		meter_no_eta();
 +	} else {
 +		if (verify && partsOk && dataOk && g_not_here)
 +			gui_print_color("warning", "La sauvegarde est complète et intacte, et ce code l'ouvre, mais elle ne va pas "
@@ -32833,6 +34117,10 @@ index 0000000..ac68bf4
 +		else if (verify)
 +			gui_print_color("error", "La sauvegarde a un défaut (détail plus haut) : la refaire avant d'en avoir "
 +				"besoin.\n");
++		if (partsOk && dataOk)
++			meter_save_speed();
++		if (backup)
++			report_print(sizeBefore, folder_bytes(data_folder()));
 +		meter_detail(partsOk && dataOk ? "Terminé" : "Terminé avec des erreurs");
 +		DataManager::SetValue("ui_progress", 100);
 +		DataManager::SetValue("tw_yj_p_pct", "100 %");
@@ -32868,12 +34156,33 @@ index 0000000..ac68bf4
 +{
 +	return run(kRollback);
 +}
++
++// Second key for removing the root: the code of the Sauvegarde unique.
++bool yj_unique_has_code()
++{
++	return PartitionManager.Mount_By_Path(kSd, false) && access((data_folder() + "/donnees.entete").c_str(), F_OK) == 0;
++}
++
++int yj_unique_code_check(std::string& code)
++{
++	if (!yj_unique_has_code()) {
++		forget_passwords(code, code);
++		return 2;
++	}
++	Store s;
++	bool wrong = false;
++	bool ok = code.size() >= kMinPassword && store_open(s, code, false, wrong);
++	forget_passwords(code, code);
++	if (ok)
++		store_close(s);
++	return ok ? 0 : 1;
++}
 diff --git a/yjunique.hpp b/yjunique.hpp
 new file mode 100644
-index 0000000..7ad4617
+index 0000000..3434a05
 --- /dev/null
 +++ b/yjunique.hpp
-@@ -0,0 +1,47 @@
+@@ -0,0 +1,56 @@
 +/*
 +	yoannjap: single backup kept up to date ("sauvegarde unique").
 +	This file is part of TWRP/TeamWin Recovery Project (GPLv3 or later).
@@ -32881,6 +34190,8 @@ index 0000000..7ad4617
 +
 +#ifndef _YJUNIQUE_HPP
 +#define _YJUNIQUE_HPP
++
++#include <string>
 +
 +// Fills tw_yj_unique_date and tw_yj_unique_new for the GUI.
 +void yj_unique_info();
@@ -32920,13 +34231,20 @@ index 0000000..7ad4617
 +// False (with a message) when the battery is too low to restore safely.
 +bool yj_restore_battery_ok();
 +
++// A Sauvegarde unique exists on the card (its code can then be asked).
++bool yj_unique_has_code();
++
++// 0: the code opens the Sauvegarde unique, 1: wrong code, 2: no Sauvegarde
++// unique. The code is wiped from memory.
++int yj_unique_code_check(std::string& code);
++
 +#endif
 diff --git a/yjwifi.cpp b/yjwifi.cpp
 new file mode 100644
-index 0000000..87fc183
+index 0000000..8b72b7e
 --- /dev/null
 +++ b/yjwifi.cpp
-@@ -0,0 +1,1597 @@
+@@ -0,0 +1,1857 @@
 +/*
 +	yoannjap: Wi-Fi and kDrive in TWRP for the Xperia 1 VII (pdx256).
 +
@@ -33018,6 +34336,9 @@ index 0000000..87fc183
 +static const std::string kWpaConf = "/data/vendor/wifi/wpa/twrp-yoannjap.conf";
 +static const std::string kWpaSockets = "/data/vendor/wifi/wpa/sockets";
 +static const std::string kWifiStore = "/data/misc/apexdata/com.android.wifi/WifiConfigStore.xml";
++// Networks joined from TWRP: root only (0600), in the device-encrypted part of
++// /data, never copied to the card, to kDrive or to a journal.
++static const std::string kRemembered = "/data/vendor/wifi/wpa/twrp-yoannjap-reseaux";
 +static const std::string kList = "/tmp/yj_wifi";
 +static const std::string kTermux = "/data/data/com.termux/files";
 +static const std::string kRclone = "/tmp/yj-rclone";
@@ -33253,14 +34574,120 @@ index 0000000..87fc183
 +	bool open = false;
 +};
 +
-+// The Wi-Fi networks saved in Android (plain passwords only; an encrypted
-+// one is left out and asked for).
++static std::string from_hex(const std::string& h)
++{
++	std::string out;
++	for (size_t i = 0; i + 1 < h.size(); i += 2) {
++		int hi = isdigit((unsigned char)h[i]) ? h[i] - '0' : (tolower((unsigned char)h[i]) - 'a' + 10);
++		int lo = isdigit((unsigned char)h[i + 1]) ? h[i + 1] - '0' : (tolower((unsigned char)h[i + 1]) - 'a' + 10);
++		if (hi < 0 || hi > 15 || lo < 0 || lo > 15)
++			return "";
++		out += (char)(hi * 16 + lo);
++	}
++	return out;
++}
++
++// Networks remembered by TWRP, one per line: name, password (both in hex),
++// open network flag, last use.
++static std::vector<Saved> remembered_networks()
++{
++	std::vector<Saved> out;
++	std::string text;
++	if (!read_file(kRemembered, text))
++		return out;
++	size_t p = 0;
++	while (p < text.size()) {
++		size_t e = text.find('\n', p);
++		if (e == std::string::npos)
++			e = text.size();
++		std::string line = text.substr(p, e - p);
++		p = e + 1;
++		size_t t1 = line.find('\t'), t2 = t1 == std::string::npos ? t1 : line.find('\t', t1 + 1);
++		if (t2 == std::string::npos)
++			continue;
++		Saved sv;
++		sv.ssid = from_hex(line.substr(0, t1));
++		sv.psk = from_hex(line.substr(t1 + 1, t2 - t1 - 1));
++		sv.open = line.compare(t2 + 1, 1, "1") == 0;
++		wipe(line);
++		if (!sv.ssid.empty() && (sv.open || sv.psk.size() >= 8))
++			out.push_back(sv);
++	}
++	wipe(text);
++	return out;
++}
++
++static void remembered_write(std::vector<Saved>& nets)
++{
++	std::string text;
++	for (const Saved& sv : nets)
++		text += hex_of(sv.ssid) + "\t" + hex_of(sv.psk) + "\t" + (sv.open ? "1" : "0") + "\t" +
++			std::to_string((long long)time(NULL)) + "\n";
++	if (nets.empty()) {
++		unlink(at(kRemembered).c_str());
++	} else {
++		write_file(kRemembered, text, 0600);
++		chmod(at(kRemembered).c_str(), 0600);
++	}
++	wipe(text);
++	for (Saved& sv : nets)
++		wipe(sv.psk);
++}
++
++// Puts the network first (most recent use) with the password that just worked.
++static void remember_network(const std::string& ssid, const std::string& psk, bool open)
++{
++	std::vector<Saved> nets = remembered_networks();
++	for (auto it = nets.begin(); it != nets.end();)
++		if (it->ssid == ssid) {
++			wipe(it->psk);
++			it = nets.erase(it);
++		} else {
++			++it;
++		}
++	Saved sv;
++	sv.ssid = ssid;
++	sv.psk = open ? "" : psk;
++	sv.open = open;
++	nets.insert(nets.begin(), sv);
++	if (nets.size() > 50) {
++		for (size_t i = 50; i < nets.size(); i++)
++			wipe(nets[i].psk);
++		nets.resize(50);
++	}
++	remembered_write(nets);
++}
++
++static bool forget_network(const std::string& ssid)
++{
++	std::vector<Saved> nets = remembered_networks();
++	size_t before = nets.size();
++	for (auto it = nets.begin(); it != nets.end();)
++		if (it->ssid == ssid) {
++			wipe(it->psk);
++			it = nets.erase(it);
++		} else {
++			++it;
++		}
++	bool removed = nets.size() != before;
++	if (removed)
++		remembered_write(nets);
++	else
++		for (Saved& sv : nets)
++			wipe(sv.psk);
++	return removed;
++}
++
++// The Wi-Fi networks known to Android (plain passwords only; an encrypted one
++// is left out and asked for), then those only known to TWRP.
 +static std::vector<Saved> saved_networks()
 +{
 +	std::vector<Saved> out;
 +	std::string xml;
-+	if (!read_file(kWifiStore, xml))
++	if (!read_file(kWifiStore, xml)) {
++		out = remembered_networks();
 +		return out;
++	}
 +	size_t pos = 0;
 +	while (true) {
 +		size_t a = xml.find("<Network>", pos);
@@ -33288,6 +34715,15 @@ index 0000000..87fc183
 +			out.push_back(s);
 +	}
 +	wipe(xml);
++	for (Saved& r : remembered_networks()) {
++		bool known = false;
++		for (const Saved& a : out)
++			known = known || a.ssid == r.ssid;
++		if (known)
++			wipe(r.psk);
++		else
++			out.push_back(r);
++	}
 +	return out;
 +}
 +
@@ -33428,10 +34864,73 @@ index 0000000..87fc183
 +	r.h.nlmsg_len = NLMSG_ALIGN(r.h.nlmsg_len) + RTA_ALIGN(a->rta_len);
 +}
 +
++// Index and hardware address of the interface, asked to the kernel over
++// netlink: SELinux keeps TWRP out of /sys/class/net. The PC bench reads its
++// test files instead.
++static bool link_query(int& index, unsigned char* mac)
++{
++	index = 0;
++	if (!kRoot.empty()) {
++		std::string v;
++		if (!read_file(std::string("/sys/class/net/") + kIface + "/ifindex", v))
++			return false;
++		index = atoi(v.c_str());
++		if (mac) {
++			unsigned b[6];
++			if (!read_file(std::string("/sys/class/net/") + kIface + "/address", v) ||
++				sscanf(v.c_str(), "%x:%x:%x:%x:%x:%x", &b[0], &b[1], &b[2], &b[3], &b[4], &b[5]) != 6)
++				return false;
++			for (int i = 0; i < 6; i++)
++				mac[i] = (unsigned char)b[i];
++		}
++		return index > 0;
++	}
++	int fd = socket(AF_NETLINK, SOCK_RAW | SOCK_CLOEXEC, NETLINK_ROUTE);
++	if (fd < 0)
++		return false;
++	NlReq r;
++	memset(&r, 0, sizeof(r));
++	r.h.nlmsg_len = NLMSG_LENGTH(sizeof(struct ifinfomsg));
++	r.h.nlmsg_type = RTM_GETLINK;
++	r.h.nlmsg_flags = NLM_F_REQUEST;
++	r.h.nlmsg_seq = (uint32_t)time(NULL);
++	r.link.ifi_family = AF_UNSPEC;
++	nl_attr(r, IFLA_IFNAME, kIface, (unsigned short)(strlen(kIface) + 1));
++	struct sockaddr_nl to;
++	memset(&to, 0, sizeof(to));
++	to.nl_family = AF_NETLINK;
++	bool gotMac = mac == NULL;
++	if (sendto(fd, &r, r.h.nlmsg_len, 0, (struct sockaddr*)&to, sizeof(to)) == (ssize_t)r.h.nlmsg_len) {
++		struct pollfd pf = { fd, POLLIN, 0 };
++		static char buf[16384];
++		ssize_t n = poll(&pf, 1, 2000) > 0 ? recv(fd, buf, sizeof(buf), 0) : -1;
++		for (struct nlmsghdr* h = (struct nlmsghdr*)buf; n > 0 && NLMSG_OK(h, (size_t)n); h = NLMSG_NEXT(h, n)) {
++			if (h->nlmsg_type != RTM_NEWLINK)
++				continue;
++			struct ifinfomsg* ifi = (struct ifinfomsg*)NLMSG_DATA(h);
++			index = ifi->ifi_index;
++			int len = (int)IFLA_PAYLOAD(h);
++			for (struct rtattr* a = IFLA_RTA(ifi); RTA_OK(a, len); a = RTA_NEXT(a, len))
++				if (a->rta_type == IFLA_ADDRESS && RTA_PAYLOAD(a) == 6 && mac) {
++					memcpy(mac, RTA_DATA(a), 6);
++					gotMac = true;
++				}
++			break;
++		}
++	}
++	close(fd);
++	return index > 0 && gotMac;
++}
++
 +static int if_index()
 +{
-+	std::string v;
-+	return read_file(std::string("/sys/class/net/") + kIface + "/ifindex", v) ? atoi(v.c_str()) : 0;
++	int index = 0;
++	return link_query(index, NULL) ? index : 0;
++}
++
++static bool iface_present()
++{
++	return if_index() > 0;
 +}
 +
 +static bool link_set(bool up)
@@ -33496,15 +34995,8 @@ index 0000000..87fc183
 +
 +static bool mac_of(unsigned char mac[6])
 +{
-+	std::string text;
-+	if (!read_file(std::string("/sys/class/net/") + kIface + "/address", text))
-+		return false;
-+	unsigned v[6];
-+	if (sscanf(text.c_str(), "%x:%x:%x:%x:%x:%x", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) != 6)
-+		return false;
-+	for (int i = 0; i < 6; i++)
-+		mac[i] = (unsigned char)v[i];
-+	return true;
++	int index = 0;
++	return link_query(index, mac);
 +}
 +
 +static size_t dhcp_packet(unsigned char* p, int type, uint32_t xid, const unsigned char mac[6], uint32_t want,
@@ -33773,15 +35265,66 @@ index 0000000..87fc183
 +
 +// ------------------------------------------------------------------ Wi-Fi
 +
-+static bool wait_for(const std::string& path, double seconds)
++// sysfs files: written in one go, without fsync (which they refuse).
++static bool sysfs_write(const char* path, const char* value)
++{
++	int fd = open(path, O_WRONLY | O_CLOEXEC);
++	if (fd < 0)
++		return false;
++	bool ok = write(fd, value, strlen(value)) == (ssize_t)strlen(value);
++	close(fd);
++	return ok;
++}
++
++static bool wait_iface(double seconds)
 +{
 +	double end = now_s() + seconds;
 +	while (now_s() < end && !g_cancel) {
-+		if (exists(path))
++		if (iface_present())
 +			return true;
-+		usleep(250000);
++		usleep(500000);
 +	}
-+	return exists(path);
++	return iface_present();
++}
++
++// Name of the Wi-Fi driver module of this phone, read from the list of the
++// vendor modules: a qca_cld3 module, the one the phone loads itself and made
++// for the Peach chip preferred. Every candidate is written to the journal.
++static std::string wlan_module()
++{
++	std::string dep, load;
++	read_file("/vendor/lib/modules/modules.dep", dep);
++	read_file("/vendor/lib/modules/modules.load", load);
++	std::string best, all;
++	int bestScore = -1;
++	size_t p = 0;
++	while (p < dep.size()) {
++		size_t e = dep.find('\n', p);
++		if (e == std::string::npos)
++			e = dep.size();
++		std::string line = dep.substr(p, e - p);
++		p = e + 1;
++		size_t colon = line.find(':');
++		if (colon == std::string::npos)
++			continue;
++		std::string file = line.substr(0, colon);
++		size_t slash = file.rfind('/');
++		std::string base = slash == std::string::npos ? file : file.substr(slash + 1);
++		if (base.size() < 4 || base.compare(base.size() - 3, 3, ".ko") != 0)
++			continue;
++		std::string name = base.substr(0, base.size() - 3);
++		if (name.compare(0, 8, "qca_cld3") != 0 && name != "wlan")
++			continue;
++		int score = (load.find(base) != std::string::npos ? 4 : 0) + (name.find("peach") != std::string::npos ? 2 : 0);
++		all += (all.empty() ? "" : ", ") + name;
++		if (score > bestScore) {
++			bestScore = score;
++			best = name;
++		}
++	}
++	LOGINFO("yjwifi: modules Wi-Fi trouvés : %s ; choisi : %s\n", all.empty() ? "aucun" : all.c_str(),
++		best.empty() ? "aucun" : best.c_str());
++	return best;
 +}
 +
 +static bool wait_prop(const char* name, const char* value, double seconds)
@@ -33854,13 +35397,36 @@ index 0000000..87fc183
 +		}
 +	}
 +	// the driver stays loaded after « Éteindre », but the CNSS daemon is started again
-+	if (!exists(std::string("/sys/class/net/") + kIface) || android::base::GetProperty("twrp.yj.wifi", "") != "loaded") {
++	if (!iface_present() || android::base::GetProperty("twrp.yj.wifi", "") != "loaded") {
 +		gui_print("Wi-Fi : chargement du pilote et du micrologiciel de la puce (jusqu'à une minute)…\n");
 +		yj_stage("wifi-pilote");
++		std::string module = kRoot.empty() ? wlan_module() : std::string("wlan");
++		if (module.empty()) {
++			gui_print_color("error", "Wi-Fi : pilote introuvable dans vendor_dlkm. Journal écrit sur la carte.\n");
++			yj_journal_write_now();
++			set_status("Échec de l'allumage du Wi-Fi", 0);
++			return 1;
++		}
++		android::base::SetProperty("twrp.yj.wifi.module", module);
++		// 1) platform modules of the chip and its daemon
 +		android::base::SetProperty("twrp.yj.wifi", "load");
++		bool cnss = wait_prop("twrp.yj.wifi", "cnss", 60);
++		// 2) « file system ready »: lets the chip load its firmware and calibrate.
++		// Written by TWRP itself: SELinux refuses this file to init.
++		bool ready = false;
++		for (int i = 0; cnss && !ready && i < 20 && !g_cancel; i++) {
++			ready = kRoot.empty() ? sysfs_write("/sys/kernel/cnss/fs_ready", "1") : true;
++			if (!ready)
++				usleep(250000);
++		}
++		LOGINFO("yjwifi: modules de la puce %s, fs_ready %s\n", cnss ? "chargés" : "non confirmés",
++			ready ? "écrit" : "impossible à écrire");
++		// 3) the Wi-Fi driver, which waits for the end of the calibration
++		android::base::SetProperty("twrp.yj.wifi", "wlan");
 +		bool loaded = wait_prop("twrp.yj.wifi", "loaded", 120);
-+		bool iface = wait_for(std::string("/sys/class/net/") + kIface, loaded ? 45 : 5);
-+		LOGINFO("yjwifi: pilotes %s, interface %s\n", loaded ? "chargés" : "non confirmés", iface ? "présente" : "absente");
++		bool iface = wait_iface(loaded ? 45 : 5);
++		LOGINFO("yjwifi: pilote %s %s, interface %s\n", module.c_str(), loaded ? "chargé" : "non confirmé",
++			iface ? "présente" : "absente");
 +		if (!iface) {
 +			gui_print_color("error", "Wi-Fi : la puce ne s'est pas allumée (interface %s absente). Journal écrit sur la "
 +				"carte : TWRP/journal-demarrage.log et journal-noyau.log.\n", kIface);
@@ -34014,6 +35580,7 @@ index 0000000..87fc183
 +	g_cancel = false;
 +	std::string psk = DataManager::GetStrValue("tw_yj_wifi_pass");
 +	DataManager::SetValue("tw_yj_wifi_pass", "");
++	bool typedNow = !psk.empty();
 +	Net n;
 +	{
 +		std::lock_guard<std::mutex> lk(g_mu);
@@ -34075,8 +35642,11 @@ index 0000000..87fc183
 +		if (sae)
 +			ok = ok && ctrl_ok("SET_NETWORK " + id + " ieee80211w " + std::string(wpa ? "1" : "2"));
 +	}
++	std::string typed = open ? std::string() : psk;  // kept until the connection is confirmed
++	bool fromMemory = !typedNow && !open;
 +	wipe(psk);
 +	if (!ok || !ctrl_ok("SELECT_NETWORK " + id)) {
++		wipe(typed);
 +		gui_print_color("error", "Réglage du réseau refusé par le gestionnaire de réseaux.\n");
 +		return 1;
 +	}
@@ -34101,6 +35671,10 @@ index 0000000..87fc183
 +	if (state != "COMPLETED") {
 +		gui_print_color("error", handshakes >= 2 ? "Connexion refusée : mot de passe probablement faux.\n"
 +			: "Connexion impossible (dernier état : %s).\n", state.c_str());
++		// a password remembered by TWRP that no longer works: asked again next time
++		if (handshakes >= 2 && fromMemory && forget_network(n.ssid))
++			gui_print("Mot de passe retenu par TWRP oublié : il sera demandé à la prochaine connexion.\n");
++		wipe(typed);
 +		ctrl("DISCONNECT");
 +		yj_journal_write_now();
 +		return 1;
@@ -34109,16 +35683,20 @@ index 0000000..87fc183
 +	g_renew = false;
 +	Lease lease;
 +	if (!dhcp(lease, false)) {
++		wipe(typed);
 +		gui_print_color("error", "Aucune adresse reçue du routeur (DHCP).\n");
 +		yj_journal_write_now();
 +		return 1;
 +	}
 +	if (!apply_lease(lease)) {
++		wipe(typed);
 +		gui_print_color("error", "Adresse %s reçue mais impossible à poser sur %s.\n", ip_text(lease.ip).c_str(), kIface);
 +		yj_journal_write_now();
 +		return 1;
 +	}
 +	g_connected = n.ssid;
++	remember_network(n.ssid, typed, open);
++	wipe(typed);
 +	gui_print_color("highlight", "Connecté à « %s » : adresse %s, routeur %s.\n", printable(n.ssid).c_str(),
 +		ip_text(lease.ip).c_str(), ip_text(lease.router).c_str());
 +	LOGINFO("yjwifi: adresse %s/%d, routeur %s, %zu serveurs de noms, bail %u s\n", ip_text(lease.ip).c_str(),

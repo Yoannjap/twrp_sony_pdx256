@@ -1,5 +1,5 @@
 diff --git a/BoardConfig.mk b/BoardConfig.mk
-index bd5f7cc..232763c 100644
+index bd5f7cc..bc37a4e 100644
 --- a/BoardConfig.mk
 +++ b/BoardConfig.mk
 @@ -63,6 +63,12 @@ TW_USES_VENDOR_LIBS := true
@@ -10,7 +10,7 @@ index bd5f7cc..232763c 100644
 +TW_DEFAULT_LANGUAGE := fr
 +
 +# yoannjap: identify this build and accept zips that assert the EU or Asian model.
-+TW_DEVICE_VERSION := yoannjap-13
++TW_DEVICE_VERSION := yoannjap-14
 +TARGET_OTA_ASSERT_DEVICE := pdx256,XQ-FS54,XQ-FS72,XQ-FS44
  
  TW_INCLUDE_FASTBOOTD := true
@@ -28,7 +28,7 @@ index 546dea0..0838326 100644
  ro.board.platform=sun
  ro.hwui.use_vulkan=true
 diff --git a/ramdisk-overlay/system/etc/init/hw/init.rc b/ramdisk-overlay/system/etc/init/hw/init.rc
-index abbc2a7..07fbe72 100644
+index abbc2a7..5879a55 100644
 --- a/ramdisk-overlay/system/etc/init/hw/init.rc
 +++ b/ramdisk-overlay/system/etc/init/hw/init.rc
 @@ -215,6 +215,12 @@ service tad /system/bin/tad /dev/block/bootdevice/by-name/TA 0,16
@@ -75,7 +75,7 @@ index abbc2a7..07fbe72 100644
  
  # Extend Sony's existing g1 gadget; retain its VID/PID and ADB setup.
  # TWRP's native MtpDescriptors.cpp publishes sys.usb.ffs.mtp.ready.
-@@ -367,3 +373,43 @@ on property:sys.xperia.adsp_index=4
+@@ -367,3 +373,60 @@ on property:sys.xperia.adsp_index=4
  # Health registers against the final service manager, after firmware setup.
  on property:sys.xperia.health_start=1
      start vendor.health-recovery
@@ -87,13 +87,14 @@ index abbc2a7..07fbe72 100644
 +    mkdir /mnt/vendor/persist 0771 root system
 +    wait /dev/block/by-name/persist 3
 +    mount ext4 /dev/block/by-name/persist /mnt/vendor/persist ro nosuid nodev noexec noatime noload
-+    mkdir /system/lib 0755 root root
-+    symlink /system_dlkm/lib/modules /system/lib/modules
-+    exec u:r:vendor_modprobe:s0 -- /vendor/bin/modprobe -a -d /vendor/lib/modules cnss2 cnss_nl cnss_prealloc cnss_utils wlan_firmware_service cnss_plat_ipc_qmi_svc qrtr-mhi
-+    wait /sys/kernel/cnss/fs_ready 5
-+    write /sys/kernel/cnss/fs_ready 1
++    exec_start yj_cnss_modules
 +    start yj_cnss_daemon
-+    exec u:r:vendor_modprobe:s0 -- /vendor/bin/modprobe -a -d /vendor/lib/modules qca_cld3_peach_v2
++    setprop twrp.yj.wifi cnss
++
++# TWRP writes /sys/kernel/cnss/fs_ready in between (refused to init), then asks
++# for the driver; its name comes from the module list (twrp.yj.wifi.module).
++on property:twrp.yj.wifi=wlan
++    exec_start yj_wlan_module
 +    setprop twrp.yj.wifi loaded
 +
 +on property:twrp.yj.wifi=supplicant
@@ -103,6 +104,22 @@ index abbc2a7..07fbe72 100644
 +    stop yj_wpa_supplicant
 +    stop yj_cnss_daemon
 +    setprop twrp.yj.wifi off
++
++service yj_cnss_modules /vendor/bin/modprobe -a -d /vendor/lib/modules cnss2 cnss_nl cnss_prealloc cnss_utils wlan_firmware_service cnss_plat_ipc_qmi_svc qrtr-mhi
++    user root
++    group root
++    seclabel u:r:vendor_modprobe:s0
++    stdio_to_kmsg
++    disabled
++    oneshot
++
++service yj_wlan_module /vendor/bin/modprobe -a -d /vendor/lib/modules ${twrp.yj.wifi.module}
++    user root
++    group root
++    seclabel u:r:vendor_modprobe:s0
++    stdio_to_kmsg
++    disabled
++    oneshot
 +
 +service yj_cnss_daemon /vendor/bin/cnss-daemon -n -l
 +    user system
@@ -138,8 +155,21 @@ index a86724a..794f419 100644
  system /system_root ext4 ro,nodev,noload wait,slotselect,logical
  system_ext /system_ext ext4 ro,nodev,noload wait,slotselect,logical
  product /product ext4 ro,nodev,noload wait,slotselect,logical
+diff --git a/ramdisk-overlay/system/etc/ueventd.rc b/ramdisk-overlay/system/etc/ueventd.rc
+index f4bc80e..888d414 100644
+--- a/ramdisk-overlay/system/etc/ueventd.rc
++++ b/ramdisk-overlay/system/etc/ueventd.rc
+@@ -1,7 +1,7 @@
+ import /vendor/etc/ueventd.rc
+ import /odm/etc/ueventd.rc
+ 
+-firmware_directories /etc/firmware/ /odm/firmware/ /vendor/firmware/ /firmware/image/
++firmware_directories /etc/firmware/ /odm/firmware/ /vendor/firmware/ /firmware/image/ /vendor/firmware_mnt/image/
+ uevent_socket_rcvbuf_size 16M
+ 
+ subsystem graphics
 diff --git a/ramdisk-recipe.json b/ramdisk-recipe.json
-index 5376bd9..c0c4c01 100644
+index 5376bd9..dae4463 100644
 --- a/ramdisk-recipe.json
 +++ b/ramdisk-recipe.json
 @@ -310,7 +310,7 @@
@@ -156,9 +186,18 @@ index 5376bd9..c0c4c01 100644
      "name": "system/etc/init/hw/init.rc",
      "header": "303730373031303030343935373330303030383161343030303030303030303030303030303030303030303030313030303030303030303030303361373030303030303030303030303030303030303030303030303030303030303030303030303030303162303030303030303073797374656d2f6574632f696e69742f68772f696e69742e726300",
 -    "reference_sha256": "b3a404918b3314081dda7e9e178472fd1a5bbf44e73edafb0af255f66d1968f5",
-+    "reference_sha256": "76e20adc5825ea7c97652557cede849e7e5323e68098d576b0dd3bacfad54787",
++    "reference_sha256": "06d8101505333be2b1792ec41a65c569b7a07a8af1af3b667ffb5bfe8da95f6b",
      "source": "overlay",
      "path": "system/etc/init/hw/init.rc"
+   },
+@@ -2865,7 +2865,7 @@
+   {
+     "name": "system/etc/ueventd.rc",
+     "header": "303730373031303030343935376130303030383161343030303030303030303030303030303030303030303030313030303030303030303030303064663130303030303030303030303030303030303030303030303030303030303030303030303030303136303030303030303073797374656d2f6574632f756576656e74642e726300",
+-    "reference_sha256": "308ae6114bb865f0453aa5fa0f299d59611c60dc075bbc75ed1d95301132a27e",
++    "reference_sha256": "6649d6f942d632e3edd3025851a5c7486185de63c1af46e384dc443e3932c13c",
+     "source": "overlay",
+     "path": "system/etc/ueventd.rc"
    },
 @@ -4349,7 +4349,7 @@
    {
@@ -169,7 +208,7 @@ index 5376bd9..c0c4c01 100644
      "source": "overlay",
      "path": "system/etc/twrp.fstab"
    },
-@@ -4864,6 +4864,916 @@
+@@ -4864,6 +4864,951 @@
      "source": "build-ramdisk",
      "path": "twres/fonts/Sinhala.ttf"
    },
@@ -1070,6 +1109,41 @@ index 5376bd9..c0c4c01 100644
 +    "path": "twres/images/unlock_icon_night.png"
 +  },
 +  {
++    "name": "twres/images/yj_car.png",
++    "header": "303730373031303037313030383430303030383161343030303030303030303030303030303030303030303030313030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303138303030303030303074777265732f696d616765732f796a5f6361722e706e6700",
++    "reference_sha256": "5b594acdc9c40ea9869799807e44d60042e221dc9d235fc4b57e4fcfa01b908d",
++    "source": "build-ramdisk",
++    "path": "twres/images/yj_car.png"
++  },
++  {
++    "name": "twres/images/yj_car_night.png",
++    "header": "303730373031303037313030383530303030383161343030303030303030303030303030303030303030303030313030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303165303030303030303074777265732f696d616765732f796a5f6361725f6e696768742e706e6700",
++    "reference_sha256": "946e53f5c4c47bb520b345c17d7f1c6b8a92a17a052d7dfed43e46ede8767576",
++    "source": "build-ramdisk",
++    "path": "twres/images/yj_car_night.png"
++  },
++  {
++    "name": "twres/images/yj_leaf.png",
++    "header": "303730373031303037313030383630303030383161343030303030303030303030303030303030303030303030313030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303139303030303030303074777265732f696d616765732f796a5f6c6561662e706e6700",
++    "reference_sha256": "0a29e9f3a4ca1fd1adb2af188990524f191b9d59928c082d0a5abb023b0e6baf",
++    "source": "build-ramdisk",
++    "path": "twres/images/yj_leaf.png"
++  },
++  {
++    "name": "twres/images/yj_moon.png",
++    "header": "303730373031303037313030383730303030383161343030303030303030303030303030303030303030303030313030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303139303030303030303074777265732f696d616765732f796a5f6d6f6f6e2e706e6700",
++    "reference_sha256": "dcb021628d80d9ec8b2c34d84d519fe11201493ff674168b919794978e91e565",
++    "source": "build-ramdisk",
++    "path": "twres/images/yj_moon.png"
++  },
++  {
++    "name": "twres/images/yj_sun.png",
++    "header": "303730373031303037313030383830303030383161343030303030303030303030303030303030303030303030313030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303138303030303030303074777265732f696d616765732f796a5f73756e2e706e6700",
++    "reference_sha256": "2de3339d101f4276b6f544d9f4a9dcaef5ccc64d2bb1aa7c15006702104b1950",
++    "source": "build-ramdisk",
++    "path": "twres/images/yj_sun.png"
++  },
++  {
 +    "name": "twres/help.xml",
 +    "header": "303730373031303037313030333430303030383161343030303030303030303030303030303030303030303030313030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303066303030303030303074777265732f68656c702e786d6c00",
 +    "reference_sha256": "169d15a9c28903e5b897e253063f7bc1d24ed48e04b408f8e5ed8d7852a88328",
@@ -1087,36 +1161,81 @@ index 5376bd9..c0c4c01 100644
      "name": "TRAILER!!!",
      "header": "3037303730313030303439356431303030303031656430303030303030303030303030303030303030303030303130303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030303030623030303030303030545241494c455221212100",
 diff --git a/sepolicy/add.cil b/sepolicy/add.cil
-index 4549b19..5560481 100644
+index 4549b19..b4da749 100644
 --- a/sepolicy/add.cil
 +++ b/sepolicy/add.cil
-@@ -50,6 +50,22 @@
+@@ -3,6 +3,8 @@
+ (allow adbd xperia_recovery_diagnostics (file (read getattr open)))
+ (allow adbd xperia_recovery_service_trace_log (file (read getattr open)))
+ (allow apex_data_file tmpfs (filesystem (associate)))
++(allow hal_wifi_supplicant_default recovery (unix_dgram_socket (sendto)))
++(allow hal_wifi_supplicant_default rootfs (file (read getattr map execute open)))
+ (allow init loop_control_device (chr_file (ioctl read write getattr setattr lock relabelto append map open watch watch_reads)))
+ (allow init xperia_keystore_crash_log (file (write create getattr setattr open)))
+ (allow init xperia_recovery_diagnostics (file (write create getattr setattr open)))
+@@ -50,6 +52,8 @@
  (allow recovery fsck_exec (file (read getattr execute open)))
  (allow recovery hal_gatekeeper_service (service_manager (find)))
  (allow recovery hal_keymint_service (service_manager (find)))
-+(allow recovery input_device (chr_file (write)))
-+(allow recovery self (capability (net_raw net_bind_service)))
-+(allow recovery self (udp_socket (create bind connect read write getattr setattr getopt setopt shutdown)))
-+(allow recovery self (tcp_socket (create bind connect read write getattr setattr getopt setopt shutdown)))
-+(allow recovery port_type (tcp_socket (name_connect)))
-+(allow recovery port_type (udp_socket (name_bind)))
-+(allow recovery node_type (udp_socket (node_bind)))
-+(allow recovery node_type (tcp_socket (node_bind)))
-+(allow recovery self (netlink_route_socket (bind nlmsg_write getattr setopt getopt)))
-+(allow recovery self (packet_socket (create bind write read getattr setopt)))
-+(allow recovery wpa_data_file (sock_file (write)))
 +(allow recovery hal_wifi_supplicant_default (unix_dgram_socket (sendto)))
-+(allow hal_wifi_supplicant_default recovery (unix_dgram_socket (sendto)))
-+(allow vendor_modprobe rootfs (file (read getattr map execute open)))
-+(allow vendor_wcnss_service rootfs (file (read getattr map execute open)))
-+(allow hal_wifi_supplicant_default rootfs (file (read getattr map execute open)))
++(allow recovery input_device (chr_file (write)))
  (allow recovery keystore (binder (call transfer)))
  (allow recovery keystore_data_file (dir (search)))
  (allow recovery keystore_data_file (file (read getattr open)))
+@@ -60,15 +64,24 @@
+ (allow recovery media_userdir_file (dir (search)))
+ (allow recovery metadata_file (dir (read write create getattr setattr mounton open add_name remove_name search rmdir)))
+ (allow recovery metadata_file (file (read write create getattr setattr unlink rename open)))
++(allow recovery node_type (tcp_socket (node_bind)))
++(allow recovery node_type (udp_socket (node_bind)))
++(allow recovery port_type (tcp_socket (name_connect)))
++(allow recovery port_type (udp_socket (name_bind)))
+ (allow recovery properties_serial (file (write)))
+ (allow recovery rootfs (dir (ioctl read write getattr lock mounton open watch watch_reads add_name remove_name search)))
+ (allow recovery rootfs (fifo_file (read write create getattr setattr unlink open)))
+ (allow recovery rootfs (file (ioctl read write create getattr setattr lock map unlink execute open watch watch_reads execute_no_trans entrypoint)))
+ (allow recovery self (capability (chown dac_override dac_read_search fowner setgid setuid net_admin sys_rawio sys_admin sys_time sys_tty_config)))
++(allow recovery self (capability (net_raw net_bind_service)))
+ (allow recovery self (capability2 (syslog block_suspend)))
+ (allow recovery self (key (search)))
+ (allow recovery self (netlink_kobject_uevent_socket (read create getattr setattr bind getopt setopt)))
++(allow recovery self (netlink_route_socket (bind nlmsg_write getattr setopt getopt)))
++(allow recovery self (packet_socket (create bind write read getattr setopt)))
+ (allow recovery self (process (fork sigchld sigkill sigstop signull signal getsched setsched getsession getpgid setpgid getcap setcap getattr setexec setfscreate setrlimit)))
++(allow recovery self (tcp_socket (create bind connect read write getattr setattr getopt setopt shutdown)))
++(allow recovery self (udp_socket (create bind connect read write getattr setattr getopt setopt shutdown)))
+ (allow recovery sysfs_rtc (dir (read getattr open search)))
+ (allow recovery sysfs_rtc (file (read getattr open)))
+ (allow recovery sysfs_rtc (lnk_file (read getattr)))
+@@ -76,6 +89,7 @@
+ (allow recovery system_dlkm_file (dir (read getattr open search)))
+ (allow recovery system_dlkm_file (file (read getattr open)))
+ (allow recovery system_dlkm_file (lnk_file (read getattr)))
++(allow recovery system_file (file (write)))
+ (allow recovery system_file (sock_file (getattr)))
+ (allow recovery system_userdir_file (dir (search)))
+ (allow recovery tmpfs (fifo_file (read write create getattr setattr unlink open)))
+@@ -93,6 +107,7 @@
+ (allow recovery vold_metadata_file (dir (search)))
+ (allow recovery vold_metadata_file (file (read getattr open)))
+ (allow recovery vold_prop (property_service (set)))
++(allow recovery wpa_data_file (sock_file (write)))
+ (allow recovery xperia_microsd_device (blk_file (ioctl read write getattr open)))
+ (allow recovery xperia_recovery_diagnostics (file (read write create getattr setattr append open)))
+ (allow recovery xperia_recovery_fbe_probe_prop (file (read getattr map open)))
+@@ -109,6 +124,8 @@
+ (allow vendor_hal_keymint_qti xperia_recovery_service_trace_log (file (write getattr append)))
+ (allow vendor_hal_qseecom_default rootfs (file (read getattr map execute open)))
+ (allow vendor_hal_qseecom_default xperia_recovery_service_trace_log (file (write getattr append)))
++(allow vendor_modprobe rootfs (file (read getattr map execute open)))
++(allow vendor_wcnss_service rootfs (file (read getattr map execute open)))
+ (allow xperia_keystore_crash_log tmpfs (filesystem (associate)))
+ (allow xperia_recovery_diagnostics tmpfs (filesystem (associate)))
+ (allow xperia_recovery_keystore_db tmpfs (filesystem (associate)))
 diff --git a/sepolicy/expected-cil.sha256 b/sepolicy/expected-cil.sha256
-index e0b52ba..9591b17 100644
+index e0b52ba..4d72eef 100644
 --- a/sepolicy/expected-cil.sha256
 +++ b/sepolicy/expected-cil.sha256
 @@ -1 +1 @@
 -cdc4499a46907ebf8fbe53a555ab5b2971d6cee66d15ac0ca09e9412dff645be
-+28fd1dacf0fb3b9e398a36317d37ed2d1d2f80edf2c2d9ad368df3619aa39386
++09eee88efd400c0f9e1734098d74983da6d54ac7c34154c782364e47e563ec26
