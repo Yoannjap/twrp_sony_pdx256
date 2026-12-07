@@ -241,7 +241,7 @@ index 0000000..81e6f2a
 +/system_dlkm/lib/modules
 \ No newline at end of file
 diff --git a/ramdisk-recipe.json b/ramdisk-recipe.json
-index 5376bd9..54cdb5b 100644
+index 5376bd9..d87690b 100644
 --- a/ramdisk-recipe.json
 +++ b/ramdisk-recipe.json
 @@ -310,7 +310,7 @@
@@ -258,7 +258,7 @@ index 5376bd9..54cdb5b 100644
      "name": "system/etc/init/hw/init.rc",
      "header": "303730373031303030343935373330303030383161343030303030303030303030303030303030303030303030313030303030303030303030303361373030303030303030303030303030303030303030303030303030303030303030303030303030303162303030303030303073797374656d2f6574632f696e69742f68772f696e69742e726300",
 -    "reference_sha256": "b3a404918b3314081dda7e9e178472fd1a5bbf44e73edafb0af255f66d1968f5",
-+    "reference_sha256": "57dd965b38240d791fa2b4a751b649baea449beeeeaa0841e5af5afae4e3155d",
++    "reference_sha256": "a8bc355eca4f9b9cc515ac8b9c98fab352ce1cf0e76fe730db7967a5696c1c67",
      "source": "overlay",
      "path": "system/etc/init/hw/init.rc"
    },
