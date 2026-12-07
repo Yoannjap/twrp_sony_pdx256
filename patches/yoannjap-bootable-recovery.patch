@@ -1601,7 +1601,7 @@ index a183d28..6398e8b 100755
  
  	//LOGINFO("mRenderW: %i mTouchW: %i\n", mRenderW, mTouchW);
 diff --git a/gui/text.cpp b/gui/text.cpp
-index d081e0d..514472c 100755
+index d081e0d..4876ab4 100755
 --- a/gui/text.cpp
 +++ b/gui/text.cpp
 @@ -33,6 +33,7 @@
@@ -1638,7 +1638,18 @@ index d081e0d..514472c 100755
  
  	// Load the placement
  	LoadPlacement(FindNode(node, "placement"), &mRenderX, &mRenderY, &mRenderW, &mRenderH, &mPlacement);
-@@ -115,16 +121,120 @@ int GUIText::Render(void)
+@@ -91,6 +97,10 @@ GUIText::GUIText(xml_node<>* node)
+ 				maxWidth = (gr_fb_width() - mRenderX) * 2;
+ 			}
+ 		}
++		// yoannjap: a width in the placement caps a left-aligned text (the header
++		// titles stop before the hints of the round buttons, drawn smaller if longer)
++		if (mRenderW > 0 && (mPlacement == TOP_LEFT || mPlacement == BOTTOM_LEFT) && mRenderW < maxWidth)
++			maxWidth = mRenderW;
+ 	}
+ 
+ 	// Simple way to check for static state
+@@ -115,16 +125,120 @@ int GUIText::Render(void)
  
  	mVarChanged = 0;
  
@@ -1760,7 +1771,7 @@ index d081e0d..514472c 100755
  int GUIText::Update(void)
  {
  	if (!isConditionTrue())
-@@ -161,6 +271,29 @@ int GUIText::GetCurrentBounds(int& w, int& h)
+@@ -161,6 +275,29 @@ int GUIText::GetCurrentBounds(int& w, int& h)
  	h = mFontHeight;
  	mLastValue = gui_parse_text(mText);
  	w = twrpTruetype::gr_ttf_measureEx(mLastValue.c_str(), fontResource);
@@ -2392,10 +2403,10 @@ literal 0
 HcmV?d00001
 
 diff --git a/gui/theme/common/languages/en.xml b/gui/theme/common/languages/en.xml
-index e284006..c601aec 100755
+index e284006..9cff8e4 100755
 --- a/gui/theme/common/languages/en.xml
 +++ b/gui/theme/common/languages/en.xml
-@@ -776,5 +776,221 @@
+@@ -776,5 +776,225 @@
  		<string name="restore_with_pattern1">Pattern is enabled</string>
  		<string name="restore_with_pattern2">Pattern should be disabled before restore</string>
  		<string name="reboot_after_restore">It is recommended to reboot Android once after first boot.</string>
@@ -2615,10 +2626,14 @@ index e284006..c601aec 100755
 +		<string name="yj_rooted_no">Phone not rooted</string>
 +		<string name="yj_root_note_manager">KernelSU Next app never opened under Android</string>
 +		<string name="yj_root_note_locked">Magisk and APatch not checked (data encrypted)</string>
++		<string name="yj_hint_dark">Switch to dark mode</string>
++		<string name="yj_hint_light">Switch to light mode</string>
++		<string name="yj_hint_boost">Turn on CPU boost</string>
++		<string name="yj_hint_eco">Reduce CPU usage</string>
  	</resources>
  </language>
 diff --git a/gui/theme/common/languages/fr.xml b/gui/theme/common/languages/fr.xml
-index 402ce88..9df01d8 100644
+index 402ce88..269df34 100644
 --- a/gui/theme/common/languages/fr.xml
 +++ b/gui/theme/common/languages/fr.xml
 @@ -8,8 +8,8 @@
@@ -3016,7 +3031,7 @@ index 402ce88..9df01d8 100644
          <string name="error_opening_strerr">Erreur d'ouverture: '{1}' ({2})</string>
          <string name="unable_locate_part_backup_name">Impossible de localiser la partition nommée: '{1}'</string>
          <string name="unable_find_part_path">Impossible de trouver la partition pour le chemin '{1}'</string>
-@@ -624,5 +624,375 @@
+@@ -624,5 +624,379 @@
          <string name="no_real_sdcard">Cet appareil n'a pas une vraie carte SD! Abandon!</string>
          <string name="cancel_sideload">Annulation du transfert par ADB...</string>
          <string name="change_fs_err">Erreur lors du changement du système de fichier.</string>
@@ -3390,10 +3405,14 @@ index 402ce88..9df01d8 100644
 +        <string name="yj_rooted_no">Téléphone non rooté</string>
 +        <string name="yj_root_note_manager">Appli KernelSU Next jamais ouverte sous Android</string>
 +        <string name="yj_root_note_locked">Magisk et APatch non vérifiables (données chiffrées)</string>
++        <string name="yj_hint_dark">Activer le mode sombre</string>
++        <string name="yj_hint_light">Activer le mode clair</string>
++        <string name="yj_hint_boost">Activer le boost CPU</string>
++        <string name="yj_hint_eco">Réduire la conso CPU</string>
      </resources>
  </language>
 diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
-index 99eeef6..de48ff7 100755
+index 99eeef6..5dee0fe 100755
 --- a/gui/theme/common/portrait.xml
 +++ b/gui/theme/common/portrait.xml
 @@ -9,6 +9,26 @@
@@ -3460,25 +3479,22 @@ index 99eeef6..de48ff7 100755
  		</style>
  
  		<style name="console">
-@@ -186,86 +220,319 @@
+@@ -186,87 +220,320 @@
  		<page name="main2">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@twrp_header=Team Win Recovery Project}</text>
  			</text>
  
--			<text style="text_m">
--				<condition var1="tw_no_cpu_temp" var2="0"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
- 				<text>%tw_version%</text>
- 			</text>
- 
--			<button style="main_button">
--				<placement x="%indent%" y="%row2a_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
++				<text>%tw_version%</text>
++			</text>
++
 +
 +			<!-- yoannjap: status lines above the grid (read only) -->
 +			<text style="text_m">
@@ -3504,12 +3520,16 @@ index 99eeef6..de48ff7 100755
 +				<text>{@yj_data_locked=Data still encrypted (Mount, Decrypt Data)}</text>
 +			</text>
 +
-+			<text style="text_m">
-+				<condition var1="tw_no_cpu_temp" var2="0"/>
+ 			<text style="text_m">
+ 				<condition var1="tw_no_cpu_temp" var2="0"/>
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
+-				<text>%tw_version%</text>
 +				<placement x="%col1_x_left%" y="510"/>
 +				<text>{@yj_cpu=Processor temperature: %tw_cpu_temp% °C}</text>
-+			</text>
-+
+ 			</text>
+ 
+-			<button style="main_button">
+-				<placement x="%indent%" y="%row2a_y%"/>
 +			<text>
 +				<font resource="font_s" color="%subtitle_color%"/>
 +				<placement x="%col1_x_left%" y="590"/>
@@ -3793,22 +3813,26 @@ index 99eeef6..de48ff7 100755
 -			<text style="text_l">
 +			<text style="header_l">
  				<condition var1="tw_selectimage" var2="0"/>
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@install_zip_hdr=Install Zip}</text>
  			</text>
  
 -			<text style="text_l">
 +			<text style="header_l">
  				<condition var1="tw_selectimage" var2="1"/>
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@install_image_hdr=Install Image}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@select_file_from_storage=Select File from %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
+ 
 @@ -294,7 +561,7 @@
  			</fileselector>
  
@@ -3836,21 +3860,24 @@ index 99eeef6..de48ff7 100755
  				<text>{@install_zip_btn=Install Zip}</text>
  				<actions>
  					<action function="set">tw_selectimage=0</action>
-@@ -358,12 +625,12 @@
+@@ -358,13 +625,13 @@
  		<page name="flash_confirm">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@install_zip_hdr=Install Zip}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@zip_queue_count=%tw_zip_queue_count% of max of 10 Files queued}</text>
  			</text>
+ 
 @@ -430,13 +697,13 @@
  			</listbox>
  
@@ -3867,43 +3894,51 @@ index 99eeef6..de48ff7 100755
  				<text>{@zip_clear_btn=Clear Zip Queue}</text>
  				<actions>
  					<action function="queueclear"/>
-@@ -466,12 +733,12 @@
+@@ -466,13 +733,13 @@
  		<page name="flash_zip">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@install_zip_count_hdr=Install Zip %tw_zip_index% of %tw_zip_queue_count%}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>%tw_file%</text>
  			</text>
-@@ -489,18 +756,18 @@
+ 
+@@ -489,20 +756,20 @@
  		<page name="flash_done">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@install_zip_hdr=Install Zip}</text>
  			</text>
  
 -			<text style="text_m_fail">
 +			<text style="header_m_fail">
  				<condition var1="tw_operation_status" op="!=" var2="0"/>
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@failed=Failed}</text>
  			</text>
  
 -			<text style="text_m">
 +			<text style="header_m">
  				<condition var1="tw_operation_status" var2="0"/>
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@successful=Successful}</text>
+ 			</text>
+ 
 @@ -510,7 +777,7 @@
  
  			<button style="main_button_half_height">
@@ -3940,104 +3975,123 @@ index 99eeef6..de48ff7 100755
  				<text>{@reboot_btn=Reboot}</text>
  				<actions>
  					<action function="set">tw_back=main2</action>
-@@ -595,12 +862,12 @@
+@@ -595,13 +862,13 @@
  		<page name="flash_sleep_and_reboot">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@install_zip_hdr=Install Zip}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@install_reboot=Rebooting in %tw_sleep% second(s)}</text>
  			</text>
-@@ -643,12 +910,12 @@
+ 
+@@ -643,13 +910,13 @@
  		<page name="flashimage_confirm">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@install_image_hdr=Install Image}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@install_sel_target=Select Target Partition}</text>
  			</text>
-@@ -781,12 +1048,12 @@
+ 
+@@ -781,13 +1048,13 @@
  		<page name="confirm_action">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@confirm_action=Confirm Action}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text/>
  			</text>
-@@ -838,12 +1105,12 @@
+ 
+@@ -838,13 +1105,13 @@
  		<page name="action_page">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>%tw_action_text1%</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>%tw_action_text2%</text>
  			</text>
-@@ -885,12 +1152,12 @@
+ 
+@@ -885,13 +1152,13 @@
  		<page name="singleaction_page">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>%tw_action_text1%</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>%tw_action_text2%</text>
  			</text>
-@@ -925,18 +1192,18 @@
+ 
+@@ -925,27 +1192,27 @@
  		<page name="action_complete">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>%tw_complete_text1%</text>
  			</text>
  
 -			<text style="text_m_fail">
 +			<text style="header_m_fail">
  				<condition var1="tw_operation_status" op="!=" var2="0"/>
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@failed=Failed}</text>
  			</text>
  
 -			<text style="text_m">
 +			<text style="header_m">
  				<condition var1="tw_operation_status" var2="0"/>
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@successful=Successful}</text>
-@@ -945,7 +1212,7 @@
+ 			</text>
+ 
  			<template name="console"/>
  
  			<button style="main_button_half_height">
@@ -4055,21 +4109,24 @@ index 99eeef6..de48ff7 100755
  				<text>{@reboot_system_btn=Reboot System}</text>
  				<actions>
  					<action function="set">tw_back=main2</action>
-@@ -1022,12 +1289,12 @@
+@@ -1022,13 +1289,13 @@
  		<page name="wipe">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@wipe_hdr=Wipe}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@factory_reset_hdr=Factory Reset}</text>
  			</text>
+ 
 @@ -1078,8 +1345,15 @@
  				<text>{@back_cancel=Press back button to cancel.}</text>
  			</text>
@@ -4105,51 +4162,60 @@ index 99eeef6..de48ff7 100755
  				<text>{@wipe_enc_btn=Wipe Encryption}</text>
  				<actions>
  					<action function="set">tw_back=wipe</action>
-@@ -1145,12 +1419,12 @@
+@@ -1145,13 +1419,13 @@
  				<action function="set">tw_wipe_list=</action>
  			</action>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@wipe_hdr=Wipe}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@advanced_wipe_hdr=Advanced Wipe}</text>
  			</text>
-@@ -1204,12 +1478,12 @@
+ 
+@@ -1204,13 +1478,13 @@
  		<page name="formatdata">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@wipe_hdr=Wipe}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@format_data_hdr=Format Data}</text>
  			</text>
-@@ -1311,12 +1585,12 @@
+ 
+@@ -1311,13 +1585,13 @@
  		<page name="partitionoptions">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@wipe_hdr=Wipe}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@part_opt_hdr=Partition Options for: %tw_partition_name%}</text>
  			</text>
+ 
 @@ -1377,7 +1651,7 @@
  
  			<button style="main_button_half_height">
@@ -4168,21 +4234,24 @@ index 99eeef6..de48ff7 100755
  				<text>{@change_fs_btn=Change File System}</text>
  				<action function="page">selectfilesystem</action>
  			</button>
-@@ -1453,12 +1727,12 @@
+@@ -1453,13 +1727,13 @@
  		<page name="selectfilesystem">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@wipe_hdr=Wipe}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@change_fs_for_hdr=Change File System for: %tw_partition_name%}</text>
  			</text>
+ 
 @@ -1485,7 +1759,7 @@
  
  			<button style="main_button_half_height">
@@ -4242,14 +4311,16 @@ index 99eeef6..de48ff7 100755
  			</action>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@backup_hdr=Backup}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@storage_hdr=Storage: %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
  
@@ -4278,28 +4349,32 @@ index 99eeef6..de48ff7 100755
  				<text>{@refresh_sizes_btn=Refresh Sizes}</text>
  				<actions>
  					<action function="refreshsizes"/>
-@@ -1738,7 +2012,7 @@
+@@ -1738,8 +2012,8 @@
  		<page name="multiuser_warning">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@multiuser_warning_hdr=Multiuser Warning}</text>
  			</text>
+ 
 @@ -1781,19 +2055,19 @@
  		<page name="backup_options">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@backup_hdr=Backup}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@storage_hdr=Storage: %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
  
@@ -4333,14 +4408,16 @@ index 99eeef6..de48ff7 100755
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@backup_hdr=Backup}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@storage_hdr=Storage: %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
  
@@ -4369,21 +4446,24 @@ index 99eeef6..de48ff7 100755
  				<text>{@append_date_btn=Append Date}</text>
  				<action function="appenddatetobackupname"/>
  			</button>
-@@ -2024,12 +2298,12 @@
+@@ -2024,13 +2298,13 @@
  		<page name="backupencryption">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@backup_hdr=Backup}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@storage_hdr=Storage: %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
+ 
 @@ -2066,7 +2340,7 @@
  				</actions>
  			</button>
@@ -4393,21 +4473,24 @@ index 99eeef6..de48ff7 100755
  				<placement x="%tab3_col3_x%" y="%row_tab_y%" w="%tab3_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -2132,12 +2406,12 @@
+@@ -2132,13 +2406,13 @@
  		<page name="backupencryption2">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@backup_hdr=Backup}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@storage_hdr=Storage: %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
+ 
 @@ -2174,7 +2448,7 @@
  				</actions>
  			</button>
@@ -4417,66 +4500,78 @@ index 99eeef6..de48ff7 100755
  				<placement x="%tab3_col3_x%" y="%row_tab_y%" w="%tab3_width%" h="%tab_indicator_height%"/>
  			</fill>
  
-@@ -2252,12 +2526,12 @@
+@@ -2252,13 +2526,13 @@
  		<page name="backup_run">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>%tw_operation%</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>%tw_partition% Partition</text>
  			</text>
-@@ -2329,12 +2603,12 @@
+ 
+@@ -2329,13 +2603,13 @@
  				</actions>
  			</action>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@restore_hdr=Restore}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@restore_sel_store_hdr=Select Backup from %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -2401,12 +2675,12 @@
+ 
+@@ -2401,13 +2675,13 @@
  				</actions>
  			</action>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@restore_hdr=Restore}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@restore_sel_store_hdr=Select Backup from %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -2470,12 +2744,12 @@
+ 
+@@ -2470,13 +2744,13 @@
  		<page name="restore_decrypt">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@restore_hdr=Restore}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@restore_enc_backup_hdr=Encrypted Backup}</text>
  			</text>
+ 
 @@ -2509,7 +2783,7 @@
  			</text>
  
@@ -4495,36 +4590,42 @@ index 99eeef6..de48ff7 100755
  				<text>{@del_backup_btn=Delete Backup}</text>
  				<actions>
  					<action function="set">tw_back=restore</action>
-@@ -2550,12 +2824,12 @@
+@@ -2550,13 +2824,13 @@
  		<page name="try_restore_decrypt">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@restore_hdr=Restore}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@restore_try_decrypt=Encrypted Backup - Trying Decryption}</text>
  			</text>
-@@ -2594,12 +2868,12 @@
+ 
+@@ -2594,13 +2868,13 @@
  		<page name="restore_select">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@restore_hdr=Restore}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@restore_backup_date=Backup made on %tw_restore_file_date%}</text>
  			</text>
+ 
 @@ -2659,7 +2933,24 @@
  				</actions>
  			</button>
@@ -4550,51 +4651,60 @@ index 99eeef6..de48ff7 100755
  				<text>{@swipe_restore=Swipe to Restore}</text>
  				<action function="page">restore_run</action>
  			</slider>
-@@ -2678,12 +2969,12 @@
+@@ -2678,13 +2969,13 @@
  		<page name="renamebackup">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@restore_hdr=Restore}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@rename_backup_hdr=Rename Backup}</text>
  			</text>
-@@ -2751,12 +3042,12 @@
+ 
+@@ -2751,13 +3042,13 @@
  		<page name="restore_run">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@restore_hdr=Restore}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>%tw_operation% %tw_partition%</text>
  			</text>
-@@ -2793,12 +3084,12 @@
+ 
+@@ -2793,13 +3084,13 @@
  		<page name="mount">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@mount_hdr=Mount}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@storage_hdr=Storage: %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
+ 
 @@ -2834,9 +3125,19 @@
  				</actions>
  			</button>
@@ -4652,31 +4762,35 @@ index 99eeef6..de48ff7 100755
  				<text>{@disable_mtp_btn=Disable MTP}</text>
  				<action function="stopmtp"/>
  			</button>
-@@ -2898,12 +3199,12 @@
+@@ -2898,13 +3199,13 @@
  		<page name="usb_mount">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@mount_hdr=Mount}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@usb_storage_hdr=USB Storage}</text>
  			</text>
-@@ -2971,7 +3272,7 @@
+ 
+@@ -2971,15 +3272,15 @@
  		<page name="fastbootreboot">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@reboot_hdr=Reboot}</text>
  			</text>
-@@ -2979,7 +3280,7 @@
+ 
  			<listbox style="advanced_listbox">
  				<placement x="%indent%" y="%row2a_y%" w="%content_width%" h="%listbox_advanced_height%"/>
  
@@ -4739,16 +4853,17 @@ index 99eeef6..de48ff7 100755
  					<condition var1="tw_edl_mode" var2="1"/>
  					<actions>
  						<action function="set">tw_back=fastbootreboot</action>
-@@ -3099,7 +3400,7 @@
+@@ -3099,15 +3400,15 @@
  		<page name="reboot">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@reboot_hdr=Reboot}</text>
  			</text>
-@@ -3107,7 +3408,7 @@
+ 
  			<listbox style="advanced_listbox">
  				<placement x="%indent%" y="%row2a_y%" w="%content_width%" h="%listbox_advanced_height%"/>
  
@@ -4836,30 +4951,35 @@ index 99eeef6..de48ff7 100755
  				<text>{@boot_slot_b=Slot B}</text>
  				<actions>
  					<action function="set">tw_back=reboot</action>
-@@ -3270,12 +3578,12 @@
+@@ -3270,13 +3578,13 @@
  		<page name="installapp">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>%tw_appinstall_title%</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@reboot_install_app_hdr=Install TWRP App}</text>
  			</text>
-@@ -3334,7 +3642,7 @@
+ 
+@@ -3334,8 +3642,8 @@
  		<page name="system_readonly">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@sys_ro_hdr=Unmodified System Partition}</text>
  			</text>
+ 
 @@ -3382,7 +3690,7 @@
  			</checkbox>
  
@@ -4883,14 +5003,16 @@ index 99eeef6..de48ff7 100755
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@settings_hdr=Settings}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@settings_gen_hdr=General Settings}</text>
  			</text>
  
@@ -4906,14 +5028,16 @@ index 99eeef6..de48ff7 100755
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@settings_hdr=Settings}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@time_zone_hdr=Time Zone}</text>
  			</text>
  
@@ -4942,14 +5066,16 @@ index 99eeef6..de48ff7 100755
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@settings_hdr=Settings}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@settings_screen_hdr=Screen Settings}</text>
  			</text>
  
@@ -4982,14 +5108,16 @@ index 99eeef6..de48ff7 100755
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@settings_hdr=Settings}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@vibration_hdr=Vibration}</text>
  			</text>
  
@@ -5005,14 +5133,16 @@ index 99eeef6..de48ff7 100755
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@settings_hdr=Settings}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@language_hdr=Language - %tw_language_display%}</text>
  			</text>
  
@@ -5028,8 +5158,9 @@ index 99eeef6..de48ff7 100755
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@copying_log=Copy Logs to SD Card}</text>
  			</text>
  
@@ -5052,8 +5183,9 @@ index 99eeef6..de48ff7 100755
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@advanced_hdr=Advanced}</text>
  			</text>
  
@@ -5197,111 +5329,132 @@ index 99eeef6..de48ff7 100755
  					<condition var1="tw_virtual_ab.enabled" op="=" var2="1"/>
  					<actions>
  						<action function="set">tw_back=advanced</action>
-@@ -4017,12 +4341,12 @@
+@@ -4017,13 +4341,13 @@
  		<page name="partsdcardsel">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@advanced_hdr=Advanced}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@part_sd_hdr=Partition SD Card}</text>
  			</text>
-@@ -4081,12 +4405,12 @@
+ 
+@@ -4081,13 +4405,13 @@
  		<page name="partsdcard">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@advanced_hdr=Advanced}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@part_sd_hdr=Partition SD Card}</text>
  			</text>
-@@ -4200,12 +4524,12 @@
+ 
+@@ -4200,13 +4524,13 @@
  		<page name="repackselect">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@repack_image_hdr=Select Image}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@select_file_from_storage=Select File from %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
-@@ -4251,25 +4575,25 @@
+ 
+@@ -4251,27 +4575,27 @@
  		<page name="repackconfirm">
  			<template name="page"/>
  
 -			<text style="text_l">
 +			<text style="header_l">
  				<condition var1="tw_repack_kernel" var2="1"/>
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@repack_kernel_confirm_hdr=Install Kernel}</text>
  			</text>
  
 -			<text style="text_l">
 +			<text style="header_l">
  				<condition var1="tw_repack_kernel" var2="0"/>
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@repack_ramdisk_confirm_hdr=Install Recovery}</text>
  			</text>
  
 -			<text style="text_m">
 +			<text style="header_m">
  				<condition var1="tw_repack_kernel" var2="1"/>
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@repack_kernel_confirm=Install Kernel?}</text>
  			</text>
  
 -			<text style="text_m">
 +			<text style="header_m">
  				<condition var1="tw_repack_kernel" var2="0"/>
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@repack_ramdisk_confirm=Install Recovery?}</text>
-@@ -4353,12 +4677,12 @@
+ 			</text>
+ 
+@@ -4353,13 +4677,13 @@
  		<page name="filemanagerlist">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@fm_hdr=File Manager}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@fm_sel_file=Select a File or Folder}</text>
  			</text>
-@@ -4410,12 +4734,12 @@
+ 
+@@ -4410,13 +4734,13 @@
  		<page name="filemanageroptions">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@fm_hdr=File Manager}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@fm_choose_act=Choose Action}</text>
  			</text>
+ 
 @@ -4435,7 +4759,7 @@
  					<condition var1="tw_include_nano" var2="1"/>
  					<condition var1="tw_fm_isfolder" var2="0"/>
@@ -5391,111 +5544,132 @@ index 99eeef6..de48ff7 100755
  				<text>{@fm_rename_folder_btn=Rename Folder}</text>
  				<actions>
  					<action function="set">tw_filemanager_rename=tw_selection1</action>
-@@ -4561,12 +4885,12 @@
+@@ -4561,13 +4885,13 @@
  		<page name="choosedestinationfolder">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@fm_hdr=File Manager}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@fm_sel_dest=Select Destination Folder}</text>
  			</text>
-@@ -4607,12 +4931,12 @@
+ 
+@@ -4607,13 +4931,13 @@
  		<page name="filemanagerrenamefile">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@fm_hdr=File Manager}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@fm_rename_hdr=Rename} %tw_fm_type%</text>
  			</text>
-@@ -4662,12 +4986,12 @@
+ 
+@@ -4662,13 +4986,13 @@
  		<page name="filemanagerrenamefolder">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@fm_hdr=File Manager}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@fm_rename_hdr=Rename} %tw_fm_type%</text>
  			</text>
-@@ -4717,12 +5041,12 @@
+ 
+@@ -4717,13 +5041,13 @@
  		<page name="filemanagerchmod">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@fm_hdr=File Manager}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@fm_set_perms_hdr=Set Permissions}</text>
  			</text>
-@@ -4771,12 +5095,12 @@
+ 
+@@ -4771,13 +5095,13 @@
  		<page name="filemanagerconfirm">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@fm_hdr=File Manager}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@confirm_action=Confirm Action}</text>
  			</text>
-@@ -4825,12 +5149,12 @@
+ 
+@@ -4825,13 +5149,13 @@
  		<page name="filemanageraction">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@fm_hdr=File Manager}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>%tw_fm_text1%</text>
  			</text>
-@@ -4886,12 +5210,12 @@
+ 
+@@ -4886,13 +5210,13 @@
  				<action function="page">decrypt_pin</action>
  			</action>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@mount_hdr=Mount}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@decrypt_data_hdr=Decrypt Data}</text>
  			</text>
+ 
 @@ -4932,13 +5256,13 @@
  			</text>
  
@@ -5517,14 +5691,16 @@ index 99eeef6..de48ff7 100755
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@mount_hdr=Mount}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@decrypt_data_hdr=Decrypt Data}</text>
  			</text>
  
@@ -5599,21 +5775,24 @@ index 99eeef6..de48ff7 100755
  				<text>{@sel_lang_btn=Select Language}</text>
  				<action function="overlay">select_language</action>
  			</button>
-@@ -5025,12 +5349,12 @@
+@@ -5025,13 +5349,13 @@
  		<page name="decrypt_pin">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@mount_hdr=Mount}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@decrypt_data_hdr=Decrypt Data}</text>
  			</text>
+ 
 @@ -5071,13 +5395,13 @@
  			</text>
  
@@ -5630,22 +5809,25 @@ index 99eeef6..de48ff7 100755
  				<text>{@sel_lang_btn=Select Language}</text>
  				<action function="overlay">select_language</action>
  			</button>
-@@ -5088,12 +5412,12 @@
+@@ -5088,13 +5412,13 @@
  		<page name="trydecrypt">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@mount_hdr=Mount}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@decrypt_data_trying=Trying Decryption}</text>
  			</text>
-@@ -5121,23 +5445,36 @@
+ 
+@@ -5121,24 +5445,37 @@
  				<conditions>
  					<condition var1="tw_operation_state" var2="1"/>
  					<condition var1="tw_operation_status" op="=" var2="0"/>
@@ -5674,16 +5856,19 @@ index 99eeef6..de48ff7 100755
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@cancel_btn=Cancel}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@refresh_sizes_btn=Refresh Sizes}</text>
  			</text>
+ 
 @@ -5153,12 +5490,26 @@
  			<action>
  				<conditions>
@@ -5720,15 +5905,17 @@ index 99eeef6..de48ff7 100755
  				<placement x="0" y="%navbar_y%" w="%screen_width%" h="%navbar_height%" />
  			</fill>
  
-@@ -5295,7 +5646,7 @@
+@@ -5295,8 +5646,8 @@
  		<page name="fastboot">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@fastboot_button=Fastboot}</text>
  			</text>
+ 
 @@ -5306,7 +5657,7 @@
  
  			<button style="main_button_half_height">
@@ -5761,14 +5948,16 @@ index 99eeef6..de48ff7 100755
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@advanced_hdr=Advanced}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@adb_sideload_hdr=ADB Sideload}</text>
  			</text>
  
@@ -5785,21 +5974,24 @@ index 99eeef6..de48ff7 100755
  				<text>{@sideload_wipe_cache_chk=Wipe Cache}</text>
  				<data variable="tw_wipe_cache"/>
  			</checkbox>
-@@ -5387,12 +5738,12 @@
+@@ -5387,13 +5738,13 @@
  		<page name="fixcontexts">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@advanced_hdr=Advanced}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@fix_contexts_hdr=Fix Contexts}</text>
  			</text>
+ 
 @@ -5487,7 +5838,7 @@
  				</actions>
  			</button>
@@ -5818,30 +6010,35 @@ index 99eeef6..de48ff7 100755
  				<placement x="0" y="row25_y" w="%screen_width%" h="%navbar_height"/>
  			</fill>
  
-@@ -5631,7 +5982,7 @@
+@@ -5631,8 +5982,8 @@
  		<page name="decrypt_users">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@decrypt_users=Decrypt Users}</text>
  			</text>
-@@ -5670,12 +6021,12 @@
+ 
+@@ -5670,13 +6021,13 @@
  		<page name="changeTwrpFolder">
  			<template name="page"/>
  
 -			<text style="text_l">
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
 +			<text style="header_l">
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@advanced_hdr=Advanced}</text>
  			</text>
  
 -			<text style="text_m">
+-				<placement x="%col1_x_header%" y="%row4_header_y%"/>
 +			<text style="header_m">
- 				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
  				<text>{@change_twrp_folder_btn=Change TWRP folder}</text>
  			</text>
+ 
 @@ -5722,7 +6073,7 @@
  			</text>
  
@@ -5860,33 +6057,42 @@ index 99eeef6..de48ff7 100755
  				<text>{@restore_defaults_btn=Restore Defaults}</text>
  				<actions>
  					<action function="set">tw_back=changeTwrpFolder</action>
-@@ -5780,7 +6131,7 @@
+@@ -5780,9 +6131,9 @@
  				<placement x="%center_x%" y="%row3_y%" placement="5"/>
  				<text>{@restore_with_pin_password2=PIN/Password should be disabled before restore}</text>
  			</text>
 -			<text style="text_l">
 +			<text style="header_l">
  				<condition var1="tw_crypto_pwtype" var2="1"/>
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@restore_pin_password=Restore While PIN/Password Enabled?}</text>
-@@ -5798,7 +6149,7 @@
+ 			</text>
+ 
+@@ -5798,9 +6149,9 @@
  				<text>{@restore_with_pattern2=Pattern should be disabled before restore}</text>
  			</text>
  
 -			<text style="text_l">
 +			<text style="header_l">
  				<condition var1="tw_crypto_pwtype" var2="2"/>
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@restore_pattern=Restore While Pattern Enabled?}</text>
-@@ -5816,7 +6167,7 @@
+ 			</text>
+ 
+@@ -5816,9 +6167,9 @@
  				<text>{@restore_with_pin2=PIN should be disabled before restore}</text>
  			</text>
  
 -			<text style="text_l">
 +			<text style="header_l">
  				<condition var1="tw_crypto_pwtype" var2="3"/>
- 				<placement x="%col1_x_header%" y="%row3_header_y%"/>
+-				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
  				<text>{@restore_pin=Restore While PIN Enabled?}</text>
+ 			</text>
+ 
 @@ -5841,5 +6192,2423 @@
  				</actions>
  			</action>
@@ -5966,12 +6172,12 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_unique_hdr=Single backup}</text>
 +			</text>
 +
 +			<text style="header_m">
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_unique_sub=One copy on the microSD card, updated in place}</text>
 +			</text>
 +
@@ -6141,12 +6347,12 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_unique_confirm_rollback=Go back to the system of the backup}</text>
 +			</text>
 +
 +			<text style="header_m">
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_rb_info_sub=What changes, what is lost, how to lose nothing}</text>
 +			</text>
 +
@@ -6190,12 +6396,12 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_unique_hdr=Single backup}</text>
 +			</text>
 +
 +			<text style="header_m">
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_unique_media_hdr=Internal storage}</text>
 +			</text>
 +
@@ -6274,12 +6480,12 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_unique_hdr=Single backup}</text>
 +			</text>
 +
 +			<text style="header_m">
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_unique_pass_hdr=App data password}</text>
 +			</text>
 +
@@ -6374,31 +6580,31 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_unique_hdr=Single backup}</text>
 +			</text>
 +
 +			<text style="header_m">
 +				<condition var1="tw_yj_unique_mode" var2="backup"/>
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_unique_confirm_backup=Update the backup on the microSD card}</text>
 +			</text>
 +
 +			<text style="header_m">
 +				<condition var1="tw_yj_unique_mode" var2="restore"/>
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_unique_confirm_restore=Put the phone back as in the backup}</text>
 +			</text>
 +
 +			<text style="header_m">
 +				<condition var1="tw_yj_unique_mode" var2="verify"/>
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_unique_confirm_verify=Read the backup back and check it}</text>
 +			</text>
 +
 +			<text style="header_m">
 +				<condition var1="tw_yj_unique_mode" var2="rollback"/>
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_unique_confirm_rollback=Go back to the system of the backup}</text>
 +			</text>
 +
@@ -6619,7 +6825,7 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>%tw_action_text1%</text>
 +			</text>
 +
@@ -6668,19 +6874,19 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>%tw_complete_text1%</text>
 +			</text>
 +
 +			<text style="header_m_fail">
 +				<condition var1="tw_operation_status" op="!=" var2="0"/>
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@failed=Failed}</text>
 +			</text>
 +
 +			<text style="header_m">
 +				<condition var1="tw_operation_status" var2="0"/>
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@successful=Successful}</text>
 +			</text>
 +
@@ -6727,12 +6933,12 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_factory_hdr=Factory reset}</text>
 +			</text>
 +
 +			<text style="header_m_fail">
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_factory_sub=Everything on the phone will be erased}</text>
 +			</text>
 +
@@ -6797,12 +7003,12 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_factory_hdr=Factory reset}</text>
 +			</text>
 +
 +			<text style="header_m_fail">
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_factory_sure=Second confirmation}</text>
 +			</text>
 +
@@ -6842,12 +7048,12 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_factory_hdr=Factory reset}</text>
 +			</text>
 +
 +			<text style="header_m">
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_factory_code_hdr=Lock screen code}</text>
 +			</text>
 +
@@ -6886,12 +7092,12 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_factory_hdr=Factory reset}</text>
 +			</text>
 +
 +			<text style="header_m">
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_factory_code_hdr=Lock screen code}</text>
 +			</text>
 +
@@ -6938,12 +7144,12 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_factory_hdr=Factory reset}</text>
 +			</text>
 +
 +			<text style="header_m">
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_factory_word_hdr=Code impossible to check}</text>
 +			</text>
 +
@@ -6982,12 +7188,12 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@reboot_hdr=Reboot}</text>
 +			</text>
 +
 +			<text style="header_m">
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_safe_hdr=Android safe mode}</text>
 +			</text>
 +
@@ -7032,7 +7238,7 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_safe_hdr=Android safe mode}</text>
 +			</text>
 +
@@ -7054,12 +7260,12 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_kupdate_btn=Update the kernel}</text>
 +			</text>
 +
 +			<text style="header_m">
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_kpick_sub=Pick an AnyKernel3 zip or a boot image}</text>
 +			</text>
 +
@@ -7110,12 +7316,12 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_kupdate_btn=Update the kernel}</text>
 +			</text>
 +
 +			<text style="header_m">
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>%tw_yj_kfile%</text>
 +			</text>
 +
@@ -7206,12 +7412,12 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_root_btn=Root the phone}</text>
 +			</text>
 +
 +			<text style="header_m">
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_kernel_ver=Kernel: %tw_yj_kernel%}</text>
 +			</text>
 +
@@ -7296,12 +7502,12 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_unroot_hdr=Remove the root}</text>
 +			</text>
 +
 +			<text style="header_m">
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_unroot_sub1=Confirmation 1 of 3: what will be done}</text>
 +			</text>
 +
@@ -7382,12 +7588,12 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_unroot_hdr=Remove the root}</text>
 +			</text>
 +
 +			<text style="header_m">
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_unroot_pick_sub=Pick the boot image of the Sony firmware}</text>
 +			</text>
 +
@@ -7439,12 +7645,12 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_unroot_hdr=Remove the root}</text>
 +			</text>
 +
 +			<text style="header_m">
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_unroot_sub2=Confirmation 2 of 3: your code}</text>
 +			</text>
 +
@@ -7499,12 +7705,12 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_unroot_hdr=Remove the root}</text>
 +			</text>
 +
 +			<text style="header_m">
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_unroot_sub3=Confirmation 3 of 3: last warning}</text>
 +			</text>
 +
@@ -7555,12 +7761,12 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_kernel_hdr=Kernel and modules}</text>
 +			</text>
 +
 +			<text style="header_m">
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_kernel_sub=KernelSU, Vector (Xposed), rescue}</text>
 +			</text>
 +
@@ -7719,12 +7925,12 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_ksu_list_hdr=KernelSU modules}</text>
 +			</text>
 +
 +			<text style="header_m">
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_mod_list_sub=Tap a module to switch it on or off}</text>
 +			</text>
 +
@@ -7759,12 +7965,12 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_xp_list_hdr=Xposed modules (Vector)}</text>
 +			</text>
 +
 +			<text style="header_m">
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_mod_list_sub=Tap a module to switch it on or off}</text>
 +			</text>
 +
@@ -7799,12 +8005,12 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>%tw_yj_mod_name%</text>
 +			</text>
 +
 +			<text style="header_m">
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_mod_state=State: %tw_yj_mod_state%}</text>
 +			</text>
 +
@@ -7881,12 +8087,12 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_time_hdr=Date and time}</text>
 +			</text>
 +
 +			<text style="header_m">
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_time_sub=Paris time, for this TWRP session}</text>
 +			</text>
 +
@@ -7989,12 +8195,12 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_wifi_hdr=Wi-Fi and kDrive}</text>
 +			</text>
 +
 +			<text style="header_m">
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_wifi_sub=Network in TWRP, encrypted copy of the card}</text>
 +			</text>
 +
@@ -8134,12 +8340,12 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_wifi_hdr=Wi-Fi and kDrive}</text>
 +			</text>
 +
 +			<text style="header_m">
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_wifi_list_sub=Tap a network (saved ones first)}</text>
 +			</text>
 +
@@ -8209,12 +8415,12 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>{@yj_wifi_hdr=Wi-Fi and kDrive}</text>
 +			</text>
 +
 +			<text style="header_m">
-+				<placement x="%col1_x_header%" y="%row4_header_y%"/>
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
 +				<text>%tw_yj_wifi_ssid%</text>
 +			</text>
 +
@@ -8279,7 +8485,7 @@ index 99eeef6..de48ff7 100755
 +			<template name="page"/>
 +
 +			<text style="header_l">
-+				<placement x="%col1_x_header%" y="%row3_header_y%"/>
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
 +				<text>%tw_action_text1%</text>
 +			</text>
 +
@@ -27480,10 +27686,10 @@ literal 0
 HcmV?d00001
 
 diff --git a/gui/theme/portrait_hdpi/ui.xml b/gui/theme/portrait_hdpi/ui.xml
-index 104c3f6..734d3bd 100755
+index 104c3f6..84d4117 100755
 --- a/gui/theme/portrait_hdpi/ui.xml
 +++ b/gui/theme/portrait_hdpi/ui.xml
-@@ -14,9 +14,12 @@
+@@ -14,9 +14,13 @@
  	</include>
  
  	<resources>
@@ -27494,12 +27700,13 @@ index 104c3f6..734d3bd 100755
 +		<font name="font_m" filename="RobotoCondensed-Regular.ttf" size="36"/>
 +		<font name="font_s" filename="RobotoCondensed-Regular.ttf" size="30"/>
 +		<font name="font_en" filename="RobotoCondensed-Italic.ttf" size="24"/>
++		<font name="font_hint" filename="RobotoCondensed-Regular.ttf" size="26"/>
 +		<font name="font_icon" filename="RobotoCondensed-Regular.ttf" size="30"/>
 +		<font name="font_status" filename="RobotoCondensed-Regular.ttf" size="32"/>
  		<font name="fixed" filename="DroidSansMono.ttf" size="30"/>
  
  		<font name="keylabel" filename="RobotoCondensed-Regular.ttf" size="64"/>
-@@ -48,6 +51,8 @@
+@@ -48,6 +52,8 @@
  		<animation name="progress" filename="indeterminate"/>
  		<image name="progress_empty" filename="progress_empty"/>
  		<image name="progress_full" filename="progress_fill"/>
@@ -27508,7 +27715,7 @@ index 104c3f6..734d3bd 100755
  		<image name="slider" filename="slider"/>
  		<image name="slider_used" filename="slider_used"/>
  		<image name="slider_touch" filename="slider_touch"/>
-@@ -59,6 +64,60 @@
+@@ -59,6 +65,61 @@
  		<image name="tab_vibration" filename="tab_vibration" retainaspect="1"/>
  		<image name="tab_language" filename="tab_language" retainaspect="1"/>
  
@@ -27517,6 +27724,7 @@ index 104c3f6..734d3bd 100755
 +		<image name="yj_sun" filename="yj_sun" retainaspect="1"/>
 +		<image name="yj_car" filename="yj_car" retainaspect="1"/>
 +		<image name="yj_leaf" filename="yj_leaf" retainaspect="1"/>
++		<image name="yj_marques" filename="yj_marques" retainaspect="1"/>
 +		<image name="yj_root_ok" filename="yj_root_ok" retainaspect="1"/>
 +		<image name="yj_root_no" filename="yj_root_no" retainaspect="1"/>
 +		<image name="ic_install" filename="ic_install" retainaspect="1"/>
@@ -27569,8 +27777,12 @@ index 104c3f6..734d3bd 100755
  		<image name="backspace" filename="backspace" retainaspect="1"/>
  		<image name="enter" filename="enter" retainaspect="1"/>
  		<image name="shift" filename="shift" retainaspect="1"/>
-@@ -177,22 +236,43 @@
- 		<variable name="navbar_btn_y" value="1856"/>
+@@ -174,25 +235,46 @@
+ 		<variable name="row24a_y" value="1760"/>
+ 		<variable name="row25_y" value="1792"/>
+ 		<variable name="navbar_y" value="1792"/>
+-		<variable name="navbar_btn_y" value="1856"/>
++		<variable name="navbar_btn_y" value="1848"/>
  		<variable name="keyboard_y" value="1149"/>
  		<variable name="keyboard_terminal_y" value="1053"/>
 -		<variable name="background_color" value="#1A1A1A"/>
@@ -27628,12 +27840,16 @@ index 104c3f6..734d3bd 100755
  		<variable name="fileselector_separatorheight" value="2"/>
  		<variable name="fileselector_spacing" value="0"/>
  		<variable name="fileselector_install_height" value="1152"/>
-@@ -226,6 +306,17 @@
+@@ -226,6 +308,21 @@
  		<variable name="pattern_dot_dia" value="32"/>
  		<variable name="pattern_line_w" value="12"/>
  		<variable name="pattern_size" value="828"/>
 +		<!-- yoannjap: unlock pattern in the lower right quarter (one hand); square on screen
 +		     (the theme is stretched 1.21875x vertically: 468 wide = 384 high) -->
++		<variable name="yj_hint_x" value="962"/>
++		<variable name="yj_header_text_w" value="514"/>
++		<variable name="yj_hint1_y" value="94"/>
++		<variable name="yj_hint2_y" value="182"/>
 +		<variable name="yj_pattern_x" value="576"/>
 +		<variable name="yj_pattern_y" value="1368"/>
 +		<variable name="yj_pattern_w" value="468"/>
@@ -27646,7 +27862,7 @@ index 104c3f6..734d3bd 100755
  		<variable name="tw_clock_12_pos_x" value="{clock_12_pos}"/>
  		<variable name="tw_clock_24_pos_x" value="{clock_24_pos}"/>
  		<variable name="tw_cpu_pos_x" value="{cpu_pos}"/>
-@@ -242,10 +333,15 @@
+@@ -242,10 +339,15 @@
  		<template name="page">
  			<background color="%background_color%"/>
  
@@ -27663,7 +27879,7 @@ index 104c3f6..734d3bd 100755
  			<image>
  				<condition var1="tw_busy" var2="1"/>
  				<image resource="logo"/>
-@@ -256,10 +352,11 @@
+@@ -256,10 +358,11 @@
  				<condition var1="tw_busy" var2="0"/>
  				<placement x="0" y="0"/>
  				<image resource="logo"/>
@@ -27676,7 +27892,7 @@ index 104c3f6..734d3bd 100755
  				<condition var1="tw_simulate_actions" var2="0"/>
  				<placement x="0" y="0" w="%screen_width%" h="%status_height%"/>
  			</fill>
-@@ -269,99 +366,117 @@
+@@ -269,99 +372,157 @@
  				<placement x="0" y="0" w="%screen_width%" h="%status_height%"/>
  			</fill>
  
@@ -27721,14 +27937,14 @@ index 104c3f6..734d3bd 100755
 +				<help key="yj_clock" title="{@yj_time_hdr=Date and time}"/>
 +				<action function="page">yj_time</action>
 +			</button>
- 
--			<text color="%text_color%">
++
 +			<image>
 +				<condition var1="tw_charging" var2="1"/>
 +				<placement x="908" y="36" placement="4"/>
 +				<image resource="charging"/>
 +			</image>
-+
+ 
+-			<text color="%text_color%">
 +			<text color="%statusbar_text_color%">
  				<conditions>
  					<condition var1="tw_no_battery_percent" var2="0"/>
@@ -27781,7 +27997,6 @@ index 104c3f6..734d3bd 100755
 -				<font resource="font_m"/>
 -				<placement x="%tw_clock_12_pos_x%" y="%row1_header_y%"/>
 -				<text>%tw_time%</text>
--			</text>
 +			<!-- yoannjap: two round buttons under the status bar, on the right edge, one under the other:
 +			     light/dark switch (the moon brings the dark theme, the sun the light one), then the battery
 +			     limit 41 °C (car: tap for boost, 46 °C) or 46 °C (leaf: tap to go back to 41 °C) -->
@@ -27792,14 +28007,7 @@ index 104c3f6..734d3bd 100755
 +				<help key="yj_theme_btn" title="{@yj_theme_btn=Light or dark theme}"/>
 +				<action function="yjtheme"/>
 +			</button>
- 
--			<text color="%text_color%">
--				<condition var1="tw_clock_24_pos_x" op="!=" var2="0"/>
--				<condition var1="tw_military_time" var2="1"/>
--				<font resource="font_m"/>
--				<placement x="%tw_clock_24_pos_x%" y="%row1_header_y%"/>
--				<text>%tw_time%</text>
--			</text>
++
 +			<button>
 +				<condition var1="tw_yj_night" var2="1"/>
 +				<placement x="980" y="80"/>
@@ -27807,6 +28015,44 @@ index 104c3f6..734d3bd 100755
 +				<help key="yj_theme_btn" title="{@yj_theme_btn=Light or dark theme}"/>
 +				<action function="yjtheme"/>
 +			</button>
++
++			<button>
++				<condition var1="tw_yj_boost" var2="0"/>
++				<placement x="980" y="168"/>
++				<image resource="yj_car"/>
++				<help key="yj_boost_btn" title="{@yj_boost_btn=Battery temperature limit}"/>
++				<action function="set">tw_yj_boost=1</action>
++			</button>
++
++			<button>
++				<condition var1="tw_yj_boost" var2="1"/>
++				<placement x="980" y="168"/>
++				<image resource="yj_leaf"/>
++				<help key="yj_boost_btn" title="{@yj_boost_btn=Battery temperature limit}"/>
++				<action function="set">tw_yj_boost=0</action>
++			</button>
++
++			<!-- yoannjap: what each round button does next, in small, on its left
++			     (French line, English original under it) -->
++			<text color="%header_subtext_color%">
++				<condition var1="tw_yj_night" var2="0"/>
++				<font resource="font_hint" subcolor="%header_subtext_color%"/>
++				<placement x="%yj_hint_x%" y="%yj_hint1_y%" placement="1"/>
++				<text>{@yj_hint_dark=Switch to dark mode}</text>
+ 			</text>
+ 
+-			<text color="%text_color%">
+-				<condition var1="tw_clock_24_pos_x" op="!=" var2="0"/>
+-				<condition var1="tw_military_time" var2="1"/>
+-				<font resource="font_m"/>
+-				<placement x="%tw_clock_24_pos_x%" y="%row1_header_y%"/>
+-				<text>%tw_time%</text>
++			<text color="%header_subtext_color%">
++				<condition var1="tw_yj_night" var2="1"/>
++				<font resource="font_hint" subcolor="%header_subtext_color%"/>
++				<placement x="%yj_hint_x%" y="%yj_hint1_y%" placement="1"/>
++				<text>{@yj_hint_light=Switch to light mode}</text>
+ 			</text>
  
 -			<text color="%text_color%">
 -				<conditions>
@@ -27818,23 +28064,20 @@ index 104c3f6..734d3bd 100755
 -				<font resource="font_m"/>
 -				<placement x="%tw_battery_pos_x%" y="%row1_header_y%"/>
 -				<text>{@battery_pct=Battery: %tw_battery%}</text>
--			</text>
-+			<button>
++			<text color="%header_subtext_color%">
 +				<condition var1="tw_yj_boost" var2="0"/>
-+				<placement x="980" y="168"/>
-+				<image resource="yj_car"/>
-+				<help key="yj_boost_btn" title="{@yj_boost_btn=Battery temperature limit}"/>
-+				<action function="set">tw_yj_boost=1</action>
-+			</button>
++				<font resource="font_hint" subcolor="%header_subtext_color%"/>
++				<placement x="%yj_hint_x%" y="%yj_hint2_y%" placement="1"/>
++				<text>{@yj_hint_boost=Turn on CPU boost}</text>
+ 			</text>
  
 -			<!-- Custom position for status bar items if defined END -->
-+			<button>
++			<text color="%header_subtext_color%">
 +				<condition var1="tw_yj_boost" var2="1"/>
-+				<placement x="980" y="168"/>
-+				<image resource="yj_leaf"/>
-+				<help key="yj_boost_btn" title="{@yj_boost_btn=Battery temperature limit}"/>
-+				<action function="set">tw_yj_boost=0</action>
-+			</button>
++				<font resource="font_hint" subcolor="%header_subtext_color%"/>
++				<placement x="%yj_hint_x%" y="%yj_hint2_y%" placement="1"/>
++				<text>{@yj_hint_eco=Reduce CPU usage}</text>
++			</text>
  
 -			<fill color="#000000">
 +			<fill color="%navbar_color%">
@@ -27846,8 +28089,18 @@ index 104c3f6..734d3bd 100755
 +			<text color="%subtitle_color%">
 +				<font resource="font_en"/>
 +				<placement x="%indent_right%" y="1886" placement="1"/>
-+				<text>yoannjap</text>
++				<text>by Yoannjap</text>
 +			</text>
++
++			<!-- yoannjap: Sony and Xperia names, bottom left, 1.5 times the height of
++			     "Yoannjap" and on the same baseline (the navigation buttons sit a little
++			     higher to leave them room); the picture comes from TWRP/marques.png on
++			     the card (not published with this public theme) -->
++			<image>
++				<condition var1="tw_yj_marques" var2="1"/>
++				<placement x="%indent%" y="1877"/>
++				<image resource="yj_marques"/>
++			</image>
 +
 +
  			<button>
@@ -27858,7 +28111,7 @@ index 104c3f6..734d3bd 100755
  				<condition var1="tw_busy" var2="0"/>
  				<action function="key">back</action>
  			</button>
-@@ -370,6 +485,7 @@
+@@ -370,6 +531,7 @@
  				<condition var1="tw_samsung_navbar" op="=" var2="1"/>
  				<placement x="%back_button_x%" y="%navbar_btn_y%" placement="4"/>
  				<image resource="console"/>
@@ -27866,7 +28119,7 @@ index 104c3f6..734d3bd 100755
  				<condition var1="tw_busy" var2="0"/>
  				<action function="overlay">slideout</action>
  			</button>
-@@ -377,6 +493,7 @@
+@@ -377,6 +539,7 @@
  			<button>
  				<placement x="%center_x%" y="%navbar_btn_y%" placement="4"/>
  				<image resource="home"/>
@@ -27874,7 +28127,7 @@ index 104c3f6..734d3bd 100755
  				<condition var1="tw_busy" var2="0"/>
  				<action function="key">home</action>
  			</button>
-@@ -385,6 +502,7 @@
+@@ -385,6 +548,7 @@
  				<condition var1="tw_samsung_navbar" op="!=" var2="1"/>
  				<placement x="%console_button_x%" y="%navbar_btn_y%" placement="4"/>
  				<image resource="console"/>
@@ -27882,7 +28135,7 @@ index 104c3f6..734d3bd 100755
  				<condition var1="tw_busy" var2="0"/>
  				<action function="overlay">slideout</action>
  			</button>
-@@ -393,6 +511,7 @@
+@@ -393,6 +557,7 @@
  				<condition var1="tw_samsung_navbar" op="=" var2="1"/>
  				<placement x="%console_button_x%" y="%navbar_btn_y%" placement="4"/>
  				<image resource="back"/>
@@ -27890,7 +28143,7 @@ index 104c3f6..734d3bd 100755
  				<condition var1="tw_busy" var2="0"/>
  				<action function="key">back</action>
  			</button>
-@@ -423,6 +542,39 @@
+@@ -423,6 +588,39 @@
  			</animation>
  		</template>
  
@@ -27930,7 +28183,7 @@ index 104c3f6..734d3bd 100755
  		<template name="sort_options">
  			<image>
  				<placement x="%indent%" y="%row1a_y%"/>
-@@ -540,7 +692,7 @@
+@@ -540,7 +738,7 @@
  		</template>
  
  		<template name="tabs_backup">
@@ -27939,7 +28192,7 @@ index 104c3f6..734d3bd 100755
  				<placement x="0" y="row1_y" w="%screen_width%" h="tab_height"/>
  			</fill>
  
-@@ -558,7 +710,7 @@
+@@ -558,7 +756,7 @@
  		</template>
  
  		<template name="tabs_settings">
@@ -27948,7 +28201,7 @@ index 104c3f6..734d3bd 100755
  				<placement x="0" y="row1_y" w="%screen_width%" h="tab_height"/>
  			</fill>
  
-@@ -626,10 +778,10 @@
+@@ -626,10 +824,10 @@
  				<condition var1="tw_hide_kb" var2="0"/>
  				<placement x="0" y="%keyboard_terminal_y%" w="%screen_width%" h="96"/>
  				<keymargin x="0" y="0"/>
@@ -27963,7 +28216,7 @@ index 104c3f6..734d3bd 100755
  				<keylabel key="0:k:29" text="Ctrl"/>
  				<keylabel key="0:c:27" text="Esc"/>
  				<keylabel key="0:c:9" text="Tab"/>
-@@ -638,7 +790,7 @@
+@@ -638,7 +836,7 @@
  				<keylabel key="0:k:103" text="^" resource="kb_arrow_up"/>
  				<keylabel key="0:k:106" text="&gt;" resource="kb_arrow_right"/>
  				<highlight color="%highlight_color%"/>
@@ -27972,7 +28225,7 @@ index 104c3f6..734d3bd 100755
  				<layout1>
  					<keysize height="96" width="154"/>
  					<row1 key01="155:k:29" key02="155:c:27" long02=":c:3" key03="154:c:9" key04="154:k:105" key05="154:k:108" key06="154:k:103" key07="154:k:106"/>
-@@ -650,11 +802,11 @@
+@@ -650,11 +848,11 @@
  			<keyboard>
  				<condition var1="tw_hide_kb" var2="0"/>
  				<placement x="0" y="%keyboard_y%" w="1080" h="644"/>
@@ -27989,7 +28242,7 @@ index 104c3f6..734d3bd 100755
  				<keylabel key="0:c:8" text="Bksp" resource="backspace"/>
  				<keylabel key="0:action" text="Enter" resource="enter"/>
  				<keylabel key=" " text="Space" resource="space"/>
-@@ -662,18 +814,18 @@
+@@ -662,18 +860,18 @@
  				<capshighlight color="%highlight_color%"/>
  				<layout1>
  					<keysize height="161" width="108"/>
@@ -28014,7 +28267,7 @@ index 104c3f6..734d3bd 100755
  					<row4 key01="162:layout3" key02="/" key03="540: " key04="." key05="162:action"/>
  					<keylabel key="0:layout1" text="Shift" resource="shift_fill"/>
  					<keylabel key="0:layout3" text="?123"/>
-@@ -703,11 +855,11 @@
+@@ -703,11 +901,11 @@
  			<keyboard>
  				<condition var1="tw_hide_kb" var2="0"/>
  				<placement x="0" y="%keyboard_y%" w="1080" h="644"/>
@@ -30600,10 +30853,10 @@ index 0000000..b1cc2bd
 +#endif
 diff --git a/yjtools.cpp b/yjtools.cpp
 new file mode 100644
-index 0000000..d94dc0e
+index 0000000..4939411
 --- /dev/null
 +++ b/yjtools.cpp
-@@ -0,0 +1,656 @@
+@@ -0,0 +1,700 @@
 +/*
 +	yoannjap: clock and KernelSU helpers for TWRP on the Xperia 1 VII.
 +
@@ -30703,6 +30956,49 @@ index 0000000..d94dc0e
 +	return true;
 +}
 +
++// gui/Android.bp defines it for the theme code only
++#ifndef TWRES
++#define TWRES "/twres/"
++#endif
++
++// Sony and Xperia names for the bottom left of the screen: a picture kept on
++// the card only (TWRP/marques.png; the repository of this TWRP is public),
++// copied into the theme folder in memory before the theme is loaded.
++static void yj_brand_from_card(const char* from)
++{
++	int in = open(from, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
++	if (in < 0)
++		return;
++	std::vector<unsigned char> png(256 * 1024 + 1);
++	size_t got = 0;
++	ssize_t n;
++	while (got < png.size() && (n = read(in, png.data() + got, png.size() - got)) > 0)
++		got += (size_t)n;
++	close(in);
++	static const unsigned char kSig[8] = { 0x89, 'P', 'N', 'G', '\r', '\n', 0x1a, '\n' };
++	auto be32 = [&](size_t at) {
++		return ((uint32_t)png[at] << 24) | ((uint32_t)png[at + 1] << 16) | ((uint32_t)png[at + 2] << 8) | png[at + 3];
++	};
++	// a small PNG only: at most 256 KiB, 1080 pixels wide and 160 high
++	if (got < 33 || got > 256 * 1024 || memcmp(png.data(), kSig, 8) != 0 || memcmp(png.data() + 12, "IHDR", 4) != 0 ||
++			be32(16) == 0 || be32(16) > 1080 || be32(20) == 0 || be32(20) > 160) {
++		printf("yoannjap brand: TWRP/marques.png ignored (not a small PNG)\n");
++		return;
++	}
++	const char* to = TWRES "images/yj_marques.png";
++	int out = open(to, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0644);
++	bool ok = out >= 0 && write(out, png.data(), got) == (ssize_t)got;
++	if (out >= 0)
++		close(out);
++	if (!ok) {
++		printf("yoannjap brand: copy to %s failed (errno %d)\n", to, errno);
++		unlink(to);
++		return;
++	}
++	DataManager::SetValue("tw_yj_marques", 1);
++	printf("yoannjap brand: TWRP/marques.png shown (%u x %u)\n", be32(16), be32(20));
++}
++
 +void yj_theme_from_card(const std::string& device)
 +{
 +	const char* mnt = "/tmp/yj-theme";
@@ -30720,6 +31016,7 @@ index 0000000..d94dc0e
 +				mode = -1;
 +			fclose(f);
 +		}
++		yj_brand_from_card("/tmp/yj-theme/TWRP/marques.png");
 +		umount(mnt);
 +	}
 +	rmdir(mnt);
@@ -35146,10 +35443,10 @@ index 0000000..3434a05
 +#endif
 diff --git a/yjwifi.cpp b/yjwifi.cpp
 new file mode 100644
-index 0000000..bbc0620
+index 0000000..01f1add
 --- /dev/null
 +++ b/yjwifi.cpp
-@@ -0,0 +1,2180 @@
+@@ -0,0 +1,2220 @@
 +/*
 +	yoannjap: Wi-Fi and kDrive in TWRP for the Xperia 1 VII (pdx256).
 +
@@ -36406,66 +36703,106 @@ index 0000000..bbc0620
 +	return true;
 +}
 +
-+static void mkdirs(const std::string& path)
++// Copies a small file (driver settings, MAC address) into the firmware tree of
++// TWRP, following links; never logs its content (the MAC address stays private).
++static bool copy_small(const std::string& from, const std::string& to, size_t& size, int& err)
 +{
-+	for (size_t i = 1; i <= path.size(); i++)
-+		if (i == path.size() || path[i] == '/')
-+			mkdir(at(path.substr(0, i)).c_str(), 0755);
++	std::string data;
++	struct stat st;
++	if (stat(at(from).c_str(), &st) != 0) {
++		err = errno;
++		return false;
++	}
++	if (!S_ISREG(st.st_mode) || st.st_size > (1 << 20)) {
++		err = EINVAL;
++		return false;
++	}
++	if (!read_file(from, data)) {
++		err = errno ? errno : EIO;
++		return false;
++	}
++	int fd = open(at(to).c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC, 0600);
++	if (fd < 0) {
++		err = errno;
++		return false;
++	}
++	bool ok = write(fd, data.data(), data.size()) == (ssize_t)data.size();
++	err = ok ? 0 : errno;
++	close(fd);
++	size = data.size();
++	return ok;
 +}
 +
-+// Gives the kernel an extra firmware folder (firmware_class.path, empty until
-+// now, kept in memory): "peach/<file>" for the board files, and
-+// "wlan/qca_cld/<variant>/WCNSS_qcom_cfg.ini" for the driver settings. The
-+// latter leads to /mnt/vendor/persist under Android; when that copy is
-+// missing, the original of /vendor/etc/wifi/<variant> is shown instead.
++// Gives the kernel its own firmware folder, /yj-fw in the memory of TWRP
++// (firmware_class.path, empty until now):
++// - peach/<file>: the board files (bdwlan.elf, regdb.bin), read-only bind of
++//   the vendor folder; amss.bin and the rest are still found in /lib/firmware;
++// - wlan/qca_cld/<variant>/<file>: the driver settings (WCNSS_qcom_cfg.ini)
++//   and the MAC address (wlan_mac.bin). Under Android these are links to
++//   /mnt/vendor/persist, a folder SELinux closes to the kernel in TWRP (v18
++//   journal: "Failed to probe host driver" right after that refusal), so their
++//   content is copied here. The folders are in the ramdisk, where TWRP may add
++//   files (not folders) and the kernel may read them.
++static const char* kFwTree = "/yj-fw";
++
 +static void show_board_files(const std::string& dir, const std::vector<std::string>& modules)
 +{
 +	const char* kParam = "/sys/module/firmware_class/parameters/path";
-+	std::vector<std::string> noIni;
-+	for (size_t k = 0; k < modules.size(); k++) {
-+		const std::string& m = modules[k];
-+		std::string variant = m.compare(0, 9, "qca_cld3_") == 0 ? m.substr(9) : m;
-+		std::string ini = "/vendor/firmware/wlan/qca_cld/" + variant + "/WCNSS_qcom_cfg.ini";
-+		int fd = open(at(ini).c_str(), O_RDONLY | O_CLOEXEC);
-+		int err = fd < 0 ? errno : 0;
-+		if (fd >= 0)
-+			close(fd);
-+		LOGINFO("yjwifi: réglages du pilote %s : %s\n", variant.c_str(),
-+			err == 0 ? "lisibles" : err == ENOENT ? "absents de persist" : strerror(err));
-+		// only the driver tried first decides (a bind over the vendor folder of
-+		// another one is refused by SELinux: v17 journal)
-+		if (k == 0 && err == ENOENT && exists("/vendor/etc/wifi/" + variant + "/WCNSS_qcom_cfg.ini"))
-+			noIni.push_back(variant);
++	std::string search = kFwTree;
++	if (!is_dir(search + "/peach")) {
++		LOGINFO("yjwifi: dossier %s absent de la recovery\n", search.c_str());
++		return;
 +	}
-+	std::string search;
-+	size_t slash = dir.rfind('/');
-+	bool named = slash != std::string::npos && dir.compare(slash + 1, std::string::npos, "peach") == 0;
-+	if (named && noIni.empty() && dir.substr(0, slash) == "/vendor/firmware") {
-+		search = "/vendor/firmware";  // .../peach/bdwlan.elf and wlan/qca_cld/... found as-is
-+	} else {
-+		// own tree, read-only bind mounts: /tmp/yj-fw/peach (board files),
-+		// /tmp/yj-fw/wlan (the vendor one, links to persist included) and, over
-+		// it, wlan/qca_cld/<variant> from /vendor/etc/wifi when persist lacks it
-+		search = "/tmp/yj-fw";
-+		mkdirs(search + "/peach");
-+		if (!bind_ro(dir, search + "/peach"))
-+			return;
-+		if (is_dir("/vendor/firmware/wlan")) {
-+			mkdirs(search + "/wlan");
-+			bind_ro("/vendor/firmware/wlan", search + "/wlan");
++	bool board = !dir.empty() && dir != "/vendor/firmware_mnt/image/peach" && bind_ro(dir, search + "/peach");
++	for (const std::string& m : modules) {
++		std::string variant = m.compare(0, 9, "qca_cld3_") == 0 ? m.substr(9) : m;
++		std::string to = search + "/wlan/qca_cld/" + variant;
++		if (!is_dir(to)) {
++			LOGINFO("yjwifi: pilote %s : pas de dossier prévu dans %s\n", variant.c_str(), search.c_str());
++			continue;
 +		}
-+		for (const std::string& v : noIni) {
-+			std::string to = search + "/wlan/qca_cld/" + v;
-+			if (!is_dir(to))
-+				mkdirs(to);
-+			bind_ro("/vendor/etc/wifi/" + v, to);
++		// what Android gives the driver: everything in its vendor folder (links to persist)
++		std::string from = "/vendor/firmware/wlan/qca_cld/" + variant;
++		std::vector<std::string> names;
++		if (DIR* d = opendir(at(from).c_str())) {
++			while (struct dirent* e = readdir(d))
++				if (e->d_name[0] != '.' && strchr(e->d_name, '/') == NULL && names.size() < 16)
++					names.push_back(e->d_name);
++			closedir(d);
++		}
++		if (std::find(names.begin(), names.end(), "WCNSS_qcom_cfg.ini") == names.end())
++			names.push_back("WCNSS_qcom_cfg.ini");
++		std::sort(names.begin(), names.end());
++		for (const std::string& n : names) {
++			size_t size = 0;
++			int err = 0;
++			std::string origin = from + "/" + n;
++			bool ok = copy_small(origin, to + "/" + n, size, err);
++			if (!ok && n == "WCNSS_qcom_cfg.ini") {
++				// missing from persist: the original of the maker
++				int err2 = 0;
++				origin = "/vendor/etc/wifi/" + variant + "/" + n;
++				ok = copy_small(origin, to + "/" + n, size, err2);
++				if (!ok)
++					origin = from + "/" + n;
++			}
++			char real[512];
++			ssize_t rl = readlink(at(origin).c_str(), real, sizeof(real) - 1);
++			std::string shown = rl > 0 ? std::string(real, (size_t)rl) : origin;
++			if (!kRoot.empty() && shown.compare(0, kRoot.size(), kRoot) == 0)
++				shown.erase(0, kRoot.size());
++			if (ok)
++				LOGINFO("yjwifi: pilote %s : %s copié (%zu octets, depuis %s)\n", variant.c_str(), n.c_str(), size, shown.c_str());
++			else
++				LOGINFO("yjwifi: pilote %s : %s non copié (%s : %s)\n", variant.c_str(), n.c_str(), shown.c_str(), strerror(err));
 +		}
 +	}
 +	bool ok = sysfs_write(at(kParam).c_str(), search.c_str());
 +	bool seen = access(at(search + "/peach/bdwlan.elf").c_str(), F_OK) == 0 ||
 +		access(at(search + "/peach/bdwlan.bin").c_str(), F_OK) == 0;
-+	LOGINFO("yjwifi: dossier de recherche du noyau %s %s (%s), fichiers %s\n", kParam,
-+		ok ? "réglé sur" : "impossible à régler sur", search.c_str(), seen ? "visibles" : "non visibles");
++	LOGINFO("yjwifi: dossier de recherche du noyau %s %s (%s), fichiers de calibrage %s\n", kParam,
++		ok ? "réglé sur" : "impossible à régler sur", search.c_str(),
++		seen ? "visibles" : board ? "non visibles" : "laissés dans /lib/firmware");
 +}
 +
 +// Names of every network interface, for the journal when wlan0 does not come.
@@ -36616,9 +36953,9 @@ index 0000000..bbc0620
 +		// the kernel only looks in /lib/firmware, which leads to
 +		// /vendor/firmware_mnt/image (v15 journal: BDF not found)
 +		std::string boardDir = cnss ? board_files_dir() : std::string();
-+		if (!boardDir.empty() && boardDir != "/vendor/firmware_mnt/image/peach")
++		if (cnss)
 +			show_board_files(boardDir, modules);
-+		else if (cnss && boardDir.empty())
++		if (cnss && boardDir.empty())
 +			gui_print_color("warning", "Wi-Fi : fichiers de calibrage de la puce introuvables (journal).\n");
 +		// 2) « file system ready »: lets the chip load its firmware and calibrate.
 +		// Written by TWRP itself: SELinux refuses this file to init.
