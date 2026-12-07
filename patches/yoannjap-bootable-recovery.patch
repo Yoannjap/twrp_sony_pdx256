@@ -12751,10 +12751,10 @@ index 99eeef6..69886d9 100755
  </recovery>
 diff --git a/gui/theme/portrait_hdpi/help.xml b/gui/theme/portrait_hdpi/help.xml
 new file mode 100644
-index 0000000..c761b73
+index 0000000..37cb0aa
 --- /dev/null
 +++ b/gui/theme/portrait_hdpi/help.xml
-@@ -0,0 +1,1265 @@
+@@ -0,0 +1,1274 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- Aide de TWRP yoannjap : appui long sur un élément. Clé = identifiant du libellé.
 +     Une clé peut en regrouper plusieurs (séparées par des virgules).
@@ -13703,6 +13703,15 @@ index 0000000..c761b73
 +Rien n'est modifié sur le téléphone : seule la carte microSD est écrite.
 +
 +Si l'opération est interrompue (batterie, carte retirée), recommencez simplement : la sauvegarde se répare d'elle-même en comparant octet par octet ce qui est déjà sur la carte.
++
++SANS CARTE MICROSD (Wi-Fi connecté, kDrive préparé) : la sauvegarde part directement sur kDrive, dans le dossier qui reflète le dossier TWRP de la carte.
++• Seul ce qui a changé est envoyé : les paquets de données nouveaux, et les images de partitions dont les empreintes ont changé (envoyées en entier).
++• Préparation dans la mémoire interne (dossier caché, effacé à la fin) : quelques paquets de 64 Mo à la fois, et une image de partition le temps de l'envoyer (jusqu'à la taille de super, environ 15 Go, la première fois avec le système).
++• Coupure du réseau ou annulation : la sauvegarde de kDrive reste celle d'avant, utilisable ; relancer simplement.
++• Restaurer : d'abord la rapatrier sur une carte (votre appli de synchro le fait toute seule ; sinon Wi-Fi et kDrive > Rapatrier).
++
++Avantages : une sauvegarde même sans carte. Inconvénients : lent (vitesse du Wi-Fi), et les paquets à moitié vides ne sont pas regroupés (place un peu plus grande sur kDrive, rattrapée à la prochaine sauvegarde sur carte).
++Mon conseil : à garder pour le dépannage ; avec l'appli de synchro, laissez-la finir de recopier kDrive sur la carte avant toute nouvelle sauvegarde sur carte.
 +</item>
 +
 +<item key="yj_unique_restore_btn,yj_unique_confirm_restore,yj_unique_swipe_restore,yj_unique_restore_warn">
@@ -58189,10 +58198,10 @@ index 0000000..b925ffa
 +#endif
 diff --git a/yjunique.cpp b/yjunique.cpp
 new file mode 100644
-index 0000000..642c55e
+index 0000000..cf423d7
 --- /dev/null
 +++ b/yjunique.cpp
-@@ -0,0 +1,4044 @@
+@@ -0,0 +1,4553 @@
 +/*
 +	yoannjap: single backup kept up to date ("sauvegarde unique").
 +
@@ -58245,7 +58254,10 @@ index 0000000..642c55e
 +#include <algorithm>
 +#include <atomic>
 +#include <cmath>
++#include <condition_variable>
 +#include <map>
++#include <mutex>
++#include <thread>
 +#include <unordered_map>
 +#include <set>
 +#include <string>
@@ -58658,9 +58670,26 @@ index 0000000..642c55e
 +// (TWRP-depuis-kDrive, same layout); a backup always goes to TWRP.
 +static bool g_from_kdrive = false;
 +
++// v23: with no microSD card, a backup is prepared in /data and sent to kDrive
++// (see « kDrive, no card » below)
++static bool g_kd = false;
++
++static std::string kd_stage()
++{
++	return std::string(kDataRoot) + "/local/tmp/yj-kdrive-envoi";  // encrypted, never shown by Android
++}
++
 +static std::string twrp_folder()
 +{
++	if (g_kd)
++		return kd_stage() + "/TWRP";
 +	return std::string(kSd) + (g_from_kdrive ? "/TWRP-depuis-kDrive" : "/TWRP");
++}
++
++// where the backup goes, for the messages
++static const char* dest_text()
++{
++	return g_kd ? "envoyés vers kDrive" : "écrits sur la carte";
 +}
 +
 +static std::string partitions_folder()
@@ -58713,6 +58742,8 @@ index 0000000..642c55e
 +
 +static bool sd_ready()
 +{
++	if (g_kd)
++		return true;
 +	if (!PartitionManager.Mount_By_Path(kSd, false)) {
 +		gui_print_color("error", "Carte microSD introuvable : la sauvegarde unique y est rangée.\n");
 +		return false;
@@ -58724,7 +58755,7 @@ index 0000000..642c55e
 +static bool sd_is_fat32()
 +{
 +	struct statfs sf;
-+	return statfs(kSd, &sf) == 0 && sf.f_type == 0x4d44;
++	return !g_kd && statfs(kSd, &sf) == 0 && sf.f_type == 0x4d44;
 +}
 +
 +static bool derive_key(const std::string& password, const std::vector<unsigned char>& salt, int iterations,
@@ -58761,6 +58792,298 @@ index 0000000..642c55e
 +	} else {
 +		unlink(path.c_str());
 +	}
++}
++
++// ------------------------------------------------- kDrive, no card (v23)
++//
++// The TWRP folder of the card is replaced by /data/local/tmp/yj-kdrive-envoi/TWRP. The
++// small files of the Sauvegarde unique (index, block sums, notes) are copied
++// there from kDrive; the packs and images stand there as empty files of the
++// right size (sparse: no room taken), so the backup runs as it does on the
++// card. What it writes goes to kDrive (full packs at once by a second thread,
++// images one by one, the rest at the end with the index last) and is emptied
++// again; what it deletes goes to the trash of kDrive. Nothing is read back from
++// a pack or an image here (no packing of half-empty packs; images compared by
++// their block sums, then sent whole). The folder is removed at the end.
++
++struct KdState {
++	uint64_t size;
++	int64_t mtime;
++};
++static std::map<std::string, KdState> g_kdKnown;  // path relative to TWRP -> as it is on kDrive
++static std::mutex g_kdMu;
++static std::condition_variable g_kdCv;
++static std::vector<std::string> g_kdQueue;  // full packs waiting to be sent
++static size_t g_kdInFlight = 0;
++static bool g_kdStop = false, g_kdFailed = false, g_kdSent = false, g_kdShared = false;
++static std::thread g_kdThread;
++
++static std::string kd_root()
++{
++	return kd_stage() + "/TWRP";
++}
++
++static std::string kd_rel(const std::string& path)
++{
++	std::string root = kd_root() + "/";
++	return path.compare(0, root.size(), root) == 0 ? path.substr(root.size()) : std::string();
++}
++
++static bool ends_with(const std::string& s, const char* tail)
++{
++	size_t n = strlen(tail);
++	return s.size() > n && s.compare(s.size() - n, n, tail) == 0;
++}
++
++// packs and images: emptied once sent
++static bool kd_big(const std::string& rel)
++{
++	return ends_with(rel, ".pak") || ends_with(rel, ".img") || ends_with(rel, ".emmc.win");
++}
++
++static void kd_hollow(const std::string& path)
++{
++	struct stat st;
++	if (stat(path.c_str(), &st) == 0 && truncate(path.c_str(), 0) == 0 && truncate(path.c_str(), st.st_size) != 0)
++		LOGINFO("yjunique: %s non remis à sa taille\n", path.c_str());
++}
++
++static void kd_note_locked(const std::string& rel)
++{
++	struct stat st;
++	if (stat((kd_root() + "/" + rel).c_str(), &st) == 0)
++		g_kdKnown[rel] = KdState{ (uint64_t)st.st_size, (int64_t)st.st_mtim.tv_sec * 1000000000LL + st.st_mtim.tv_nsec };
++}
++
++static bool kd_send(const std::vector<std::string>& rels, void (*progress)(double) = NULL)
++{
++	{
++		std::lock_guard<std::mutex> lock(g_kdMu);
++		if (g_kdFailed)
++			return false;
++	}
++	bool ok = rels.empty() || yj_kd_put(kd_root(), rels, progress);
++	std::lock_guard<std::mutex> lock(g_kdMu);
++	if (!ok) {
++		g_kdFailed = true;
++		g_cancel = true;  // nothing more can reach kDrive: the run stops, the previous backup stays whole
++		return false;
++	}
++	g_kdSent = g_kdSent || !rels.empty();
++	for (const std::string& r : rels) {
++		if (kd_big(r))
++			kd_hollow(kd_root() + "/" + r);
++		kd_note_locked(r);
++	}
++	return true;
++}
++
++static bool kd_remove(const std::vector<std::string>& rels)
++{
++	if (rels.empty())
++		return true;
++	bool ok = yj_kd_remove(rels);
++	std::lock_guard<std::mutex> lock(g_kdMu);
++	if (ok)
++		for (const std::string& r : rels)
++			g_kdKnown.erase(r);
++	return ok;
++}
++
++static void kd_worker()
++{
++	std::unique_lock<std::mutex> lock(g_kdMu);
++	while (true) {
++		g_kdCv.wait(lock, [] { return g_kdStop || !g_kdQueue.empty(); });
++		if (g_kdQueue.empty())
++			break;
++		std::vector<std::string> batch;
++		batch.swap(g_kdQueue);
++		g_kdInFlight = batch.size();
++		lock.unlock();
++		kd_send(batch);
++		lock.lock();
++		g_kdInFlight = 0;
++		g_kdCv.notify_all();
++	}
++}
++
++// A full pack: sent by the second thread while the backup goes on; at most
++// four packs (256 Mo) wait in /data.
++static void kd_queue(const std::string& path)
++{
++	std::string rel = kd_rel(path);
++	if (rel.empty())
++		return;
++	std::unique_lock<std::mutex> lock(g_kdMu);
++	if (g_kdFailed)
++		return;
++	g_kdQueue.push_back(rel);
++	g_kdCv.notify_all();
++	g_kdCv.wait(lock, [] { return g_kdFailed || g_kdQueue.size() + g_kdInFlight < 4; });
++}
++
++static void kd_drain()
++{
++	std::unique_lock<std::mutex> lock(g_kdMu);
++	g_kdCv.wait(lock, [] { return g_kdQueue.empty() && g_kdInFlight == 0; });
++}
++
++static void kd_scan(const std::string& rel, std::vector<std::string>& found)
++{
++	std::string dir = kd_root() + (rel.empty() ? "" : "/" + rel);
++	DIR* d = opendir(dir.c_str());
++	if (!d)
++		return;
++	struct dirent* e;
++	while ((e = readdir(d)) != NULL) {
++		if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
++			continue;
++		std::string r = rel.empty() ? std::string(e->d_name) : rel + "/" + e->d_name;
++		struct stat st;
++		if (lstat((kd_root() + "/" + r).c_str(), &st) != 0)
++			continue;
++		if (S_ISDIR(st.st_mode))
++			kd_scan(r, found);
++		else if (S_ISREG(st.st_mode))
++			found.push_back(r);
++	}
++	closedir(d);
++}
++
++// Everything written and not yet sent goes, the index and notes last, then
++// what was deleted is moved to the trash of kDrive.
++static bool kd_mirror()
++{
++	kd_drain();
++	std::vector<std::string> all, first, last, gone;
++	kd_scan("", all);
++	{
++		std::lock_guard<std::mutex> lock(g_kdMu);
++		if (g_kdFailed)
++			return false;
++		for (const std::string& r : all) {
++			struct stat st;
++			if (stat((kd_root() + "/" + r).c_str(), &st) != 0)
++				continue;
++			auto it = g_kdKnown.find(r);
++			int64_t m = (int64_t)st.st_mtim.tv_sec * 1000000000LL + st.st_mtim.tv_nsec;
++			if (it != g_kdKnown.end() && it->second.size == (uint64_t)st.st_size && it->second.mtime == m)
++				continue;
++			std::string name = r.substr(r.find_last_of('/') + 1);
++			bool meta = name == "donnees.entete" || name.compare(0, 14, "donnees.index.") == 0 ||
++				name == "sauvegarde_unique.info" || name == "retour.info";
++			(meta ? last : first).push_back(r);
++		}
++		std::set<std::string> here(all.begin(), all.end());
++		for (const auto& k : g_kdKnown)
++			if (!here.count(k.first))
++				gone.push_back(k.first);
++	}
++	size_t n = first.size() + last.size();
++	if (n)
++		gui_print("kDrive : envoi de %zu fichier%s…\n", n, n > 1 ? "s" : "");
++	bool ok = kd_send(first) && kd_send(last);
++	if (ok && !gone.empty()) {
++		gui_print("kDrive : %zu fichier%s devenu%s inutile%s mis à la corbeille de kDrive.\n", gone.size(),
++			gone.size() > 1 ? "s" : "", gone.size() > 1 ? "s" : "", gone.size() > 1 ? "s" : "");
++		ok = kd_remove(gone);
++	}
++	return ok;
++}
++
++static bool data_ready();
++
++// The TWRP folder of kDrive, as far as the Sauvegarde unique goes, set up in /data.
++static bool kd_begin(const std::string& partsRel)
++{
++	gui_print_color("highlight", "Pas de carte microSD : la Sauvegarde unique part directement sur kDrive.\n");
++	if (!data_ready())
++		return false;
++	bool shared = false;
++	if (!yj_kd_open(shared))
++		return false;
++	{
++		std::lock_guard<std::mutex> lock(g_kdMu);
++		g_kdKnown.clear();
++		g_kdQueue.clear();
++		g_kdInFlight = 0;
++		g_kdStop = g_kdFailed = g_kdSent = false;
++		g_kdShared = shared;
++	}
++	remove_tree(kd_stage());  // left by a run cut short
++	g_kd = true;
++	std::string root = kd_root();
++	if (!mkdirs(root + "/UNIQUE") || !mkdirs(root + "/" + partsRel)) {
++		gui_print_color("error", "Dossier de préparation impossible à créer dans /data.\n");
++		return false;
++	}
++	gui_print("kDrive : lecture de l'index et des empreintes de la sauvegarde…\n");
++	meter_detail("Lecture de la sauvegarde sur kDrive");
++	int a = yj_kd_fetch("UNIQUE", root + "/UNIQUE", { "/paquets/**", "*.img" });
++	int b = a == 0 || a == 3 ? yj_kd_fetch(partsRel, root + "/" + partsRel, { "*.emmc.win" }) : a;
++	if ((a != 0 && a != 3) || (b != 0 && b != 3)) {
++		gui_print_color("error", "kDrive ne répond pas (code %d) : rien n'a été envoyé.\n", a != 0 && a != 3 ? a : b);
++		return false;
++	}
++	uint64_t count = 0, bytes = 0;
++	for (const std::string& rel : { std::string("UNIQUE"), partsRel }) {
++		std::vector<std::pair<std::string, uint64_t>> list;
++		int rc = yj_kd_list(rel, list);
++		if (rc != 0 && rc != 3) {
++			gui_print_color("error", "kDrive ne répond pas (code %d) : rien n'a été envoyé.\n", rc);
++			return false;
++		}
++		for (const auto& f : list) {
++			std::string r = rel + "/" + f.first;
++			if (!kd_big(r))
++				continue;
++			std::string path = root + "/" + r;
++			mkdirs(path.substr(0, path.find_last_of('/')));
++			int fd = open(path.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
++			if (fd < 0 || ftruncate(fd, (off_t)f.second) != 0) {
++				if (fd >= 0)
++					close(fd);
++				gui_print_color("error", "Préparation impossible dans /data : %s\n", strerror(errno));
++				return false;
++			}
++			close(fd);
++			count++;
++			bytes += f.second;
++		}
++	}
++	std::vector<std::string> all;
++	kd_scan("", all);
++	{
++		std::lock_guard<std::mutex> lock(g_kdMu);
++		for (const std::string& r : all)
++			kd_note_locked(r);
++	}
++	if (count)
++		gui_print("kDrive : sauvegarde trouvée, %llu paquets et images (%s).\n", (unsigned long long)count,
++			human(bytes).c_str());
++	else
++		gui_print("kDrive : pas encore de Sauvegarde unique, elle y sera créée.\n");
++	g_kdThread = std::thread(kd_worker);
++	return true;
++}
++
++// The end of a run sent to kDrive (whatever happened): the second thread
++// stopped, the access closed, the folder of /data removed.
++static void kd_close()
++{
++	{
++		std::lock_guard<std::mutex> lock(g_kdMu);
++		g_kdStop = true;
++		g_kdCv.notify_all();
++	}
++	if (g_kdThread.joinable())
++		g_kdThread.join();
++	// the encrypted copy is otherwise made from the card each night: say what is on kDrive
++	yj_kd_close(g_kdSent && !g_kdShared ? "Sauvegarde unique envoyée depuis TWRP, sans carte, le " + now_text() +
++		" : la rapatrier sur la carte avant la prochaine copie de nuit, qui la remplacerait.\n" : "");
++	remove_tree(kd_stage());
++	g_kd = false;
 +}
 +
 +// ------------------------------------------------------- partition images
@@ -59048,7 +59371,7 @@ index 0000000..642c55e
 +		TWPartition* p = PartitionManager.Find_Partition_By_Path(list[i]);
 +		struct stat st;
 +		if (p && stat((folder + "/" + p->Get_Backup_Name() + ".emmc.win").c_str(), &st) == 0)
-+			total += (uint64_t)st.st_blocks * 512;
++			total += g_kd ? (uint64_t)st.st_size : (uint64_t)st.st_blocks * 512;  // kDrive: placeholders, sparse
 +	}
 +	return total;
 +}
@@ -59079,9 +59402,145 @@ index 0000000..642c55e
 +	return total;
 +}
 +
++// v23, kDrive with no card: the image is compared with its block sums (read
++// only); when it changed, it is written whole in /data, sent, then emptied.
++// kDrive holds the ".encours" marker while the image is being replaced, as
++// the card does.
++static uint64_t g_kdUpSize = 0, g_kdUpDone = 0;
++
++static void kd_upload_progress(double fraction)
++{
++	uint64_t now = (uint64_t)(fraction * (double)g_kdUpSize);
++	if (now > g_kdUpDone && now <= g_kdUpSize) {
++		meter_advance(now - g_kdUpDone);
++		g_kdUpDone = now;
++	}
++}
++
++static bool kd_backup_image(const std::string& device, const std::string& file, const std::string& label,
++	uint64_t& written_out)
++{
++	std::string name = file.substr(file.find_last_of('/') + 1);
++	std::string sumsFile = file + ".yjsums", pending = file + ".encours", rel = kd_rel(file);
++	written_out = 0;
++	gui_print("Partition %s…\n", label.c_str());
++	int src = open(device.c_str(), O_RDONLY | O_CLOEXEC);
++	if (src < 0) {
++		gui_print_color("error", "  Lecture impossible : %s\n", strerror(errno));
++		return false;
++	}
++	uint64_t size = block_size_of(src);
++	std::vector<std::string> known, sums;
++	bool trusted = access(pending.c_str(), F_OK) != 0 && load_sums(sumsFile, size, known);
++	struct stat st;
++	bool there = stat(file.c_str(), &st) == 0 && (uint64_t)st.st_size == size;
++	std::vector<unsigned char> buf(kImageBlock);
++	bool ok = true;
++	for (uint64_t off = 0; ok && off < size; off += kImageBlock) {
++		if (cancelled()) {
++			ok = false;
++			break;
++		}
++		size_t n = (size_t)std::min<uint64_t>(kImageBlock, size - off);
++		if (!read_at(src, buf.data(), n, off)) {
++			gui_print_color("error", "Lecture impossible à %llu Mo (%s).\n", (unsigned long long)(off >> 20),
++				strerror(errno));
++			ok = false;
++			break;
++		}
++		unsigned char digest[SHA256_DIGEST_LENGTH];
++		SHA256(buf.data(), n, digest);
++		sums.push_back(hex(digest, sizeof(digest)));
++		g_meter.detail = "Partition " + label + " (comparaison) : " + human(off + n) + " / " + human(size);
++		meter_advance(n);
++	}
++	if (!ok) {
++		close(src);
++		return false;
++	}
++	if (trusted && there && sums == known) {
++		close(src);
++		gui_print("  %s, inchangée : rien à envoyer.\n", human(size).c_str());
++		return true;
++	}
++	struct statvfs vs;
++	if (statvfs(kd_stage().c_str(), &vs) == 0 && (uint64_t)vs.f_bavail * vs.f_frsize < size + (512ULL << 20)) {
++		gui_print_color("error", "  Place insuffisante dans la mémoire interne pour préparer l'image (%s) : "
++			"partition non envoyée.\n", human(size).c_str());
++		close(src);
++		return false;
++	}
++	meter_add_total(2 * size);  // written in /data, then sent
++	if (!write_text_file(pending, "en cours\n") || !kd_send({ kd_rel(pending) })) {
++		gui_print_color("error", "  kDrive ne répond pas.\n");
++		close(src);
++		return false;
++	}
++	int dst = open(file.c_str(), O_RDWR | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
++	if (dst < 0 || ftruncate(dst, (off_t)size) != 0) {
++		gui_print_color("error", "  Fichier impossible à préparer : %s\n", strerror(errno));
++		if (dst >= 0)
++			close(dst);
++		close(src);
++		return false;
++	}
++	SHA256_CTX whole;
++	SHA256_Init(&whole);
++	uint64_t written = 0;
++	// compared with an empty file: the blocks of zeros stay holes and take no room
++	bool part_ok = delta_copy(src, dst, size, NULL, sums, written, &whole, "Partition " + label, true);
++	part_ok = (fsync(dst) == 0) && part_ok;
++	close(src);
++	close(dst);
++	unsigned char digest[SHA256_DIGEST_LENGTH];
++	SHA256_Final(digest, &whole);
++	part_ok = part_ok && save_sums(sumsFile, size, sums) &&
++		write_text_file(file + ".sha2", hex(digest, sizeof(digest)) + "  " + name + "\n");
++	if (part_ok) {
++		g_kdUpSize = size;
++		g_kdUpDone = 0;
++		meter_detail("Partition " + label + " : envoi vers kDrive (" + human(size) + ")");
++		part_ok = kd_send({ rel }, kd_upload_progress);
++		meter_advance(size - std::min(size, g_kdUpDone));
++		part_ok = part_ok && kd_send({ kd_rel(sumsFile), kd_rel(file + ".sha2") });
++	}
++	if (!part_ok) {
++		// what kDrive holds stays as it was, with its ".encours" marker: the image
++		// is sent whole next time; here, the file goes back to an empty one
++		uint64_t old = 0;
++		{
++			std::lock_guard<std::mutex> lock(g_kdMu);
++			auto it = g_kdKnown.find(rel);
++			old = it == g_kdKnown.end() ? 0 : it->second.size;
++			if (it != g_kdKnown.end()) {
++				if (truncate(file.c_str(), 0) == 0 && truncate(file.c_str(), (off_t)old) == 0)
++					kd_note_locked(rel);
++			} else {
++				unlink(file.c_str());
++			}
++		}
++		bool failed;
++		{
++			std::lock_guard<std::mutex> lock(g_kdMu);
++			failed = g_kdFailed;
++		}
++		gui_print_color(failed ? "error" : "warning", "  %s : cette image sera envoyée en entier à la prochaine "
++			"sauvegarde ; d'ici là, sa restauration est refusée.\n", failed || !cancelled() ? "Envoi vers kDrive "
++			"interrompu" : "Annulée en cours");
++		return false;
++	}
++	unlink(pending.c_str());
++	kd_remove({ kd_rel(pending) });
++	written_out = size;
++	gui_print("  %s envoyés vers kDrive.\n", human(size).c_str());
++	return true;
++}
++
 +static bool backup_image(const std::string& device, const std::string& file, const std::string& label,
 +	uint64_t& written_out)
 +{
++	if (g_kd)
++		return kd_backup_image(device, file, label, written_out);
 +	std::string name = file.substr(file.find_last_of('/') + 1);
 +	std::string sumsFile = file + ".yjsums", pending = file + ".encours";
 +	written_out = 0;
@@ -59233,6 +59692,8 @@ index 0000000..642c55e
 +	std::string old;
 +	read_text_file(dir + "/retour.info", old);
 +	write_text_file(dir + "/retour.info", "complet=0\n");
++	if (g_kd)
++		kd_send({ kd_rel(dir + "/retour.info") });  // kDrive knows first that the set is being replaced
 +	gui_print("Retour en arrière : partition super et %zu partitions du slot %s…\n", names.size(), slot.c_str());
 +	bool ok = true;
 +	uint64_t written = 0;
@@ -59303,7 +59764,7 @@ index 0000000..642c55e
 +		size_lines(old, "demarrage", card_images_size(folder, kBootParts, sizeof(kBootParts) / sizeof(*kBootParts))) +
 +		size_lines(old, "systeme", card_images_size(folder, kSystemParts, sizeof(kSystemParts) / sizeof(*kSystemParts)));
 +	write_text_file(folder + "/sauvegarde_unique.info", info);
-+	gui_print("Partitions : %s écrits sur la carte.\n", human(written_all).c_str());
++	gui_print("Partitions : %s %s.\n", human(written_all).c_str(), dest_text());
 +	return ok;
 +}
 +
@@ -59650,7 +60111,10 @@ index 0000000..642c55e
 +// and the new index replaces the old one only once everything is written.
 +// Nothing here needs a loop device, a mount or a SELinux relabel on the card.
 +
-+static const uint64_t kPackTarget = 64ULL * 1024 * 1024;
++#ifndef YJ_PACK_TARGET
++#define YJ_PACK_TARGET (64ULL * 1024 * 1024)  // smaller on the PC bench
++#endif
++static const uint64_t kPackTarget = YJ_PACK_TARGET;
 +static const char* kIndexMagic = "YJINDEX1";
 +static const size_t kSegment = 4 * 1024 * 1024;
 +
@@ -59779,6 +60243,8 @@ index 0000000..642c55e
 +			return false;
 +		close(s.curFd);
 +		s.curFd = -1;
++		if (g_kd)
++			kd_queue(pack_path(s, s.curPack));  // full: on its way to kDrive
 +	}
 +	if (s.curFd < 0) {
 +		s.curPack = (s.packSize.empty() ? 0 : s.packSize.rbegin()->first) + 1;
@@ -60174,6 +60640,7 @@ index 0000000..642c55e
 +	static const std::set<std::string> fixed = {
 +		"cache", "per_boot", "vendor/dumpsys", "misc/apexdata/com.android.art", "extm", "gsi",
 +		"adb/ksu/modules.img", "system/users/0/package-restrictions.xml", "system/storage.xml", "lost+found",
++		"local/tmp/yj-kdrive-envoi",  // v23: a backup on its way to kDrive
 +	};
 +	if (fixed.count(rel))
 +		return true;
@@ -60409,7 +60876,7 @@ index 0000000..642c55e
 +	uint64_t moving_bytes = 0;
 +	for (const auto& p : s.packSize) {
 +		uint64_t used = liveBytes.count(p.first) ? liveBytes[p.first] : 0;
-+		if (used != 0 && used * 2 < p.second)
++		if (used != 0 && used * 2 < p.second && !g_kd)
 +			moving_bytes += used;
 +	}
 +	meter_add_total(moving_bytes);
@@ -60417,7 +60884,8 @@ index 0000000..642c55e
 +		uint64_t used = liveBytes.count(p.first) ? liveBytes[p.first] : 0;
 +		if (used == 0) {
 +			obsolete.insert(p.first);
-+		} else if (used * 2 < p.second) {
++		} else if (used * 2 < p.second && !g_kd) {
++			// kDrive: half-empty packs stay as they are (they would have to be read back)
 +			std::vector<std::pair<std::string, Loc>> moving;
 +			for (const auto& i : s.index)
 +				if (i.second.pack == p.first)
@@ -60550,7 +61018,16 @@ index 0000000..642c55e
 +		return false;
 +	}
 +	struct statvfs vs;
-+	if (statvfs(kSd, &vs) == 0) {
++	if (g_kd && statvfs(kd_stage().c_str(), &vs) == 0) {
++		// kDrive: a few packs at a time wait in /data
++		uint64_t room = (uint64_t)vs.f_bavail * vs.f_frsize, need = 6 * kPackTarget + (256ULL << 20);
++		if (need > room) {
++			gui_print_color("error", "Place insuffisante dans la mémoire interne : %s nécessaires, %s libres.\n",
++				human(need).c_str(), human(room).c_str());
++			job_close(job);
++			return false;
++		}
++	} else if (!g_kd && statvfs(kSd, &vs) == 0) {
 +		uint64_t room = (uint64_t)vs.f_bavail * vs.f_frsize;
 +		uint64_t need = job.fresh + job.fresh / 64 + (256ULL << 20);
 +		if (need > room) {
@@ -60649,7 +61126,7 @@ index 0000000..642c55e
 +		change = "−" + human(before - after) + " depuis la précédente";
 +	else
 +		change = "inchangée depuis la précédente";
-+	gui_print("• Taille totale sur la carte : %s (%s)\n", human(after).c_str(), change.c_str());
++	gui_print("• Taille totale %s : %s (%s)\n", g_kd ? "sur kDrive" : "sur la carte", human(after).c_str(), change.c_str());
 +	const BackupReport& r = g_report;
 +	if (!r.have)
 +		return;
@@ -60707,6 +61184,8 @@ index 0000000..642c55e
 +		close(s.curFd);
 +		s.curFd = -1;
 +	}
++	if (g_kd)
++		kd_drain();  // the packs on their way to kDrive have arrived
 +	if (ok && !cancelled()) {
 +		meter_detail("Écriture de l'index de la sauvegarde");
 +		ok = write_index(s, entries, now_text());
@@ -60765,8 +61244,8 @@ index 0000000..642c55e
 +	for (const auto& p : s.packSize)
 +		stored += p.second;
 +	if (ok) {
-+		gui_print("Données : %llu éléments, %s écrits sur la carte (%s au total), %llu erreurs.\n",
-+			(unsigned long long)st.entries, human(s.written).c_str(), human(stored).c_str(),
++		gui_print("Données : %llu éléments, %s %s (%s au total), %llu erreurs.\n",
++			(unsigned long long)st.entries, human(s.written).c_str(), dest_text(), human(stored).c_str(),
 +			(unsigned long long)st.errors);
 +		if (job.keptMedia)
 +			gui_print("Stockage interne : partie précédente de la sauvegarde gardée telle quelle.\n");
@@ -61422,6 +61901,12 @@ index 0000000..642c55e
 +			note += std::string(note.empty() ? "" : " ") + "Retour en arrière préparé.";
 +		}
 +	}
++	if (!PartitionManager.Mount_By_Path(kSd, false)) {
++		// v23
++		note = "Pas de carte microSD : « Mettre à jour » enverra la sauvegarde directement sur kDrive (Wi-Fi "
++			"connecté). Pour restaurer : la rapatrier d'abord sur une carte.";
++		warn = 1;
++	}
 +	DataManager::SetValue("tw_yj_unique_rollback", rollback);
 +	DataManager::SetValue("tw_yj_unique_rb_target", build_from_info(rinfo).text() + ", sauvegarde du " +
 +		value_of(rinfo, "date"));
@@ -62043,7 +62528,7 @@ index 0000000..642c55e
 +
 +enum Mode { kBackup, kRestore, kVerify, kRollback };
 +
-+static int run(Mode mode)
++static int run_inner(Mode mode)
 +{
 +	const bool backup = mode == kBackup, verify = mode == kVerify;
 +	bool boot = DataManager::GetIntValue("tw_yj_u_boot") != 0;
@@ -62097,6 +62582,15 @@ index 0000000..642c55e
 +		g_cancel = false;
 +		yj_unique_info();
 +		return rc;
++	}
++	// v23: no microSD card: a backup goes straight to kDrive
++	if (backup && !PartitionManager.Mount_By_Path(kSd, false) &&
++			!kd_begin(partitions_folder().substr(twrp_folder().size() + 1))) {
++		forget_passwords(password, confirm);
++		gui_print_color("error", "Rien n'a été modifié.\n");
++		meter_detail("Arrêté : rien n'a été modifié");
++		meter_no_eta();
++		return 1;
 +	}
 +	if (!sd_ready() || (data && !data_precheck(password, confirm, backup, !verify))) {
 +		forget_passwords(password, confirm);
@@ -62163,7 +62657,21 @@ index 0000000..642c55e
 +	job_close(bjob);
 +	job_close(rjob);
 +	sync();
-+	if (cancelled()) {
++	bool kdFailed = false;
++	if (g_kd) {
++		meter_detail("Fin de l'envoi vers kDrive");
++		if (!kd_mirror()) {
++			kdFailed = true;
++			partsOk = false;
++			gui_print_color("error", "kDrive : envoi interrompu (réseau ?). La sauvegarde de kDrive reste utilisable "
++				"telle qu'elle était ; relancer la mise à jour.\n");
++		} else if (!cancelled() && partsOk && dataOk) {
++			gui_print_color("highlight", "kDrive : sauvegarde à jour.%s\n", g_kdShared ? " L'appli de synchro la "
++				"recopiera sur la carte quand elle sera de retour." : " À rapatrier sur une carte avant toute "
++				"restauration.");
++		}
++	}
++	if (cancelled() && !kdFailed) {
 +		gui_print_color("warning", verify ? "Vérification annulée.\n" : "Sauvegarde annulée.\n");
 +		meter_detail(verify ? "Vérification annulée" : "Sauvegarde annulée");
 +		meter_no_eta();
@@ -62189,6 +62697,16 @@ index 0000000..642c55e
 +	g_cancel = false;
 +	yj_unique_info();
 +	return partsOk && dataOk ? 0 : 1;
++}
++
++static int run(Mode mode)
++{
++	int rc = run_inner(mode);
++	if (g_kd) {
++		kd_close();
++		yj_unique_info();  // the page shows the card again
++	}
++	return rc;
 +}
 +
 +void yj_unique_cancel()
@@ -62306,10 +62824,10 @@ index 0000000..4c4ded3
 +#endif
 diff --git a/yjwifi.cpp b/yjwifi.cpp
 new file mode 100644
-index 0000000..596f131
+index 0000000..c870521
 --- /dev/null
 +++ b/yjwifi.cpp
-@@ -0,0 +1,2448 @@
+@@ -0,0 +1,2727 @@
 +/*
 +	yoannjap: Wi-Fi and kDrive in TWRP for the Xperia 1 VII (pdx256).
 +
@@ -62367,6 +62885,7 @@ index 0000000..596f131
 +#include <sys/wait.h>
 +#include <sys/xattr.h>
 +#include <ftw.h>
++#include <zlib.h>
 +
 +#include <algorithm>
 +#include <atomic>
@@ -62439,6 +62958,11 @@ index 0000000..596f131
 +static std::atomic<bool> g_renew(false);
 +static std::atomic<int> g_child(-1);
 +static std::atomic<bool> g_cancel(false);
++// v23: transfers of the Sauvegarde unique sent to kDrive: rclone's progress is not
++// shown as its own (the backup has its meter), only passed to g_kdProgress
++static std::atomic<bool> g_quietStats(false);
++static void (*g_kdProgress)(double) = NULL;
++static std::mutex g_rcloneMu;
 +
 +// ------------------------------------------------------------------ helpers
 +
@@ -63257,6 +63781,52 @@ index 0000000..596f131
 +	return n ? n : 24;
 +}
 +
++// v23: some boxes offer an address and then never confirm it (journal of 07/12,
++// SFR box: four offers, no ACK reached the phone). Before using such an offer,
++// TWRP asks on the network whether anyone answers for that address (ARP probe,
++// sender 0.0.0.0, as RFC 5227); silence twice means the address is free.
++static bool arp_free(uint32_t ip, const unsigned char mac[6])
++{
++	if (!kRoot.empty())
++		return true;  // PC bench: no wlan0 to ask on
++	int fd = socket(AF_PACKET, SOCK_DGRAM | SOCK_CLOEXEC, htons(ETH_P_ARP));
++	if (fd < 0) {
++		LOGINFO("yjwifi: ARP, socket : %s\n", strerror(errno));
++		return false;
++	}
++	unsigned char req[28] = { 0, 1, 8, 0, 6, 4, 0, 1 };  // Ethernet, IPv4, request
++	memcpy(req + 8, mac, 6);
++	memcpy(req + 24, &ip, 4);                           // sender IP 0.0.0.0, target IP: the offer
++	struct sockaddr_ll to;
++	memset(&to, 0, sizeof(to));
++	to.sll_family = AF_PACKET;
++	to.sll_protocol = htons(ETH_P_ARP);
++	to.sll_ifindex = if_index();
++	to.sll_halen = 6;
++	memset(to.sll_addr, 0xff, 6);
++	bool answered = false, sent = false;
++	for (int round = 0; round < 2 && !answered && !g_cancel; round++) {
++		if (sendto(fd, req, sizeof(req), 0, (struct sockaddr*)&to, sizeof(to)) == (ssize_t)sizeof(req))
++			sent = true;
++		double end = now_s() + 1.5;
++		unsigned char buf[64];
++		while (!answered && now_s() < end) {
++			struct pollfd p = { fd, POLLIN, 0 };
++			if (poll(&p, 1, (int)((end - now_s()) * 1000) + 1) <= 0)
++				break;
++			ssize_t n = recv(fd, buf, sizeof(buf), 0);
++			// an answer, or someone else probing or announcing the same address
++			if (n >= 28 && buf[6] == 0 && (buf[7] == 1 || buf[7] == 2) && memcmp(buf + 8, mac, 6) != 0 &&
++				(memcmp(buf + 14, &ip, 4) == 0 || (buf[7] == 1 && memcmp(buf + 24, &ip, 4) == 0)))
++				answered = true;
++		}
++	}
++	close(fd);
++	if (!sent)
++		LOGINFO("yjwifi: ARP, envoi : %s\n", strerror(errno));
++	return sent && !answered;
++}
++
 +static bool dhcp(Lease& lease, bool renew)
 +{
 +	unsigned char mac[6];
@@ -63269,6 +63839,8 @@ index 0000000..596f131
 +		return false;
 +	unsigned char pkt[548];
 +	bool ok = false;
++	Lease lastOffer;
++	int offers = 0, refusals = 0;
 +	for (int attempt = 0; attempt < 4 && !ok && !g_cancel; attempt++) {
 +		bool raw = kRoot.empty() && attempt >= 2;  // the last two tries go around the kernel's UDP
 +		if (raw && attempt == 2)
@@ -63282,6 +63854,8 @@ index 0000000..596f131
 +			size_t n = dhcp_packet(pkt, 1, xid, mac, 0, 0);
 +			if (dhcp_exchange(fd, pkt, n, xid, mac, offer, 2, 3 + attempt, raw) != 2)
 +				continue;
++			lastOffer = offer;
++			offers++;
 +		}
 +		size_t n = dhcp_packet(pkt, 3, xid, mac, offer.ip, renew ? 0 : offer.server);
 +		Lease ack;
@@ -63291,9 +63865,29 @@ index 0000000..596f131
 +			ok = true;
 +		} else if (t == 6 && renew) {
 +			break;
++		} else if (!renew && offers) {
++			refusals += t == 6;
++			LOGINFO("yjwifi: offre %s du serveur %s sans confirmation (%s)\n", ip_text(offer.ip).c_str(),
++				ip_text(offer.server).c_str(), t == 6 ? "refus" : "pas de réponse");
 +		}
 +	}
 +	close(fd);
++	// never after a refusal (the box said no to that address)
++	if (!ok && !renew && offers >= 2 && refusals == 0 && lastOffer.ip && lastOffer.router && !g_cancel) {
++		if (!lastOffer.mask)
++			lastOffer.mask = htonl(0xffffff00);
++		gui_print("Le routeur propose l'adresse %s sans la confirmer ; vérification qu'elle est libre…\n",
++			ip_text(lastOffer.ip).c_str());
++		if (arp_free(lastOffer.ip, mac)) {
++			lease = lastOffer;
++			lease.seconds = 1800;  // asked again every 15 minutes
++			gui_print("Personne ne l'utilise : TWRP la prend (routeur et serveurs de noms de l'offre).\n");
++			LOGINFO("yjwifi: offre non confirmée utilisée après vérification ARP\n");
++			ok = true;
++		} else {
++			gui_print_color("error", "Un autre appareil répond pour %s : adresse non utilisée.\n", ip_text(lastOffer.ip).c_str());
++		}
++	}
 +	return ok;
 +}
 +
@@ -64440,7 +65034,13 @@ index 0000000..596f131
 +			std::string line = pending.substr(0, nl);
 +			pending.erase(0, nl + 1);
 +			if (line.find("%,") != std::string::npos && line.find(" / ") != std::string::npos) {
-+				progress_line(line, what);
++				if (!g_quietStats) {
++					progress_line(line, what);
++				} else if (g_kdProgress) {
++					size_t pct = line.find("%,"), start = line.rfind(',', pct);
++					if (start != std::string::npos)
++						g_kdProgress(atoi(line.substr(start + 1, pct - start - 1).c_str()) / 100.0);
++				}
 +			} else if (output && line.find(" NOTICE") == std::string::npos && line.find(" ERROR") == std::string::npos) {
 +				collected += line + "\n";
 +			} else if (line.find(" ERROR") != std::string::npos) {
@@ -64646,6 +65246,133 @@ index 0000000..596f131
 +	DataManager::SetValue("tw_yj_p_eta", "Arrêt en cours…");
 +}
 +
++// ------------------------------------------------- Sauvegarde unique, no card
++//
++// v23: with no microSD card, the Sauvegarde unique is prepared in a folder of
++// /data and sent file by file to the kDrive folder that mirrors the card's
++// TWRP folder (paths below are relative to it), with the rclone and the
++// access of the copies above. One rclone at a time.
++
++static bool g_kdOpen = false;
++
++bool yj_kd_open(bool& shared)
++{
++	std::lock_guard<std::mutex> lock(g_rcloneMu);
++	g_cancel = false;
++	g_clockHint = false;
++	if (!kdrive_prepare())
++		return false;
++	g_kdOpen = true;
++	g_quietStats = true;
++	shared = g_shared;
++	LOGINFO("yjwifi: Sauvegarde unique envoyée directement sur kDrive (%s)\n", g_remote.c_str());
++	return true;
++}
++
++static bool safe_rel(const std::string& rel)
++{
++	if (rel.empty() || rel[0] == '/' || rel.find("..") != std::string::npos)
++		return false;
++	for (unsigned char c : rel)
++		if (c < 0x20 || c == 0x7f)
++			return false;
++	return true;
++}
++
++static bool list_file(const std::vector<std::string>& rels, const std::string& path)
++{
++	std::string text;
++	for (const std::string& r : rels) {
++		if (!safe_rel(r))
++			return false;
++		text += r + "\n";
++	}
++	return write_file(path, text, 0600);
++}
++
++int yj_kd_fetch(const std::string& rel, const std::string& dir, const std::vector<std::string>& excludes)
++{
++	std::lock_guard<std::mutex> lock(g_rcloneMu);
++	if (!g_kdOpen || !safe_rel(rel))
++		return -1;
++	std::vector<std::string> a = { "copy", g_remote + rel, at(dir), "--ignore-times" };
++	for (const std::string& e : excludes)
++		a.insert(a.end(), { "--exclude", e });
++	return rclone(a, "Lecture de kDrive", NULL, true);
++}
++
++int yj_kd_list(const std::string& rel, std::vector<std::pair<std::string, uint64_t>>& files)
++{
++	std::lock_guard<std::mutex> lock(g_rcloneMu);
++	files.clear();
++	if (!g_kdOpen || !safe_rel(rel))
++		return -1;
++	std::string out;
++	int rc = rclone({ "lsf", "-R", "--files-only", "--format", "sp", "--separator", "\t", g_remote + rel },
++		"Lecture de kDrive", &out, true);
++	if (rc != 0)
++		return rc;
++	size_t pos = 0;
++	while (pos < out.size()) {
++		size_t nl = out.find('\n', pos);
++		std::string line = out.substr(pos, nl == std::string::npos ? std::string::npos : nl - pos);
++		pos = nl == std::string::npos ? out.size() : nl + 1;
++		size_t tab = line.rfind('\t');
++		if (tab == std::string::npos || tab == 0)
++			continue;
++		std::string name = line.substr(0, tab);
++		if (safe_rel(name))
++			files.push_back({ name, strtoull(line.c_str() + tab + 1, NULL, 10) });
++	}
++	return 0;
++}
++
++bool yj_kd_put(const std::string& root, const std::vector<std::string>& rels, void (*progress)(double))
++{
++	std::lock_guard<std::mutex> lock(g_rcloneMu);
++	if (!g_kdOpen || rels.empty())
++		return g_kdOpen;
++	std::string list = "/tmp/yj-kd-envoi.txt";
++	if (!list_file(rels, list))
++		return false;
++	g_kdProgress = progress;
++	int rc = rclone({ "copy", at(root), g_remote, "--files-from-raw", at(list), "--no-traverse", "--ignore-times" },
++		"Envoi vers kDrive", NULL, true);
++	g_kdProgress = NULL;
++	unlink(at(list).c_str());
++	if (rc != 0)
++		LOGINFO("yjwifi: envoi de %zu fichiers vers kDrive : code %d\n", rels.size(), rc);
++	return rc == 0;
++}
++
++bool yj_kd_remove(const std::vector<std::string>& rels)
++{
++	std::lock_guard<std::mutex> lock(g_rcloneMu);
++	if (!g_kdOpen || rels.empty())
++		return g_kdOpen;
++	std::string list = "/tmp/yj-kd-retrait.txt";
++	if (!list_file(rels, list))
++		return false;
++	// only the files of the list, to the trash of kDrive
++	int rc = rclone({ "delete", g_remote, "--files-from-raw", at(list), "--no-traverse", "--max-delete",
++		std::to_string(rels.size()) }, "Retrait sur kDrive", NULL, true);
++	unlink(at(list).c_str());
++	return rc == 0;
++}
++
++void yj_kd_close(const std::string& note)
++{
++	std::lock_guard<std::mutex> lock(g_rcloneMu);
++	if (!g_kdOpen)
++		return;
++	if (!note.empty())
++		marker(note);
++	kdrive_finish();
++	g_kdOpen = false;
++	g_quietStats = false;
++	yj_journal_write_now();
++}
++
 +// ------------------------------------------------------------------ vibrator
 +//
 +// The vibrator driver of the Xperia 1 VII is a module of vendor_dlkm that only
@@ -64655,11 +65382,76 @@ index 0000000..596f131
 +// does for the Wi-Fi driver, then the touch feedback looks for the device again.
 +void ev_vibrator_rescan();  // minuitwrp/events.cpp
 +
++// v23: device tree nodes of a vibrator (name with haptic or vibrat), their status
++static void dt_vibrators(const std::string& dir, int depth, int& left)
++{
++	DIR* d = opendir(dir.c_str());
++	struct dirent* e;
++	while (d && left > 0 && (e = readdir(d)) != NULL) {
++		if (e->d_name[0] == '.' || e->d_type != DT_DIR)
++			continue;
++		std::string n = e->d_name, low = n, path = dir + "/" + n;
++		for (char& c : low)
++			c = (char)tolower((unsigned char)c);
++		if (low.find("haptic") != std::string::npos || low.find("vibrat") != std::string::npos) {
++			std::string status, compat;
++			read_file(path + "/status", status);
++			read_file(path + "/compatible", compat);
++			for (char& c : compat)
++				if (c == '\0')
++					c = ' ';
++			while (!status.empty() && (status.back() == '\0' || status.back() == '\n'))
++				status.pop_back();
++			LOGINFO("vibreur : arbre %s : %s, %s\n", path.substr(strlen("/sys/firmware/devicetree/base")).c_str(),
++				status.empty() ? "sans statut (actif)" : status.c_str(), compat.c_str());
++			left--;
++		}
++		if (depth > 0)
++			dt_vibrators(path, depth - 1, left);
++	}
++	if (d)
++		closedir(d);
++}
++
++// v23: can the kernel present a file as a USB key (for Boot-Repair-Disk on a computer)?
++static void usb_key_report()
++{
++	gzFile z = gzopen("/proc/config.gz", "rb");
++	if (!z) {
++		LOGINFO("clé USB : configuration du noyau illisible (%s)\n", strerror(errno));
++		return;
++	}
++	char line[256];
++	std::string found;
++	while (gzgets(z, line, sizeof(line))) {
++		if (strstr(line, "MASS_STORAGE") || strstr(line, "CONFIG_USB_CONFIGFS=") || strstr(line, "USB_CONFIGFS_F_FS")) {
++			std::string l = line;
++			while (!l.empty() && l.back() == '\n')
++				l.pop_back();
++			found += " " + l;
++		}
++	}
++	gzclose(z);
++	LOGINFO("clé USB : noyau%s\n", found.empty() ? " sans clé USB (aucune option MASS_STORAGE)" : found.c_str());
++}
++
 +// v22: why no vibrator appears (v21: modules loaded, no input device): what the
 +// kernel knows of the haptics device, its driver and what it waits for. Read only.
 +static void haptics_report()
 +{
 +	struct stat st;
++	int left = 20;
++	dt_vibrators("/sys/firmware/devicetree/base", 6, left);
++	DIR* leds = opendir("/sys/class/leds");
++	std::string names;
++	struct dirent* le;
++	while (leds && (le = readdir(leds)) != NULL)
++		if (le->d_name[0] != '.')
++			names += std::string(" ") + le->d_name;
++	if (leds)
++		closedir(leds);
++	LOGINFO("vibreur : /sys/class/leds :%s\n", names.empty() ? " vide" : names.c_str());
++	usb_key_report();
 +	LOGINFO("vibreur : module qcom_hv_haptics %s\n", stat("/sys/module/qcom_hv_haptics", &st) == 0 ? "en mémoire" : "absent");
 +	const char* buses[] = { "/sys/bus/platform", "/sys/bus/spmi" };
 +	for (const char* bus : buses) {
@@ -64675,14 +65467,19 @@ index 0000000..596f131
 +					continue;
 +				std::string path = dir + "/" + n, extra;
 +				if (strcmp(kind, "/drivers") == 0) {
++					// devices bound to the driver: its symbolic links, apart from "module"
 +					DIR* dd = opendir(path.c_str());
 +					struct dirent* f;
-+					while (dd && (f = readdir(dd)) != NULL)
-+						if (strchr(f->d_name, '.') || strchr(f->d_name, ':'))
-+							extra += std::string(" ") + f->d_name;
++					while (dd && (f = readdir(dd)) != NULL) {
++						struct stat ls;
++						if (f->d_name[0] == '.' || strcmp(f->d_name, "module") == 0 ||
++							lstat((path + "/" + f->d_name).c_str(), &ls) != 0 || !S_ISLNK(ls.st_mode))
++							continue;
++						extra += std::string(" ") + f->d_name;
++					}
 +					if (dd)
 +						closedir(dd);
-+					LOGINFO("vibreur : pilote %s%s, appareils liés :%s\n", path.c_str(), "", extra.empty() ? " aucun" : extra.c_str());
++					LOGINFO("vibreur : pilote %s, appareils liés :%s\n", path.c_str(), extra.empty() ? " aucun" : extra.c_str());
 +				} else {
 +					std::string wait, status;
 +					read_file(path + "/waiting_for_supplier", wait);
@@ -64760,10 +65557,10 @@ index 0000000..596f131
 +
 diff --git a/yjwifi.hpp b/yjwifi.hpp
 new file mode 100644
-index 0000000..565c681
+index 0000000..82a7892
 --- /dev/null
 +++ b/yjwifi.hpp
-@@ -0,0 +1,32 @@
+@@ -0,0 +1,44 @@
 +/*
 +	yoannjap: Wi-Fi and kDrive in TWRP for the Xperia 1 VII.
 +	This file is part of TWRP/TeamWin Recovery Project (GPLv3 or later).
@@ -64771,7 +65568,10 @@ index 0000000..565c681
 +#ifndef _YJWIFI_HPP
 +#define _YJWIFI_HPP
 +
++#include <stdint.h>
 +#include <string>
++#include <utility>
++#include <vector>
 +
 +// Wi-Fi: turns the radio on with the phone's own driver, firmware and
 +// supplicant, lists the networks around (those saved in Android first),
@@ -64791,6 +65591,15 @@ index 0000000..565c681
 +void yj_kdrive_cancel();
 +// v22: tw_yj_kd_copy (size of TWRP-depuis-kDrive on the card, "" if none) and tw_yj_kd_shared
 +void yj_kdrive_copy_info();
++
++// v23: the Sauvegarde unique sent straight to kDrive when there is no microSD
++// card. Paths are relative to the TWRP folder (the kDrive folder mirrors it).
++bool yj_kd_open(bool& shared);  // Wi-Fi, rclone and access ready; shared: folder kept in step by another app
++int yj_kd_fetch(const std::string& rel, const std::string& dir, const std::vector<std::string>& excludes);
++int yj_kd_list(const std::string& rel, std::vector<std::pair<std::string, uint64_t>>& files);  // 3: folder absent
++bool yj_kd_put(const std::string& root, const std::vector<std::string>& rels, void (*progress)(double) = 0);
++bool yj_kd_remove(const std::vector<std::string>& rels);  // to the trash of kDrive
++void yj_kd_close(const std::string& note);  // note: state file of the encrypted copy ("" none)
 +
 +// vibrator modules of vendor_dlkm loaded at startup (touch feedback)
 +void yj_haptics_start();
