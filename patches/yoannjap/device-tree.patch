@@ -1,5 +1,5 @@
 diff --git a/BoardConfig.mk b/BoardConfig.mk
-index bd5f7cc..f7b6a8c 100644
+index bd5f7cc..20f43c1 100644
 --- a/BoardConfig.mk
 +++ b/BoardConfig.mk
 @@ -63,6 +63,12 @@ TW_USES_VENDOR_LIBS := true
@@ -10,7 +10,7 @@ index bd5f7cc..f7b6a8c 100644
 +TW_DEFAULT_LANGUAGE := fr
 +
 +# yoannjap: identify this build and accept zips that assert the EU or Asian model.
-+TW_DEVICE_VERSION := yoannjap-23
++TW_DEVICE_VERSION := yoannjap-24
 +TARGET_OTA_ASSERT_DEVICE := pdx256,XQ-FS54,XQ-FS72,XQ-FS44
  
  TW_INCLUDE_FASTBOOTD := true
@@ -28,7 +28,7 @@ index 546dea0..0838326 100644
  ro.board.platform=sun
  ro.hwui.use_vulkan=true
 diff --git a/ramdisk-overlay/system/etc/init/hw/init.rc b/ramdisk-overlay/system/etc/init/hw/init.rc
-index abbc2a7..3b1ca86 100644
+index abbc2a7..f365e8b 100644
 --- a/ramdisk-overlay/system/etc/init/hw/init.rc
 +++ b/ramdisk-overlay/system/etc/init/hw/init.rc
 @@ -215,6 +215,12 @@ service tad /system/bin/tad /dev/block/bootdevice/by-name/TA 0,16
@@ -66,7 +66,7 @@ index abbc2a7..3b1ca86 100644
      mount none /mnt/xperia-stock-system/system/etc/vintf /system/etc/vintf bind
      setprop ro.boot.product.vendor.sku sun
      setprop servicemanager.ready false
-@@ -324,7 +330,7 @@ on property:sys.xperia.fbe_client=1 && property:sys.xperia.fbe_probe=1 && proper
+@@ -324,12 +330,14 @@ on property:sys.xperia.fbe_client=1 && property:sys.xperia.fbe_probe=1 && proper
      # Temporary locked-state diagnostic ADB; ro.adb.secure remains enabled.
      setprop sys.usb.config adb
      copy /xperia_twrp_native_ld.config.txt /linkerconfig/ld.config.txt
@@ -75,7 +75,51 @@ index abbc2a7..3b1ca86 100644
  
  # Extend Sony's existing g1 gadget; retain its VID/PID and ADB setup.
  # TWRP's native MtpDescriptors.cpp publishes sys.usb.ffs.mtp.ready.
-@@ -367,3 +373,74 @@ on property:sys.xperia.adsp_index=4
+ on fs && property:sys.usb.configfs=1
+     mkdir /config/usb_gadget/g1/functions/ffs.mtp
++    # v24: the phone as a bootable USB key for a computer (an image of the card, read-only)
++    mkdir /config/usb_gadget/g1/functions/mass_storage.0
+     mkdir /dev/usb-ffs/mtp 0770 root root
+     mount functionfs mtp /dev/usb-ffs/mtp rmode=0770,fmode=0660,uid=0,gid=0
+ 
+@@ -339,6 +347,36 @@ on property:sys.usb.config=none && property:sys.usb.configfs=1
+ on property:sys.usb.config=mtp,adb && property:sys.usb.configfs=1
+     start adbd
+ 
++# v24: bootable USB key (TWRP, Clé USB démarrable): mass storage only, no MTP nor
++# adb (some computers only start from a plain key). The image is written by TWRP,
++# or here when SELinux closes the gadget to TWRP (link /tmp/yj-cle.img).
++on property:sys.usb.config=yj_cle && property:sys.usb.configfs=1
++    write /config/usb_gadget/g1/UDC "none"
++    rm /config/usb_gadget/g1/configs/b.1/f1
++    rm /config/usb_gadget/g1/configs/b.1/f2
++    write /config/usb_gadget/g1/functions/mass_storage.0/lun.0/removable 1
++    write /config/usb_gadget/g1/functions/mass_storage.0/lun.0/ro 1
++    write /config/usb_gadget/g1/functions/mass_storage.0/lun.0/cdrom ${twrp.yj.cle.cdrom:-0}
++    write /config/usb_gadget/g1/functions/mass_storage.0/lun.0/file ${twrp.yj.cle.fichier:-}
++    write /config/usb_gadget/g1/idProduct 0xE0D1
++    write /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration "mass_storage"
++    symlink /config/usb_gadget/g1/functions/mass_storage.0 /config/usb_gadget/g1/configs/b.1/f1
++    write /config/usb_gadget/g1/UDC ${sys.usb.controller}
++    setprop sys.usb.state ${sys.usb.config}
++
++# v24: TWRP's own USB storage (Mount page): the microSD card, unmounted by TWRP
++# first, given to the computer with adb (the mass storage function now exists)
++on property:sys.usb.config=mass_storage,adb && property:sys.usb.configfs=1
++    write /config/usb_gadget/g1/UDC "none"
++    rm /config/usb_gadget/g1/configs/b.1/f1
++    rm /config/usb_gadget/g1/configs/b.1/f2
++    write /config/usb_gadget/g1/idProduct 0xE0D2
++    write /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration "mass_storage_adb"
++    symlink /config/usb_gadget/g1/functions/mass_storage.0 /config/usb_gadget/g1/configs/b.1/f1
++    symlink /config/usb_gadget/g1/functions/ffs.adb /config/usb_gadget/g1/configs/b.1/f2
++    write /config/usb_gadget/g1/UDC ${sys.usb.controller}
++    setprop sys.usb.state ${sys.usb.config}
++
+ on property:sys.usb.config=mtp,adb && property:sys.usb.ffs.ready=1 && property:sys.usb.ffs.mtp.ready=1 && property:sys.usb.configfs=1
+     write /config/usb_gadget/g1/idProduct 0x4EE2
+     write /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration "mtp_adb"
+@@ -367,3 +405,80 @@ on property:sys.xperia.adsp_index=4
  # Health registers against the final service manager, after firmware setup.
  on property:sys.xperia.health_start=1
      start vendor.health-recovery
@@ -110,6 +154,12 @@ index abbc2a7..3b1ca86 100644
 +on property:twrp.yj.haptics=load
 +    exec_start yj_haptics_module
 +    setprop twrp.yj.haptics loaded
++
++# v24: the LED-class vibrator (Cirrus CS40L25), written by init when SELinux
++# closes its sysfs node to TWRP; the value changes every time (duration in ms)
++on property:twrp.yj.vibre=*
++    write /sys/class/leds/${twrp.yj.vib.led}/duration ${twrp.yj.vibre}
++    write /sys/class/leds/${twrp.yj.vib.led}/activate 1
 +
 +service yj_haptics_module /vendor/bin/modprobe -a -d /vendor/lib/modules ${twrp.yj.haptics.module}
 +    user root

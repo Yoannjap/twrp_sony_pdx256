@@ -9,13 +9,13 @@
     "path": "bootable/recovery",
     "revision": "426b747737e7ce9e9e17da5b4d2ba883f296aec7",
     "patch": "patches/yoannjap-bootable-recovery.patch",
-    "sha256": "3d018c44dde6c124aca24f05b1cc34a316f6549927b8be3649162f66802912c4"
+    "sha256": "d8034a6df38217cdcb2deab8af7fd1211063b338951a1c4ea515c65c9bdd9edb"
   },
   {
     "path": "system/vold",
     "revision": "8e2fb2556d9d4d0b2ad5fea2e301d7c445a1ddb5",
     "patch": "patches/system-vold.patch",
-    "sha256": "31a3273c53d3b76e77f389ffcd409b8cdf244e16cdbc6ed14e2e6c6421b63614"
+    "sha256": "c693d2b5ca4c148ec20ef7bcec05068f0833ef6a3504929ea97cf69784a9dbd1"
   },
   {
     "path": "packages/modules/adb",

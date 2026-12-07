@@ -1,8 +1,8 @@
 diff --git a/Android.mk b/Android.mk
-index dbcf522..0a363ef 100755
+index dbcf522..186bb72 100755
 --- a/Android.mk
 +++ b/Android.mk
-@@ -50,7 +50,12 @@ LOCAL_SRC_FILES := \
+@@ -50,7 +50,14 @@ LOCAL_SRC_FILES := \
      openrecoveryscript.cpp \
      tarWrite.c \
      twrpAdbBuFifo.cpp \
@@ -12,11 +12,13 @@ index dbcf522..0a363ef 100755
 +    yjtools.cpp \
 +    yjkernel.cpp \
 +    yjjournal.cpp \
++    yjverrou.cpp \
++    yjcle.cpp \
 +    yjwifi.cpp
  
  ifeq ($(TW_EXCLUDE_APEX),)
      LOCAL_SRC_FILES += twrpApex.cpp
-@@ -140,7 +145,7 @@ LOCAL_C_INCLUDES += \
+@@ -140,7 +147,7 @@ LOCAL_C_INCLUDES += \
  
  LOCAL_STATIC_LIBRARIES += libguitwrp libvold
  LOCAL_SHARED_LIBRARIES += libz libc libcutils libstdc++ libtar libblkid libminuitwrp libmtdutils libtwadbbu
@@ -156,7 +158,7 @@ index db982c7..4b5dfee 100644
      shared_libs: [
          "libminuitwrp",
 diff --git a/gui/action.cpp b/gui/action.cpp
-index 31d2c05..dc56e71 100755
+index 31d2c05..abb58c4 100755
 --- a/gui/action.cpp
 +++ b/gui/action.cpp
 @@ -36,6 +36,7 @@
@@ -167,19 +169,21 @@ index 31d2c05..dc56e71 100755
  #include <string>
  #include <sstream>
  #include "../partitions.hpp"
-@@ -60,6 +61,11 @@ extern "C" {
+@@ -60,6 +61,13 @@ extern "C" {
  
  #include "rapidxml.hpp"
  #include "objects.hpp"
 +#include "yoannjap.hpp"
 +#include "../yjunique.hpp"
 +#include "../yjkernel.hpp"
++#include "../yjverrou.hpp"
++#include "../yjcle.hpp"
 +#include "../yjwifi.hpp"
 +#include "../yjtools.hpp"
  #include "tw_atomic.hpp"
  
  GUIAction::mapFunc GUIAction::mf;
-@@ -79,6 +85,13 @@ public:
+@@ -79,6 +87,13 @@ public:
  	~ActionThread();
  
  	void threadActions(GUIAction *act);
@@ -193,7 +197,7 @@ index 31d2c05..dc56e71 100755
  	void run(void *data);
  private:
  	friend void *ActionThread_work_wrapper(void*);
-@@ -97,6 +110,13 @@ private:
+@@ -97,6 +112,13 @@ private:
  static ActionThread action_thread;	// for all kinds of longer running actions
  static ActionThread cancel_thread;	// for longer running "cancel" actions
  
@@ -207,7 +211,7 @@ index 31d2c05..dc56e71 100755
  static void *ActionThread_work_wrapper(void *data)
  {
  	static_cast<ActionThread::ThreadData*>(data)->this_->run(data);
-@@ -169,6 +189,23 @@ GUIAction::GUIAction(xml_node<>* node)
+@@ -169,6 +191,24 @@ GUIAction::GUIAction(xml_node<>* node)
  		ADD_ACTION(key);
  		ADD_ACTION(page);
  		ADD_ACTION(reload);
@@ -227,17 +231,20 @@ index 31d2c05..dc56e71 100755
 +		ADD_ACTION(yjwifisel);
 +		ADD_ACTION(yjwifistatus);
 +		ADD_ACTION(yjkdcopyinfo);
++		ADD_ACTION(yjnoyauchoix);
 +		ADD_ACTION(yjkdrivecancel);
  		ADD_ACTION(savesettings);
  		ADD_ACTION(readBackup);
  		ADD_ACTION(set);
-@@ -221,6 +258,13 @@ GUIAction::GUIAction(xml_node<>* node)
+@@ -221,6 +261,15 @@ GUIAction::GUIAction(xml_node<>* node)
  		ADD_ACTION(refreshsizes);
  		ADD_ACTION(nandroid);
  		ADD_ACTION(fixcontexts);
 +		ADD_ACTION(yjunique);
 +		ADD_ACTION(yjwifi);
 +		ADD_ACTION(yjkdrive);
++		ADD_ACTION(yjcle);
++		ADD_ACTION(yjnoyau);
 +		ADD_ACTION(yjkernelflash);
 +		ADD_ACTION(yjunrootrun);
 +		ADD_ACTION(yjunroot);
@@ -245,7 +252,7 @@ index 31d2c05..dc56e71 100755
  		ADD_ACTION(fixpermissions);
  		ADD_ACTION(dd);
  		ADD_ACTION(partitionsd);
-@@ -543,6 +587,12 @@ void GUIAction::operation_end(const int operation_status)
+@@ -543,6 +592,12 @@ void GUIAction::operation_end(const int operation_status)
  	}
  	DataManager::SetValue("tw_operation_state", 1);
  	DataManager::SetValue(TW_ACTION_BUSY, 0);
@@ -258,7 +265,7 @@ index 31d2c05..dc56e71 100755
  	blankTimer.resetTimerAndUnblank();
  	property_set("twrp.action_complete", "1");
  	time(&Stop);
-@@ -597,6 +647,405 @@ int GUIAction::reload(std::string arg __unused)
+@@ -597,6 +652,441 @@ int GUIAction::reload(std::string arg __unused)
  	return 0;
  }
  
@@ -375,6 +382,13 @@ index 31d2c05..dc56e71 100755
 +	return 0;
 +}
 +
++int GUIAction::yjnoyauchoix(std::string arg __unused)
++{
++	// yoannjap (v24): details and notes of the kernel just picked in the list
++	yj_noyau_choix();
++	return 0;
++}
++
 +int GUIAction::yjkdcopyinfo(std::string arg __unused)
 +{
 +	// yoannjap (v22): size of the copy brought back from kDrive, shared folder or not
@@ -391,6 +405,32 @@ index 31d2c05..dc56e71 100755
 +		simulate_progress_bar();
 +	else
 +		op_status = yj_kdrive(arg);
++	operation_end(op_status);
++	return 0;
++}
++
++int GUIAction::yjcle(std::string arg)
++{
++	// yoannjap v24: the phone as a bootable USB key ("start", "stop")
++	int op_status = 0;
++	operation_start("Clé USB");
++	if (simulate)
++		simulate_progress_bar();
++	else
++		op_status = yj_cle(arg);
++	operation_end(op_status);
++	return 0;
++}
++
++int GUIAction::yjnoyau(std::string arg)
++{
++	// yoannjap v24: kernel updates on GitHub ("chercher", "telecharger")
++	int op_status = 0;
++	operation_start("Noyau");
++	if (simulate)
++		simulate_progress_bar();
++	else
++		op_status = yj_noyau(arg);
 +	operation_end(op_status);
 +	return 0;
 +}
@@ -591,7 +631,10 @@ index 31d2c05..dc56e71 100755
 +		DataManager::SetValue("tw_crypto_password", "");
 +		DataManager::SetValue("tw_crypto_display", "");
 +		gui_print("Vérification du code…\n");
++		int essais = yj_essais_avant();  // counted like any check of the code
 +		allowed = XperiaVerifyCode(code) == 1;
++		if (yj_essais_suite(essais, allowed) == 3)
++			allowed = false;  // already erased by the count
 +		if (!allowed)
 +			gui_print_color("error", "Code refusé : rien n'a été effacé.\n");
 +	} else {
@@ -664,7 +707,7 @@ index 31d2c05..dc56e71 100755
  int GUIAction::savesettings(std::string arg __unused)
  {
  	DataManager::Flush();
-@@ -647,7 +1096,8 @@ int GUIAction::mount(std::string arg)
+@@ -647,7 +1137,8 @@ int GUIAction::mount(std::string arg)
  	} else if (!simulate) {
          TWPartition* part = PartitionManager.Find_Partition_By_Path(arg);
          if (part && part->Sony_FBE_Adopted && !part->Is_Decrypted) {
@@ -674,7 +717,7 @@ index 31d2c05..dc56e71 100755
                  gui_err("decrypt_before_mount=Unlock Data before mounting it.");
          } else if (PartitionManager.Mount_By_Path(arg, true)) {
              PartitionManager.Add_MTP_Storage(arg);
-@@ -706,6 +1156,16 @@ int GUIAction::copylog(std::string arg __unused)
+@@ -706,6 +1197,16 @@ int GUIAction::copylog(std::string arg __unused)
  			TWFunc::copy_kernel_log(curr_storage);
  		if (copy_logcat)
  			TWFunc::copy_logcat(curr_storage);
@@ -691,7 +734,7 @@ index 31d2c05..dc56e71 100755
  		sync();
  		gui_msg(Msg("copy_log=Copied recovery log to {1}")(dst));
  	} else
-@@ -1292,7 +1752,10 @@ int GUIAction::nandroid(std::string arg)
+@@ -1292,7 +1793,10 @@ int GUIAction::nandroid(std::string arg)
  
  			DataManager::GetValue("tw_restore", Restore_Name);
  			DataManager::GetValue("tw_enable_adb_backup", gui_adb_backup);
@@ -703,6 +746,41 @@ index 31d2c05..dc56e71 100755
  				DataManager::SetValue("tw_operation_state", 1);
  				if (TWFunc::stream_adb_backup(Restore_Name) == 0)
  					ret = 0; // success
+@@ -1532,10 +2036,13 @@ int GUIAction::decrypt(std::string arg __unused)
+ 		string userID;
+ 		DataManager::GetValue("tw_crypto_password", Password);
+ 
++		// yoannjap: every check of the lock screen code is counted (wrong codes in a row)
++		int essais = yj_essais_avant();
+ 		if (DataManager::GetIntValue("tw_xperia_ce_test") != 0) {
+ 			DataManager::SetValue("tw_crypto_password", std::string(Password.size(), '\0'));
+ 			DataManager::SetValue("tw_crypto_password", "");
+ 			const bool verified = XperiaCheckCeFromGui(Password);
++			yj_essais_suite(essais, verified);
+ 			operation_end(verified ? 0 : 1);
+ 			return 0;
+ 		}
+@@ -1545,6 +2052,7 @@ int GUIAction::decrypt(std::string arg __unused)
+ 			if (userID != "") {
+ 				op_status = PartitionManager.Decrypt_Device(Password, atoi(userID.c_str()));
+ 				if (userID != "0") {
++					yj_essais_suite(essais, op_status == 0);
+ 					if (op_status != 0)
+ 						op_status = 1;
+ 					operation_end(op_status);
+@@ -1559,10 +2067,12 @@ int GUIAction::decrypt(std::string arg __unused)
+ 			op_status = PartitionManager.Decrypt_Device(Password);
+ 		}
+ 
++		yj_essais_suite(essais, op_status == 0);
+ 		if (op_status != 0)
+ 			op_status = 1;
+ 		else {
+ 			DataManager::SetValue(TW_IS_ENCRYPTED, 0);
++			yj_essais_script();
+ 
+ 			int has_datamedia;
+ 
 diff --git a/gui/button.cpp b/gui/button.cpp
 index 4ce595b..8dad27f 100755
 --- a/gui/button.cpp
@@ -1589,7 +1667,7 @@ index 91cb7a7..e8bbd72 100644
  
  void GUIListBox::NotifySelect(size_t item_selected)
 diff --git a/gui/objects.hpp b/gui/objects.hpp
-index 975b9f9..7f796b6 100755
+index 975b9f9..a0d8602 100755
 --- a/gui/objects.hpp
 +++ b/gui/objects.hpp
 @@ -204,12 +204,22 @@ public:
@@ -1652,7 +1730,7 @@ index 975b9f9..7f796b6 100755
  // GUIAction - Used for standard actions
  class GUIAction : public GUIObject, public ActionObject
  {
-@@ -310,6 +350,30 @@ protected:
+@@ -310,6 +350,33 @@ protected:
  	int key(std::string arg);
  	int page(std::string arg);
  	int reload(std::string arg);
@@ -1678,12 +1756,15 @@ index 975b9f9..7f796b6 100755
 +	int yjwifisel(std::string arg);
 +	int yjwifistatus(std::string arg);
 +	int yjkdcopyinfo(std::string arg);
++	int yjnoyauchoix(std::string arg);
 +	int yjkdrive(std::string arg);
++	int yjcle(std::string arg);
++	int yjnoyau(std::string arg);
 +	int yjkdrivecancel(std::string arg);
  	int savesettings(std::string arg);
  	int readBackup(std::string arg);
  	int set(std::string arg);
-@@ -414,6 +478,7 @@ public:
+@@ -414,6 +481,7 @@ public:
  protected:
  	GUIImage* mButtonImg;
  	ImageResource* mButtonIcon;
@@ -1691,7 +1772,7 @@ index 975b9f9..7f796b6 100755
  	GUIText* mButtonLabel;
  	GUIAction* mAction;
  	int mTextX, mTextY, mTextW, mTextH;
-@@ -425,6 +490,9 @@ protected:
+@@ -425,6 +493,9 @@ protected:
  	COLOR mFillColor;
  	COLOR mHighlightColor;
  	Placement TextPlacement;
@@ -1701,7 +1782,7 @@ index 975b9f9..7f796b6 100755
  };
  
  class GUICheckbox: public GUIObject, public RenderObject, public ActionObject
-@@ -453,12 +521,16 @@ public:
+@@ -453,12 +524,16 @@ public:
  protected:
  	ImageResource* mChecked;
  	ImageResource* mUnchecked;
@@ -1718,7 +1799,7 @@ index 975b9f9..7f796b6 100755
  };
  
  class GUIScrollList : public GUIObject, public RenderObject, public ActionObject
-@@ -480,6 +552,9 @@ public:
+@@ -480,6 +555,9 @@ public:
  	//  Return 0 on success, >0 to ignore remainder of touch, and <0 on error
  	virtual int NotifyTouch(TOUCH_STATE state, int x, int y);
  
@@ -1728,7 +1809,7 @@ index 975b9f9..7f796b6 100755
  	// NotifyVarChange - Notify of a variable change
  	virtual int NotifyVarChange(const std::string& varName, const std::string& value);
  
-@@ -498,9 +573,18 @@ protected:
+@@ -498,9 +576,18 @@ protected:
  	virtual void RenderItem(size_t itemindex, int yPos, bool selected);
  	// an item was selected
  	virtual void NotifySelect(size_t item_selected __unused) {}
@@ -1748,7 +1829,7 @@ index 975b9f9..7f796b6 100755
  
  	enum { NO_ITEM = (size_t)-1 };
  	// returns item index at coordinates or NO_ITEM if there is no item there
-@@ -614,6 +698,29 @@ protected:
+@@ -614,6 +701,29 @@ protected:
  	virtual int GetFileList(const std::string folder);
  	static bool fileSort(FileData d1, FileData d2);
  
@@ -1778,7 +1859,7 @@ index 975b9f9..7f796b6 100755
  protected:
  	std::vector<FileData> mFolderList;
  	std::vector<FileData> mFileList;
-@@ -652,15 +759,18 @@ public:
+@@ -652,15 +762,18 @@ public:
  	virtual size_t GetItemCount();
  	virtual void RenderItem(size_t itemindex, int yPos, bool selected);
  	virtual void NotifySelect(size_t item_selected);
@@ -1797,7 +1878,7 @@ index 975b9f9..7f796b6 100755
  	};
  
  protected:
-@@ -694,6 +804,7 @@ public:
+@@ -694,6 +807,7 @@ public:
  	virtual size_t GetItemCount();
  	virtual void RenderItem(size_t itemindex, int yPos, bool selected);
  	virtual void NotifySelect(size_t item_selected);
@@ -1805,7 +1886,7 @@ index 975b9f9..7f796b6 100755
  
  protected:
  	void MatchList();
-@@ -825,6 +936,8 @@ protected:
+@@ -825,6 +939,8 @@ protected:
  	void InitAndResize();
  
  	TerminalEngine* engine; // non-visual parts of the terminal (text buffer etc.), not owned
@@ -1814,7 +1895,7 @@ index 975b9f9..7f796b6 100755
  	int updateCounter; // to track if anything changed in the back-end
  	bool lastCondition; // to track if the condition became true and we might need to resize the terminal engine
  };
-@@ -908,6 +1021,8 @@ public:
+@@ -908,6 +1024,8 @@ public:
  protected:
  	GUIAction* sAction;
  	GUIText* sSliderLabel;
@@ -1823,7 +1904,7 @@ index 975b9f9..7f796b6 100755
  	ImageResource* sSlider;
  	ImageResource* sSliderUsed;
  	ImageResource* sTouch;
-@@ -1000,6 +1115,11 @@ protected:
+@@ -1000,6 +1118,11 @@ protected:
  	COLOR mKeyColorAlphanumeric; // key background color
  	COLOR mKeyColorOther; // key background color
  	int mKeyMarginX, mKeyMarginY; // space around key boxes - applied to left/right and top/bottom
@@ -5238,10 +5319,10 @@ literal 0
 HcmV?d00001
 
 diff --git a/gui/theme/common/languages/en.xml b/gui/theme/common/languages/en.xml
-index e284006..4ecca51 100755
+index e284006..47f4193 100755
 --- a/gui/theme/common/languages/en.xml
 +++ b/gui/theme/common/languages/en.xml
-@@ -776,5 +776,261 @@
+@@ -776,5 +776,294 @@
  		<string name="restore_with_pattern1">Pattern is enabled</string>
  		<string name="restore_with_pattern2">Pattern should be disabled before restore</string>
  		<string name="reboot_after_restore">It is recommended to reboot Android once after first boot.</string>
@@ -5501,10 +5582,43 @@ index e284006..4ecca51 100755
 +		<string name="yj_kd_swipe_del">Swipe to delete the copy</string>
 +		<string name="yj_kd_deleting">Deleting the copy brought back…</string>
 +		<string name="yj_kd_deleted">Copy brought back deleted</string>
++		<string name="yj_derniere_hdr">Last chance</string>
++		<string name="yj_derniere_sub">One more wrong code erases all</string>
++		<string name="yj_derniere_txt">13 wrong codes in a row.&#10;&#10;If the next code is wrong too, TWRP erases all the internal storage at once: apps, data, accounts, photos and files (factory reset). The microSD card is not touched.&#10;&#10;Not sure of the code? Do not try: restart Android instead and unlock it there; that sets the count back to 0.</string>
++		<string name="yj_derniere_ok">I understand: last try</string>
++		<string name="yj_derniere_android">Restart Android instead</string>
++		<string name="yj_cle_item">Bootable USB key (Boot-Repair)</string>
++		<string name="yj_cle_hdr">Bootable USB key</string>
++		<string name="yj_cle_sub">Start a PC on an image</string>
++		<string name="yj_cle_txt">The phone becomes a USB key for the computer it is plugged into, holding the image you choose (read-only): for instance Boot-Repair-Disk to repair the start of Linux (GRUB).&#10;1. Put the .iso image in the TWRP folder of the card or in Download.&#10;2. Choose it, plug the phone into the computer, swipe.&#10;3. Start the computer from the key (boot menu: F12, F11, F9 or Esc), then run the recommended repair.</string>
++		<string name="yj_cle_image">Image:</string>
++		<string name="yj_cle_cdrom">Show it as a CD drive</string>
++		<string name="yj_cle_pick_btn">Choose the image (.iso, .img)</string>
++		<string name="yj_cle_pick_sub">Pick an .iso or .img image</string>
++		<string name="yj_cle_on">USB key active: start the computer from it. Stop the key before unplugging, or to use the computer with the phone again.</string>
++		<string name="yj_cle_stop_btn">Stop the USB key</string>
++		<string name="yj_cle_stopping">Stopping the USB key…</string>
++		<string name="yj_cle_swipe">Swipe to plug in as a USB key</string>
++		<string name="yj_cle_starting">Bootable USB key…</string>
++		<string name="yj_noyau_sub">Kernels found on GitHub</string>
++		<string name="yj_noyau_choose">Tap the file to download</string>
++		<string name="yj_noyau_again">Search again</string>
++		<string name="yj_noyau_searching">Looking for kernel updates…</string>
++		<string name="yj_noyau_dl_sub">Download the chosen kernel</string>
++		<string name="yj_noyau_dl_txt">The file goes to the TWRP/noyaux folder of the card and is checked against the SHA-256 GitHub gives. Nothing is installed yet: TWRP then shows the usual checks before writing.</string>
++		<string name="yj_noyau_notes">Notes of the release:</string>
++		<string name="yj_noyau_swipe">Swipe to download and check</string>
++		<string name="yj_noyau_downloading">Downloading the kernel…</string>
++		<string name="yj_noyau_pret_hdr">Kernel downloaded</string>
++		<string name="yj_noyau_pret_sub">What comes next</string>
++		<string name="yj_noyau_apres">1. Install this kernel: TWRP checks its module interface (KMI), keeps the current kernel on the card, then writes it.&#10;2. Restart Android.&#10;3. Open KernelSU Next: if it shows another version than the kernel, install the app of the same number (link in the notes of the release).&#10;4. Update the SUSFS module if the app asks for it.&#10;Careful: this TWRP starts with this same kernel. If it does not start, TWRP does not either: a computer and fastboot flash boot with the copy kept on the card (Backups/TWRP) will be needed.</string>
++		<string name="yj_noyau_install_btn">Install this kernel</string>
++		<string name="yj_noyau_later_btn">Later</string>
++		<string name="yj_noyau_search_btn">Look for an update online</string>
  	</resources>
  </language>
 diff --git a/gui/theme/common/languages/fr.xml b/gui/theme/common/languages/fr.xml
-index 402ce88..0a79d52 100644
+index 402ce88..c587f1d 100644
 --- a/gui/theme/common/languages/fr.xml
 +++ b/gui/theme/common/languages/fr.xml
 @@ -8,8 +8,8 @@
@@ -5902,7 +6016,7 @@ index 402ce88..0a79d52 100644
          <string name="error_opening_strerr">Erreur d'ouverture: '{1}' ({2})</string>
          <string name="unable_locate_part_backup_name">Impossible de localiser la partition nommée: '{1}'</string>
          <string name="unable_find_part_path">Impossible de trouver la partition pour le chemin '{1}'</string>
-@@ -624,5 +624,415 @@
+@@ -624,5 +624,448 @@
          <string name="no_real_sdcard">Cet appareil n'a pas une vraie carte SD! Abandon!</string>
          <string name="cancel_sideload">Annulation du transfert par ADB...</string>
          <string name="change_fs_err">Erreur lors du changement du système de fichier.</string>
@@ -6171,7 +6285,7 @@ index 402ce88..0a79d52 100644
 +        <string name="yj_unique_cancel_btn">Annuler la sauvegarde</string>
 +        <string name="yj_kupdate_btn">Mettre à jour le noyau</string>
 +        <string name="yj_root_btn">Rooter le téléphone</string>
-+        <string name="yj_kpick_sub">Choisissez un zip AnyKernel3 ou une image boot</string>
++        <string name="yj_kpick_sub">Zip AnyKernel3 ou image boot</string>
 +        <string name="yj_kpick_sd_btn">Carte microSD</string>
 +        <string name="yj_kpick_dl_btn">Téléchargements</string>
 +        <string name="yj_k_now">Noyau actuel : %tw_yj_k_now%</string>
@@ -6316,10 +6430,43 @@ index 402ce88..0a79d52 100644
 +        <string name="yj_kd_swipe_del">Glisser pour supprimer la copie</string>
 +        <string name="yj_kd_deleting">Suppression de la copie rapatriée…</string>
 +        <string name="yj_kd_deleted">Copie rapatriée supprimée</string>
++        <string name="yj_derniere_hdr">Dernière possibilité</string>
++        <string name="yj_derniere_sub">Un code faux de plus efface tout</string>
++        <string name="yj_derniere_txt">13 mauvais codes de suite.&#10;&#10;Si le prochain code est faux aussi, TWRP efface aussitôt toute la mémoire interne : applis, données, comptes, photos et fichiers (configuration d'usine). La carte microSD n'est pas touchée.&#10;&#10;Pas sûr du code ? N'essayez pas : redémarrez plutôt Android et déverrouillez-le ; le compteur revient alors à 0.</string>
++        <string name="yj_derniere_ok">J'ai compris : dernier essai</string>
++        <string name="yj_derniere_android">Redémarrer plutôt Android</string>
++        <string name="yj_cle_item">Clé USB démarrable (Boot-Repair)</string>
++        <string name="yj_cle_hdr">Clé USB démarrable</string>
++        <string name="yj_cle_sub">Démarrer un PC sur une image</string>
++        <string name="yj_cle_txt">Le téléphone devient une clé USB pour l'ordinateur branché, avec l'image choisie (en lecture seule) : par exemple Boot-Repair-Disk pour réparer le démarrage de Linux (GRUB).&#10;1. Ranger l'image .iso dans le dossier TWRP de la carte ou dans Download.&#10;2. La choisir, brancher le téléphone à l'ordinateur, glisser.&#10;3. Démarrer l'ordinateur sur la clé (menu de démarrage : F12, F11, F9 ou Échap), puis lancer la réparation recommandée.</string>
++        <string name="yj_cle_image">Image :</string>
++        <string name="yj_cle_cdrom">Présenter comme un lecteur de CD</string>
++        <string name="yj_cle_pick_btn">Choisir l'image (.iso, .img)</string>
++        <string name="yj_cle_pick_sub">Choisir une image .iso ou .img</string>
++        <string name="yj_cle_on">Clé USB active : démarrer l'ordinateur dessus. Arrêter la clé avant de débrancher, ou pour se servir de nouveau du téléphone avec l'ordinateur.</string>
++        <string name="yj_cle_stop_btn">Arrêter la clé USB</string>
++        <string name="yj_cle_stopping">Arrêt de la clé USB…</string>
++        <string name="yj_cle_swipe">Glisser pour brancher comme clé USB</string>
++        <string name="yj_cle_starting">Clé USB démarrable…</string>
++        <string name="yj_noyau_sub">Noyaux trouvés sur GitHub</string>
++        <string name="yj_noyau_choose">Toucher le fichier à télécharger</string>
++        <string name="yj_noyau_again">Chercher de nouveau</string>
++        <string name="yj_noyau_searching">Recherche des mises à jour du noyau…</string>
++        <string name="yj_noyau_dl_sub">Télécharger le noyau choisi</string>
++        <string name="yj_noyau_dl_txt">Le fichier va dans le dossier TWRP/noyaux de la carte et sa SHA-256 est comparée à celle de GitHub. Rien n'est encore installé : TWRP montre ensuite les contrôles habituels avant d'écrire.</string>
++        <string name="yj_noyau_notes">Notes de la publication :</string>
++        <string name="yj_noyau_swipe">Glisser pour télécharger et vérifier</string>
++        <string name="yj_noyau_downloading">Téléchargement du noyau…</string>
++        <string name="yj_noyau_pret_hdr">Noyau téléchargé</string>
++        <string name="yj_noyau_pret_sub">La suite</string>
++        <string name="yj_noyau_apres">1. Installer ce noyau : TWRP vérifie son interface des modules (KMI), garde le noyau actuel sur la carte, puis l'écrit.&#10;2. Redémarrer sur Android.&#10;3. Ouvrir KernelSU Next : s'il affiche une autre version que le noyau, installer l'appli du même numéro (lien dans les notes de la publication).&#10;4. Mettre à jour le module SUSFS si l'appli le demande.&#10;Attention : ce TWRP démarre avec ce même noyau. S'il ne démarre pas, TWRP non plus : il faudra un ordinateur et fastboot flash boot avec la copie gardée sur la carte (Backups/TWRP).</string>
++        <string name="yj_noyau_install_btn">Installer ce noyau</string>
++        <string name="yj_noyau_later_btn">Plus tard</string>
++        <string name="yj_noyau_search_btn">Chercher une mise à jour en ligne</string>
      </resources>
  </language>
 diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
-index 99eeef6..69886d9 100755
+index 99eeef6..9aebc4c 100755
 --- a/gui/theme/common/portrait.xml
 +++ b/gui/theme/common/portrait.xml
 @@ -9,6 +9,26 @@
@@ -8753,7 +8900,7 @@ index 99eeef6..69886d9 100755
  					<conditions>
  						<condition var1="tw_is_fbe" var2="1"/>
  						<condition var1="tw_all_users_decrypted" var2="0"/>
-@@ -3878,21 +4315,21 @@
+@@ -3878,21 +4315,24 @@
  						<action function="page">decrypt_users</action>
  					</actions>
  				</listitem>
@@ -8762,6 +8909,9 @@ index 99eeef6..69886d9 100755
  					<action function="reload"/>
  				</listitem>
 -				<listitem name="{@part_sd_btn=Partition SD Card}">
++				<listitem name="{@yj_cle_item=Bootable USB key (Boot-Repair)}" icon="li_usb">
++					<action function="page">yj_cle</action>
++				</listitem>
 +				<listitem name="{@part_sd_btn=Partition SD Card}" icon="li_sd">
  					<condition var1="tw_allow_partition_sdcard" var2="1"/>
  					<actions>
@@ -8779,7 +8929,7 @@ index 99eeef6..69886d9 100755
  					<condition var1="tw_has_injecttwrp" var2="1"/>
  					<actions>
  						<action function="set">tw_back=advanced</action>
-@@ -3904,7 +4341,7 @@
+@@ -3904,7 +4344,7 @@
  						<action function="page">confirm_action</action>
  					</actions>
  				</listitem>
@@ -8788,7 +8938,7 @@ index 99eeef6..69886d9 100755
  					<conditions>
  						<condition var1="tw_has_boot_slots" var2="1"/>
  						<condition var1="tw_has_repack_tools" var2="1"/>
-@@ -3914,7 +4351,7 @@
+@@ -3914,7 +4354,7 @@
  						<action function="page">repackselect</action>
  					</actions>
  				</listitem>
@@ -8797,7 +8947,7 @@ index 99eeef6..69886d9 100755
  					<conditions>
  						<condition var1="tw_has_boot_slots" var2="1"/>
  						<condition var1="tw_has_repack_tools" var2="1"/>
-@@ -3931,7 +4368,7 @@
+@@ -3931,7 +4371,7 @@
  						<action function="page">confirm_action</action>
  						</actions>
  				</listitem>
@@ -8806,7 +8956,7 @@ index 99eeef6..69886d9 100755
  					<conditions>
  						<condition var1="tw_has_boot_slots" var2="1"/>
  						<condition var1="tw_has_repack_tools" var2="1"/>
-@@ -3941,7 +4378,7 @@
+@@ -3941,7 +4381,7 @@
  						<action function="page">repackselect</action>
  					</actions>
  				</listitem>
@@ -8815,7 +8965,7 @@ index 99eeef6..69886d9 100755
  					<conditions>
  						<condition var1="tw_has_boot_slots" var2="1"/>
  						<condition var1="tw_has_repack_tools" var2="1"/>
-@@ -3957,7 +4394,7 @@
+@@ -3957,7 +4397,7 @@
  						<action function="page">confirm_action</action>
  					</actions>
  				</listitem>
@@ -8824,7 +8974,7 @@ index 99eeef6..69886d9 100755
  					<condition var1="tw_app_install_status" var2="1"/>
  					<actions>
  						<action function="set">tw_back=advanced</action>
-@@ -3965,7 +4402,7 @@
+@@ -3965,7 +4405,7 @@
  						<action function="page">installapp</action>
  					</actions>
  				</listitem>
@@ -8833,7 +8983,7 @@ index 99eeef6..69886d9 100755
  					<condition var1="tw_app_installed_in_system" var2="1"/>
  					<actions>
  						<action function="set">tw_back=advanced</action>
-@@ -3977,7 +4414,7 @@
+@@ -3977,7 +4417,7 @@
  						<action function="page">confirm_action</action>
  					</actions>
  				</listitem>
@@ -8842,7 +8992,7 @@ index 99eeef6..69886d9 100755
  					<condition var1="tw_is_super" op="=" var2="1"/>
  					<actions>
  						<action function="set">tw_back=advanced</action>
-@@ -3989,7 +4426,7 @@
+@@ -3989,7 +4429,7 @@
  						<action function="page">confirm_action</action>
  					</actions>
  				</listitem>
@@ -8851,7 +9001,7 @@ index 99eeef6..69886d9 100755
  					<condition var1="tw_virtual_ab.enabled" op="=" var2="1"/>
  					<actions>
  						<action function="set">tw_back=advanced</action>
-@@ -4017,13 +4454,13 @@
+@@ -4017,13 +4457,13 @@
  		<page name="partsdcardsel">
  			<template name="page"/>
  
@@ -8869,7 +9019,7 @@ index 99eeef6..69886d9 100755
  				<text>{@part_sd_hdr=Partition SD Card}</text>
  			</text>
  
-@@ -4043,6 +4480,7 @@
+@@ -4043,6 +4483,7 @@
  			<button style="main_button_half_height">
  				<placement x="%center_x%" y="%row21a_y%"/>
  				<text>{@ok_btn=OK}</text>
@@ -8877,7 +9027,7 @@ index 99eeef6..69886d9 100755
  				<actions>
  					<action function="getpartitiondetails">tw_storage_path</action>
  					<action function="page">partsdcardcheck</action>
-@@ -4081,13 +4519,13 @@
+@@ -4081,13 +4522,13 @@
  		<page name="partsdcard">
  			<template name="page"/>
  
@@ -8895,7 +9045,7 @@ index 99eeef6..69886d9 100755
  				<text>{@part_sd_hdr=Partition SD Card}</text>
  			</text>
  
-@@ -4114,12 +4552,14 @@
+@@ -4114,12 +4555,14 @@
  			<button style="button_quarter_width">
  				<placement x="%indent%" y="%row6_y%"/>
  				<text>{@part_sd_m=-}</text>
@@ -8910,7 +9060,7 @@ index 99eeef6..69886d9 100755
  				<action function="addsubtract">tw_sdext_size+256</action>
  			</button>
  
-@@ -4136,12 +4576,14 @@
+@@ -4136,12 +4579,14 @@
  			<button style="button_quarter_width">
  				<placement x="%indent%" y="%row10_y%"/>
  				<text>{@part_sd_m=-}</text>
@@ -8925,7 +9075,7 @@ index 99eeef6..69886d9 100755
  				<action function="addsubtract">tw_swap_size+64</action>
  			</button>
  
-@@ -4158,17 +4600,20 @@
+@@ -4158,17 +4603,20 @@
  			<button style="button_quarter_width">
  				<placement x="%indent%" y="%row14_y%"/>
  				<text>EXT3</text>
@@ -8946,7 +9096,7 @@ index 99eeef6..69886d9 100755
  				<action function="page">partsdcardaction</action>
  				<actions>
  					<action function="set">tw_back=partsdcard</action>
-@@ -4200,13 +4645,13 @@
+@@ -4200,13 +4648,13 @@
  		<page name="repackselect">
  			<template name="page"/>
  
@@ -8964,7 +9114,7 @@ index 99eeef6..69886d9 100755
  				<text>{@select_file_from_storage=Select File from %tw_storage_display_name% (%tw_storage_free_size% MB)}</text>
  			</text>
  
-@@ -4224,6 +4669,7 @@
+@@ -4224,6 +4672,7 @@
  			<button style="main_button_half_height">
  				<placement x="%indent%" y="%row21a_y%"/>
  				<text>{@select_storage_btn=Select Storage}</text>
@@ -8972,7 +9122,7 @@ index 99eeef6..69886d9 100755
  				<actions>
  					<action function="set">tw_back=repackselect</action>
  					<action function="overlay">select_storage</action>
-@@ -4251,27 +4697,27 @@
+@@ -4251,27 +4700,27 @@
  		<page name="repackconfirm">
  			<template name="page"/>
  
@@ -9008,7 +9158,7 @@ index 99eeef6..69886d9 100755
  				<text>{@repack_ramdisk_confirm=Install Recovery?}</text>
  			</text>
  
-@@ -4298,17 +4744,20 @@
+@@ -4298,17 +4747,20 @@
  			<checkbox>
  				<placement x="%indent%" y="%row7_y%"/>
  				<text>{@repack_backup_first=Back up existing image first}</text>
@@ -9029,7 +9179,7 @@ index 99eeef6..69886d9 100755
  				<actions>
  					<action function="set">tw_back=advanced</action>
  					<action function="set">tw_action=repackimage</action>
-@@ -4341,6 +4790,7 @@
+@@ -4341,6 +4793,7 @@
  
  			<slider>
  				<text>{@swipe_to_unlock=Swipe to Unlock}</text>
@@ -9037,7 +9187,7 @@ index 99eeef6..69886d9 100755
  				<action function="overlay"/>
  			</slider>
  
-@@ -4353,13 +4803,13 @@
+@@ -4353,13 +4806,13 @@
  		<page name="filemanagerlist">
  			<template name="page"/>
  
@@ -9055,7 +9205,7 @@ index 99eeef6..69886d9 100755
  				<text>{@fm_sel_file=Select a File or Folder}</text>
  			</text>
  
-@@ -4410,13 +4860,13 @@
+@@ -4410,13 +4863,13 @@
  		<page name="filemanageroptions">
  			<template name="page"/>
  
@@ -9073,7 +9223,7 @@ index 99eeef6..69886d9 100755
  				<text>{@fm_choose_act=Choose Action}</text>
  			</text>
  
-@@ -4435,8 +4885,9 @@
+@@ -4435,8 +4888,9 @@
  					<condition var1="tw_include_nano" var2="1"/>
  					<condition var1="tw_fm_isfolder" var2="0"/>
  				</conditions>
@@ -9084,7 +9234,7 @@ index 99eeef6..69886d9 100755
  				<actions>
  					<action function="editfile">nano "%tw_filename1%"</action>
  					<action function="page">terminalcommand</action>
-@@ -4445,15 +4896,17 @@
+@@ -4445,15 +4899,17 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_fm_isfolder" var2="1"/>
@@ -9104,7 +9254,7 @@ index 99eeef6..69886d9 100755
  				<actions>
  					<action function="set">tw_filemanager_command=cp</action>
  					<action function="set">tw_fm_text1={@fm_copying=Copying}</action>
-@@ -4463,8 +4916,9 @@
+@@ -4463,8 +4919,9 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_fm_isfolder" var2="1"/>
@@ -9115,7 +9265,7 @@ index 99eeef6..69886d9 100755
  				<actions>
  					<action function="set">tw_filemanager_command=cd "%tw_file_location1%" &amp;&amp; cd .. &amp;&amp; cp -R</action>
  					<action function="set">tw_fm_text1={@fm_copying=Copying}</action>
-@@ -4473,8 +4927,9 @@
+@@ -4473,8 +4930,9 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -9126,7 +9276,7 @@ index 99eeef6..69886d9 100755
  				<actions>
  					<action function="set">tw_filemanager_command=mv</action>
  					<action function="set">tw_fm_text1={@fm_moving=Moving}</action>
-@@ -4483,8 +4938,9 @@
+@@ -4483,8 +4941,9 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -9137,7 +9287,7 @@ index 99eeef6..69886d9 100755
  				<actions>
  					<action function="set">tw_filemanager_command=chmod 755</action>
  					<action function="set">tw_fm_text1={@fm_chmod755ing=chmod 755}</action>
-@@ -4497,8 +4953,9 @@
+@@ -4497,8 +4956,9 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -9148,7 +9298,7 @@ index 99eeef6..69886d9 100755
  				<actions>
  					<action function="set">tw_filemanager_rename=0000</action>
  					<action function="set">tw_fm_text2=</action>
-@@ -4510,8 +4967,9 @@
+@@ -4510,8 +4970,9 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -9159,7 +9309,7 @@ index 99eeef6..69886d9 100755
  				<actions>
  					<action function="set">tw_filemanager_command=rm -rf</action>
  					<action function="set">tw_fm_text1={@fm_deleting=Deleting}</action>
-@@ -4525,8 +4983,9 @@
+@@ -4525,8 +4986,9 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_fm_isfolder" var2="0"/>
@@ -9170,7 +9320,7 @@ index 99eeef6..69886d9 100755
  				<actions>
  					<action function="set">tw_filemanager_rename=tw_selection1</action>
  					<action function="set">tw_fm_text1={@fm_renaming=Renaming}</action>
-@@ -4537,8 +4996,9 @@
+@@ -4537,8 +4999,9 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_fm_isfolder" var2="1"/>
@@ -9181,7 +9331,7 @@ index 99eeef6..69886d9 100755
  				<actions>
  					<action function="set">tw_filemanager_rename=tw_selection1</action>
  					<action function="set">tw_fm_text1={@fm_renaming=Renaming}</action>
-@@ -4561,13 +5021,13 @@
+@@ -4561,13 +5024,13 @@
  		<page name="choosedestinationfolder">
  			<template name="page"/>
  
@@ -9199,7 +9349,7 @@ index 99eeef6..69886d9 100755
  				<text>{@fm_sel_dest=Select Destination Folder}</text>
  			</text>
  
-@@ -4607,13 +5067,13 @@
+@@ -4607,13 +5070,13 @@
  		<page name="filemanagerrenamefile">
  			<template name="page"/>
  
@@ -9217,7 +9367,7 @@ index 99eeef6..69886d9 100755
  				<text>{@fm_rename_hdr=Rename} %tw_fm_type%</text>
  			</text>
  
-@@ -4643,6 +5103,7 @@
+@@ -4643,6 +5106,7 @@
  			<button style="main_button_half_height">
  				<placement x="%indent%" y="%row10_y%"/>
  				<text>{@cancel_btn=Cancel}</text>
@@ -9225,7 +9375,7 @@ index 99eeef6..69886d9 100755
  				<action function="page">filemanageroptions</action>
  			</button>
  
-@@ -4662,13 +5123,13 @@
+@@ -4662,13 +5126,13 @@
  		<page name="filemanagerrenamefolder">
  			<template name="page"/>
  
@@ -9243,7 +9393,7 @@ index 99eeef6..69886d9 100755
  				<text>{@fm_rename_hdr=Rename} %tw_fm_type%</text>
  			</text>
  
-@@ -4698,6 +5159,7 @@
+@@ -4698,6 +5162,7 @@
  			<button style="main_button_half_height">
  				<placement x="%indent%" y="%row10_y%"/>
  				<text>{@cancel_btn=Cancel}</text>
@@ -9251,7 +9401,7 @@ index 99eeef6..69886d9 100755
  				<action function="page">filemanageroptions</action>
  			</button>
  
-@@ -4717,13 +5179,13 @@
+@@ -4717,13 +5182,13 @@
  		<page name="filemanagerchmod">
  			<template name="page"/>
  
@@ -9269,7 +9419,7 @@ index 99eeef6..69886d9 100755
  				<text>{@fm_set_perms_hdr=Set Permissions}</text>
  			</text>
  
-@@ -4752,6 +5214,7 @@
+@@ -4752,6 +5217,7 @@
  			<button style="main_button_half_height">
  				<placement x="%indent%" y="%row10_y%"/>
  				<text>{@cancel_btn=Cancel}</text>
@@ -9277,7 +9427,7 @@ index 99eeef6..69886d9 100755
  				<action function="page">filemanageroptions</action>
  			</button>
  
-@@ -4771,13 +5234,13 @@
+@@ -4771,13 +5237,13 @@
  		<page name="filemanagerconfirm">
  			<template name="page"/>
  
@@ -9295,7 +9445,7 @@ index 99eeef6..69886d9 100755
  				<text>{@confirm_action=Confirm Action}</text>
  			</text>
  
-@@ -4808,6 +5271,7 @@
+@@ -4808,6 +5274,7 @@
  
  			<slider>
  				<text>{@swipe_to_confirm=Swipe to Confirm}</text>
@@ -9303,7 +9453,7 @@ index 99eeef6..69886d9 100755
  				<action function="page">filemanageraction</action>
  			</slider>
  
-@@ -4825,13 +5289,13 @@
+@@ -4825,13 +5292,13 @@
  		<page name="filemanageraction">
  			<template name="page"/>
  
@@ -9321,7 +9471,7 @@ index 99eeef6..69886d9 100755
  				<text>%tw_fm_text1%</text>
  			</text>
  
-@@ -4886,13 +5350,13 @@
+@@ -4886,13 +5353,13 @@
  				<action function="page">decrypt_pin</action>
  			</action>
  
@@ -9339,7 +9489,7 @@ index 99eeef6..69886d9 100755
  				<text>{@decrypt_data_hdr=Decrypt Data}</text>
  			</text>
  
-@@ -4932,14 +5396,16 @@
+@@ -4932,14 +5399,16 @@
  			</text>
  
  			<button style="main_button_half_height">
@@ -9358,7 +9508,7 @@ index 99eeef6..69886d9 100755
  				<action function="overlay">select_language</action>
  			</button>
  
-@@ -4949,36 +5415,36 @@
+@@ -4949,36 +5418,55 @@
  		<page name="decrypt_pattern">
  			<template name="page"/>
  
@@ -9397,13 +9547,32 @@ index 99eeef6..69886d9 100755
  				<text>{@decrypt_data_failed_pattern=Pattern failed, please try again!}</text>
  			</text>
  
++			<!-- yoannjap: wrong codes in a row (10: shutdown, 13: last warning, 14: erase) -->
++			<textbox>
++				<condition var1="tw_yj_essais_derniere" var2="1"/>
++				<placement x="%indent%" y="800" w="%content_width%" h="260"/>
++				<font resource="font_m" color="%text_fail_color%"/>
++				<color foreground="%text_fail_color%" background="%background_color%"/>
++				<background color="%background_color%"/>
++				<text>%tw_yj_essais_msg%</text>
++			</textbox>
++
++			<textbox>
++				<condition var1="tw_yj_essais_derniere" op="!=" var2="1"/>
++				<placement x="%indent%" y="800" w="%content_width%" h="260"/>
++				<font resource="font_m" color="%warning%"/>
++				<color foreground="%warning%" background="%background_color%"/>
++				<background color="%background_color%"/>
++				<text>%tw_yj_essais_msg%</text>
++			</textbox>
++
  			<patternpassword>
 -				<placement x="%pattern_x%" y="%row5_y%" w="%pattern_size%" h="%pattern_size%"/>
 +				<placement x="%yj_pattern_x%" y="%yj_pattern_y%" w="%yj_pattern_w%" h="%yj_pattern_h%"/>
  				<dot color="%fileselector_linecolor%" activecolor="%accent_color%" radius="%pattern_dot_dia%"/>
  				<line color="%fileselector_linecolor%" width="%pattern_line_w%"/>
  				<data name="tw_crypto_password"/>
-@@ -4986,38 +5452,44 @@
+@@ -4986,38 +5474,44 @@
  			</patternpassword>
  
  			<button style="button_quarter_width">
@@ -9454,7 +9623,7 @@ index 99eeef6..69886d9 100755
  				<action function="overlay">select_language</action>
  			</button>
  		</page>
-@@ -5025,13 +5497,13 @@
+@@ -5025,13 +5519,13 @@
  		<page name="decrypt_pin">
  			<template name="page"/>
  
@@ -9472,9 +9641,29 @@ index 99eeef6..69886d9 100755
  				<text>{@decrypt_data_hdr=Decrypt Data}</text>
  			</text>
  
-@@ -5071,14 +5543,16 @@
+@@ -5070,31 +5564,93 @@
+ 				<text>{@decrypt_data_failed=PIN failed, please try again!}</text>
  			</text>
  
++			<!-- yoannjap: wrong codes in a row -->
++			<textbox>
++				<condition var1="tw_yj_essais_derniere" var2="1"/>
++				<placement x="%indent%" y="%row7_y%" w="%content_width%" h="300"/>
++				<font resource="font_m" color="%text_fail_color%"/>
++				<color foreground="%text_fail_color%" background="%background_color%"/>
++				<background color="%background_color%"/>
++				<text>%tw_yj_essais_msg%</text>
++			</textbox>
++
++			<textbox>
++				<condition var1="tw_yj_essais_derniere" op="!=" var2="1"/>
++				<placement x="%indent%" y="%row7_y%" w="%content_width%" h="300"/>
++				<font resource="font_m" color="%warning%"/>
++				<color foreground="%warning%" background="%background_color%"/>
++				<background color="%background_color%"/>
++				<text>%tw_yj_essais_msg%</text>
++			</textbox>
++
  			<button style="main_button_half_height">
 -				<placement x="%indent%" y="%row10_y%"/>
 +				<placement x="%center_x%" y="%row10_y%"/>
@@ -9491,7 +9680,50 @@ index 99eeef6..69886d9 100755
  				<action function="overlay">select_language</action>
  			</button>
  
-@@ -5088,13 +5562,13 @@
+ 			<template name="keyboardnum"/>
+ 		</page>
+ 
++		<page name="yj_derniere">
++			<template name="page"/>
++
++			<text style="header_l">
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
++				<text>{@yj_derniere_hdr=Last chance}</text>
++			</text>
++
++			<text style="header_m">
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
++				<text>{@yj_derniere_sub=One more wrong code erases all}</text>
++			</text>
++
++			<textbox>
++				<placement x="%indent%" y="%row2_y%" w="%content_width%" h="900"/>
++				<font resource="font_l" color="%text_fail_color%"/>
++				<color foreground="%text_fail_color%" background="%background_color%"/>
++				<background color="%background_color%"/>
++				<text>{@yj_derniere_txt=13 wrong codes in a row.&#10;&#10;If the next code is wrong too, TWRP erases all the internal storage at once: apps, data, accounts, photos and files (factory reset). The microSD card is not touched.&#10;&#10;Not sure of the code? Do not try: restart Android instead and unlock it there; that sets the count back to 0.}</text>
++			</textbox>
++
++			<button style="main_button_half_height_full_width">
++				<placement x="%indent%" y="1300"/>
++				<text>{@yj_derniere_ok=I understand: last try}</text>
++				<icon resource="bi_alert" align="left"/>
++				<action function="page">decrypt</action>
++			</button>
++
++			<button style="main_button_half_height_full_width">
++				<placement x="%indent%" y="1520"/>
++				<text>{@yj_derniere_android=Restart Android instead}</text>
++				<icon resource="bi_reboot" align="left"/>
++				<action function="reboot">system</action>
++			</button>
++
++			<action>
++				<touch key="back"/>
++				<action function="page">decrypt</action>
++			</action>
++		</page>
++
  		<page name="trydecrypt">
  			<template name="page"/>
  
@@ -9509,7 +9741,31 @@ index 99eeef6..69886d9 100755
  				<text>{@decrypt_data_trying=Trying Decryption}</text>
  			</text>
  
-@@ -5121,24 +5595,37 @@
+@@ -5110,6 +5666,7 @@
+ 				<conditions>
+ 					<condition var1="tw_operation_state" var2="1"/>
+ 					<condition var1="tw_operation_status" op="!=" var2="0"/>
++					<condition var1="tw_yj_essais_derniere" op="!=" var2="1"/>
+ 				</conditions>
+ 				<actions>
+ 					<action function="set">tw_password_fail=1</action>
+@@ -5117,28 +5674,53 @@
+ 				</actions>
+ 			</action>
+ 
++			<action>
++				<conditions>
++					<condition var1="tw_operation_state" var2="1"/>
++					<condition var1="tw_operation_status" op="!=" var2="0"/>
++					<condition var1="tw_yj_essais_derniere" var2="1"/>
++				</conditions>
++				<actions>
++					<action function="set">tw_password_fail=1</action>
++					<action function="page">yj_derniere</action>
++				</actions>
++			</action>
++
+ 			<action>
  				<conditions>
  					<condition var1="tw_operation_state" var2="1"/>
  					<condition var1="tw_operation_status" op="=" var2="0"/>
@@ -9551,7 +9807,7 @@ index 99eeef6..69886d9 100755
  				<text>{@refresh_sizes_btn=Refresh Sizes}</text>
  			</text>
  
-@@ -5153,18 +5640,32 @@
+@@ -5153,18 +5735,32 @@
  			<action>
  				<conditions>
  					<condition var1="tw_operation_state" var2="1"/>
@@ -9585,7 +9841,7 @@ index 99eeef6..69886d9 100755
  				<placement x="0" y="%row2_header_y%" w="%screen_width%" h="%slideout_bg_height%"/>
  			</fill>
  
-@@ -5182,7 +5683,7 @@
+@@ -5182,7 +5778,7 @@
  
  			<template name="keyboardtemplate"/>
  
@@ -9594,7 +9850,7 @@ index 99eeef6..69886d9 100755
  				<placement x="0" y="%navbar_y%" w="%screen_width%" h="%navbar_height%" />
  			</fill>
  
-@@ -5295,8 +5796,8 @@
+@@ -5295,8 +5891,8 @@
  		<page name="fastboot">
  			<template name="page"/>
  
@@ -9605,7 +9861,7 @@ index 99eeef6..69886d9 100755
  				<text>{@fastboot_button=Fastboot}</text>
  			</text>
  
-@@ -5306,8 +5807,9 @@
+@@ -5306,8 +5902,9 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_enable_fastboot" op="=" var2="1" />
@@ -9616,7 +9872,7 @@ index 99eeef6..69886d9 100755
  				<actions>
  					<action function="enableadb"/>
  					<action function="set">tw_enable_adb=1</action>
-@@ -5317,8 +5819,9 @@
+@@ -5317,8 +5914,9 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_enable_adb" op="=" var2="1" />
@@ -9627,7 +9883,7 @@ index 99eeef6..69886d9 100755
  				<actions>
  					<action function="enablefastboot"/>
  					<action function="set">tw_enable_fastboot=1</action>
-@@ -5327,8 +5830,9 @@
+@@ -5327,8 +5925,9 @@
  			</button>
  
  			<button style="main_button_half_height">
@@ -9638,7 +9894,7 @@ index 99eeef6..69886d9 100755
  				<action function="page">fastbootreboot</action>
  			</button>
  		</page>
-@@ -5336,30 +5840,33 @@
+@@ -5336,30 +5935,33 @@
  		<page name="sideload">
  			<template name="page"/>
  
@@ -9678,7 +9934,7 @@ index 99eeef6..69886d9 100755
  				<actions>
  					<action function="set">tw_back=advanced</action>
  					<action function="set">tw_action=adbsideload</action>
-@@ -5387,13 +5894,13 @@
+@@ -5387,13 +5989,13 @@
  		<page name="fixcontexts">
  			<template name="page"/>
  
@@ -9696,7 +9952,7 @@ index 99eeef6..69886d9 100755
  				<text>{@fix_contexts_hdr=Fix Contexts}</text>
  			</text>
  
-@@ -5414,6 +5921,7 @@
+@@ -5414,6 +6016,7 @@
  
  			<slider>
  				<text>{@swipe_to_fix_contexts=Swipe to Fix Contexts}</text>
@@ -9704,7 +9960,7 @@ index 99eeef6..69886d9 100755
  				<actions>
  					<action function="set">tw_back=advanced</action>
  					<action function="set">tw_action=fixcontexts</action>
-@@ -5480,6 +5988,7 @@
+@@ -5480,6 +6083,7 @@
  			<button style="button_third_width">
  				<placement x="%dialog_button_x%" y="%row14_y%"/>
  				<text>{@ok_btn=OK}</text>
@@ -9712,7 +9968,7 @@ index 99eeef6..69886d9 100755
  				<actions>
  					<action function="set">tw_clear_destination=%tw_back%</action>
  					<action function="overlay"/>
-@@ -5487,7 +5996,7 @@
+@@ -5487,7 +6091,7 @@
  				</actions>
  			</button>
  
@@ -9721,7 +9977,7 @@ index 99eeef6..69886d9 100755
  				<placement x="0" y="row25_y" w="%screen_width%" h="%navbar_height"/>
  			</fill>
  
-@@ -5564,13 +6073,14 @@
+@@ -5564,13 +6168,14 @@
  			<button style="button_third_width">
  				<placement x="%dialog_button_x%" y="%row14_y%"/>
  				<text>{@ok_btn=OK}</text>
@@ -9737,7 +9993,7 @@ index 99eeef6..69886d9 100755
  				<placement x="0" y="row25_y" w="%screen_width%" h="%navbar_height"/>
  			</fill>
  
-@@ -5631,8 +6141,8 @@
+@@ -5631,8 +6236,8 @@
  		<page name="decrypt_users">
  			<template name="page"/>
  
@@ -9748,7 +10004,7 @@ index 99eeef6..69886d9 100755
  				<text>{@decrypt_users=Decrypt Users}</text>
  			</text>
  
-@@ -5651,6 +6161,7 @@
+@@ -5651,6 +6256,7 @@
  			<button style="main_button_half_height">
  				<placement x="%center_x%" y="%row21a_y%"/>
  				<text>{@decrypt_users=Decrypt Users}</text>
@@ -9756,7 +10012,7 @@ index 99eeef6..69886d9 100755
  				<action function="set">tw_crypto_password=</action>
  				<action function="set">tw_password_fail=0</action>
  				<action function="page">decrypt</action>
-@@ -5670,13 +6181,13 @@
+@@ -5670,13 +6276,13 @@
  		<page name="changeTwrpFolder">
  			<template name="page"/>
  
@@ -9774,7 +10030,7 @@ index 99eeef6..69886d9 100755
  				<text>{@change_twrp_folder_btn=Change TWRP folder}</text>
  			</text>
  
-@@ -5722,8 +6233,9 @@
+@@ -5722,8 +6328,9 @@
  			</text>
  
  			<button style="main_button_half_height">
@@ -9785,7 +10041,7 @@ index 99eeef6..69886d9 100755
  				<actions>
  					<action function="page">advanced</action>
  				</actions>
-@@ -5731,8 +6243,9 @@
+@@ -5731,8 +6338,9 @@
  
  			<button style="main_button_half_height">
  				<condition var1="tw_recovery_folder" op="!=" var2="/TWRP"/>
@@ -9796,7 +10052,7 @@ index 99eeef6..69886d9 100755
  				<actions>
  					<action function="set">tw_back=changeTwrpFolder</action>
  					<action function="set">tw_action=applycustomtwrpfolder</action>
-@@ -5780,9 +6293,9 @@
+@@ -5780,9 +6388,9 @@
  				<placement x="%center_x%" y="%row3_y%" placement="5"/>
  				<text>{@restore_with_pin_password2=PIN/Password should be disabled before restore}</text>
  			</text>
@@ -9808,7 +10064,7 @@ index 99eeef6..69886d9 100755
  				<text>{@restore_pin_password=Restore While PIN/Password Enabled?}</text>
  			</text>
  
-@@ -5798,9 +6311,9 @@
+@@ -5798,9 +6406,9 @@
  				<text>{@restore_with_pattern2=Pattern should be disabled before restore}</text>
  			</text>
  
@@ -9820,7 +10076,7 @@ index 99eeef6..69886d9 100755
  				<text>{@restore_pattern=Restore While Pattern Enabled?}</text>
  			</text>
  
-@@ -5816,14 +6329,15 @@
+@@ -5816,14 +6424,15 @@
  				<text>{@restore_with_pin2=PIN should be disabled before restore}</text>
  			</text>
  
@@ -9838,7 +10094,7 @@ index 99eeef6..69886d9 100755
  				<actions>
  					<action function="page">restore_force</action>
  				</actions>
-@@ -5841,5 +6355,2910 @@
+@@ -5841,5 +6450,3331 @@
  				</actions>
  			</action>
  		</page>
@@ -11195,13 +11451,35 @@ index 99eeef6..69886d9 100755
 +			<template name="sort_options"/>
 +
 +			<fileselector>
-+				<placement x="%indent%" y="%row3_y%" w="%content_width%" h="%fileselector_install_height%"/>
++				<placement x="%indent%" y="%row3_y%" w="%content_width%" h="940"/>
 +				<text>%tw_yj_kdir%</text>
 +				<filter extn=".zip;.img;.ZIP;.IMG" folders="1" files="1"/>
 +				<path name="tw_yj_kdir" default="/sdcard/Download"/>
 +				<data name="tw_yj_kfile_pick"/>
 +				<selection name="tw_yj_kfile_sel"/>
 +			</fileselector>
++
++			<button style="main_button_half_height_full_width">
++				<placement x="%indent%" y="1350"/>
++				<text>{@yj_noyau_search_btn=Look for an update online}</text>
++				<icon resource="bi_search" align="left"/>
++				<help key="yj_noyau_search_btn" title="{@yj_noyau_search_btn=Look for an update online}"/>
++				<actions>
++					<action function="set">tw_action=yjnoyau</action>
++					<action function="set">tw_action_param=chercher</action>
++					<action function="set">tw_yj_next=yj_noyau_liste</action>
++					<action function="set">tw_yj_back=yj_kernel_pick</action>
++					<action function="set">tw_yj_stop_on=1</action>
++					<action function="set">tw_has_action2=0</action>
++					<action function="set">tw_yj_p_pct=</action>
++					<action function="set">tw_yj_p_amount=</action>
++					<action function="set">tw_yj_p_detail=</action>
++					<action function="set">tw_yj_p_eta=</action>
++					<action function="set">tw_action_text2=</action>
++					<action function="set">tw_action_text1={@yj_noyau_searching=Looking for kernel updates…}</action>
++					<action function="page">yj_outil_run</action>
++				</actions>
++			</button>
 +
 +			<button style="main_button_half_height">
 +				<placement x="%center_x%" y="%row21a_y%"/>
@@ -12555,6 +12833,405 @@ index 99eeef6..69886d9 100755
 +			</action>
 +		</page>
 +
++		<!-- v24: a tool run (USB key, kernel search and download): console, progress, then the next page;
++		     after a failure the console stays with a Back button -->
++		<page name="yj_outil_run">
++			<template name="page"/>
++
++			<text style="header_l">
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
++				<text>%tw_action_text1%</text>
++			</text>
++
++			<template name="console"/>
++
++			<template name="yj_progress"/>
++
++			<button style="main_button_half_height">
++				<conditions>
++					<condition var1="tw_yj_stop_on" var2="1"/>
++					<condition var1="tw_operation_state" var2="0"/>
++				</conditions>
++				<placement x="%center_x%" y="%row21a_y%"/>
++				<text>{@yj_kdrive_stop_btn=Stop}</text>
++				<icon resource="bi_stop" align="left"/>
++				<action function="yjkdrivecancel"/>
++			</button>
++
++			<button style="main_button_half_height">
++				<conditions>
++					<condition var1="tw_operation_state" var2="1"/>
++					<condition var1="tw_operation_status" op="!=" var2="0"/>
++				</conditions>
++				<placement x="%center_x%" y="%row21a_y%"/>
++				<text>{@back_btn=Back}</text>
++				<icon resource="bi_back" align="left"/>
++				<action function="page">%tw_yj_back%</action>
++			</button>
++
++			<action>
++				<conditions>
++					<condition var1="tw_operation_state" var2="1"/>
++					<condition var1="tw_operation_status" var2="0"/>
++				</conditions>
++				<action function="page">%tw_yj_next%</action>
++			</action>
++
++			<action>
++				<condition var1="tw_has_action2" var2="0"/>
++				<actions>
++					<action function="%tw_action%">%tw_action_param%</action>
++				</actions>
++			</action>
++		</page>
++
++		<!-- v24: bootable USB key for a computer (Boot-Repair, demande du 07/12) -->
++		<page name="yj_cle">
++			<template name="page"/>
++
++			<text style="header_l">
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
++				<text>{@yj_cle_hdr=Bootable USB key}</text>
++			</text>
++
++			<text style="header_m">
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
++				<text>{@yj_cle_sub=Start a PC on an image}</text>
++			</text>
++
++			<textbox>
++				<placement x="%indent%" y="320" w="%content_width%" h="560"/>
++				<background color="%background_color%"/>
++				<font resource="font_m" spacing="6" color="%text_color%"/>
++				<color foreground="%text_color%" background="%background_color%"/>
++				<text>{@yj_cle_txt=The phone becomes a USB key for the computer it is plugged into, holding the image you choose (read-only): for instance Boot-Repair-Disk to repair the start of Linux (GRUB).&#10;1. Put the .iso image in the TWRP folder of the card or in Download.&#10;2. Choose it, plug the phone into the computer, swipe.&#10;3. Start the computer from the key (boot menu: F12, F11, F9 or Esc), then run the recommended repair.}</text>
++			</textbox>
++
++			<textbox>
++				<placement x="%indent%" y="890" w="%content_width%" h="150"/>
++				<background color="%background_color%"/>
++				<font resource="font_m" color="%accent_color%"/>
++				<color foreground="%accent_color%" background="%background_color%"/>
++				<text>{@yj_cle_image=Image:} %tw_yj_cle_file%</text>
++			</textbox>
++
++			<checkbox>
++				<condition var1="tw_yj_cle_actif" op="!=" var2="1"/>
++				<placement x="%indent%" y="1050"/>
++				<text>{@yj_cle_cdrom=Show it as a CD drive}</text>
++				<icon resource="bi_disk" align="left"/>
++				<data variable="tw_yj_cle_cdrom" default="0"/>
++			</checkbox>
++
++			<button style="main_button_half_height_full_width">
++				<condition var1="tw_yj_cle_actif" op="!=" var2="1"/>
++				<placement x="%indent%" y="1180"/>
++				<text>{@yj_cle_pick_btn=Choose the image (.iso, .img)}</text>
++				<icon resource="bi_file" align="left"/>
++				<help key="yj_cle_pick_btn" title="{@yj_cle_pick_btn=Choose the image (.iso, .img)}"/>
++				<actions>
++					<action function="set">tw_yj_cle_pick=</action>
++					<action function="page">yj_cle_pick</action>
++				</actions>
++			</button>
++
++			<textbox>
++				<condition var1="tw_yj_cle_actif" var2="1"/>
++				<placement x="%indent%" y="1050" w="%content_width%" h="300"/>
++				<background color="%background_color%"/>
++				<font resource="font_m" spacing="6" color="%text_success_color%"/>
++				<color foreground="%text_success_color%" background="%background_color%"/>
++				<text>{@yj_cle_on=USB key active: start the computer from it. Stop the key before unplugging, or to use the computer with the phone again.}</text>
++			</textbox>
++
++			<button style="main_button_half_height_full_width">
++				<condition var1="tw_yj_cle_actif" var2="1"/>
++				<placement x="%indent%" y="1500"/>
++				<text>{@yj_cle_stop_btn=Stop the USB key}</text>
++				<icon resource="bi_stop" align="left"/>
++				<actions>
++					<action function="set">tw_action=yjcle</action>
++					<action function="set">tw_action_param=stop</action>
++					<action function="set">tw_yj_next=yj_cle</action>
++					<action function="set">tw_yj_back=yj_cle</action>
++					<action function="set">tw_yj_stop_on=0</action>
++					<action function="set">tw_has_action2=0</action>
++					<action function="set">tw_yj_p_pct=</action>
++					<action function="set">tw_yj_p_amount=</action>
++					<action function="set">tw_yj_p_detail=</action>
++					<action function="set">tw_yj_p_eta=</action>
++					<action function="set">tw_action_text2=</action>
++					<action function="set">tw_action_text1={@yj_cle_stopping=Stopping the USB key…}</action>
++					<action function="page">yj_outil_run</action>
++				</actions>
++			</button>
++
++			<slider>
++				<condition var1="tw_yj_cle_actif" op="!=" var2="1"/>
++				<text>{@yj_cle_swipe=Swipe to plug in as a USB key}</text>
++				<icon resource="bi_usb" align="left"/>
++				<actions>
++					<action function="set">tw_action=yjcle</action>
++					<action function="set">tw_action_param=start</action>
++					<action function="set">tw_yj_next=yj_cle</action>
++					<action function="set">tw_yj_back=yj_cle</action>
++					<action function="set">tw_yj_stop_on=0</action>
++					<action function="set">tw_has_action2=0</action>
++					<action function="set">tw_yj_p_pct=</action>
++					<action function="set">tw_yj_p_amount=</action>
++					<action function="set">tw_yj_p_detail=</action>
++					<action function="set">tw_yj_p_eta=</action>
++					<action function="set">tw_action_text2=</action>
++					<action function="set">tw_action_text1={@yj_cle_starting=Bootable USB key…}</action>
++					<action function="page">yj_outil_run</action>
++				</actions>
++			</slider>
++
++			<action>
++				<touch key="back"/>
++				<action function="page">advanced</action>
++			</action>
++		</page>
++
++		<page name="yj_cle_pick">
++			<template name="page"/>
++
++			<text style="header_l">
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
++				<text>{@yj_cle_hdr=Bootable USB key}</text>
++			</text>
++
++			<text style="header_m">
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
++				<text>{@yj_cle_pick_sub=Pick an .iso or .img image}</text>
++			</text>
++
++			<template name="sort_options"/>
++
++			<fileselector>
++				<placement x="%indent%" y="%row3_y%" w="%content_width%" h="%fileselector_install_height%"/>
++				<text>%tw_yj_cle_dir%</text>
++				<filter extn=".iso;.img;.ISO;.IMG" folders="1" files="1"/>
++				<path name="tw_yj_cle_dir" default="/external_sd"/>
++				<data name="tw_yj_cle_pick"/>
++				<selection name="tw_yj_cle_sel"/>
++			</fileselector>
++
++			<button style="main_button_half_height">
++				<placement x="%center_x%" y="%row21a_y%"/>
++				<text>{@yj_kpick_sd_btn=microSD card}</text>
++				<icon resource="bi_sd" align="left"/>
++				<actions>
++					<action function="set">tw_yj_cle_dir=/external_sd</action>
++					<action function="page">yj_cle_pick</action>
++				</actions>
++			</button>
++
++			<button style="main_button_half_height">
++				<placement x="%indent%" y="%row21a_y%"/>
++				<text>{@yj_kpick_dl_btn=Downloads}</text>
++				<icon resource="bi_install" align="left"/>
++				<actions>
++					<action function="set">tw_yj_cle_dir=/sdcard/Download</action>
++					<action function="page">yj_cle_pick</action>
++				</actions>
++			</button>
++
++			<action>
++				<condition var1="tw_yj_cle_pick" op="modified"/>
++				<actions>
++					<action function="set">tw_yj_cle_file=%tw_yj_cle_pick%</action>
++					<action function="page">yj_cle</action>
++				</actions>
++			</action>
++
++			<action>
++				<touch key="back"/>
++				<action function="page">yj_cle</action>
++			</action>
++		</page>
++
++		<!-- v24: kernel updates found on GitHub (demande du 07/12) -->
++		<page name="yj_noyau_liste">
++			<template name="page"/>
++
++			<text style="header_l">
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
++				<text>{@yj_kupdate_btn=Update the kernel}</text>
++			</text>
++
++			<text style="header_m">
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
++				<text>{@yj_noyau_sub=Kernels found on GitHub}</text>
++			</text>
++
++			<textbox>
++				<placement x="%indent%" y="300" w="%content_width%" h="330"/>
++				<background color="%background_color%"/>
++				<font resource="font_m" spacing="4" color="%text_color%"/>
++				<color foreground="%text_color%" background="%background_color%"/>
++				<text>%tw_yj_noyau_info%</text>
++			</textbox>
++
++			<fileselector>
++				<placement x="%indent%" y="650" w="%content_width%" h="870"/>
++				<text>{@yj_noyau_choose=Tap the file to download}</text>
++				<filter folders="0" files="1"/>
++				<path name="tw_yj_noyau_list" default="/tmp/yj_noyaux"/>
++				<data name="tw_yj_noyau_sel"/>
++				<selection name="tw_yj_noyau_sel_name"/>
++			</fileselector>
++
++			<button style="main_button_half_height_full_width">
++				<placement x="%indent%" y="%row21a_y%"/>
++				<text>{@yj_noyau_again=Search again}</text>
++				<icon resource="bi_search" align="left"/>
++				<actions>
++					<action function="set">tw_action=yjnoyau</action>
++					<action function="set">tw_action_param=chercher</action>
++					<action function="set">tw_yj_next=yj_noyau_liste</action>
++					<action function="set">tw_yj_back=yj_kernel_pick</action>
++					<action function="set">tw_yj_stop_on=1</action>
++					<action function="set">tw_has_action2=0</action>
++					<action function="set">tw_yj_p_pct=</action>
++					<action function="set">tw_yj_p_amount=</action>
++					<action function="set">tw_yj_p_detail=</action>
++					<action function="set">tw_yj_p_eta=</action>
++					<action function="set">tw_action_text2=</action>
++					<action function="set">tw_action_text1={@yj_noyau_searching=Looking for kernel updates…}</action>
++					<action function="page">yj_outil_run</action>
++				</actions>
++			</button>
++
++			<action>
++				<condition var1="tw_yj_noyau_sel" op="modified"/>
++				<actions>
++					<action function="yjnoyauchoix"/>
++					<action function="page">yj_noyau_dl</action>
++				</actions>
++			</action>
++
++			<action>
++				<touch key="back"/>
++				<action function="page">yj_kernel_pick</action>
++			</action>
++		</page>
++
++		<page name="yj_noyau_dl">
++			<template name="page"/>
++
++			<text style="header_l">
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
++				<text>{@yj_kupdate_btn=Update the kernel}</text>
++			</text>
++
++			<text style="header_m">
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
++				<text>{@yj_noyau_dl_sub=Download the chosen kernel}</text>
++			</text>
++
++			<textbox>
++				<placement x="%indent%" y="300" w="%content_width%" h="300"/>
++				<background color="%background_color%"/>
++				<font resource="font_m" spacing="4" color="%accent_color%"/>
++				<color foreground="%accent_color%" background="%background_color%"/>
++				<text>%tw_yj_noyau_choix%</text>
++			</textbox>
++
++			<textbox>
++				<placement x="%indent%" y="620" w="%content_width%" h="230"/>
++				<background color="%background_color%"/>
++				<font resource="font_m" spacing="4" color="%text_color%"/>
++				<color foreground="%text_color%" background="%background_color%"/>
++				<text>{@yj_noyau_dl_txt=The file goes to the TWRP/noyaux folder of the card and is checked against the SHA-256 GitHub gives. Nothing is installed yet: TWRP then shows the usual checks before writing.}</text>
++			</textbox>
++
++			<textbox>
++				<placement x="%indent%" y="870" w="%content_width%" h="560"/>
++				<background color="%background_color%"/>
++				<font resource="font_s" spacing="4" color="%subtitle_color%"/>
++				<color foreground="%subtitle_color%" background="%background_color%"/>
++				<text>{@yj_noyau_notes=Notes of the release:}&#10;%tw_yj_noyau_notes%</text>
++			</textbox>
++
++			<slider>
++				<text>{@yj_noyau_swipe=Swipe to download and check}</text>
++				<icon resource="bi_cloud_down" align="left"/>
++				<actions>
++					<action function="set">tw_action=yjnoyau</action>
++					<action function="set">tw_action_param=telecharger</action>
++					<action function="set">tw_yj_next=yj_noyau_pret</action>
++					<action function="set">tw_yj_back=yj_noyau_liste</action>
++					<action function="set">tw_yj_stop_on=1</action>
++					<action function="set">tw_has_action2=0</action>
++					<action function="set">tw_yj_p_pct=</action>
++					<action function="set">tw_yj_p_amount=</action>
++					<action function="set">tw_yj_p_detail=</action>
++					<action function="set">tw_yj_p_eta=</action>
++					<action function="set">tw_action_text2=</action>
++					<action function="set">tw_action_text1={@yj_noyau_downloading=Downloading the kernel…}</action>
++					<action function="page">yj_outil_run</action>
++				</actions>
++			</slider>
++
++			<action>
++				<touch key="back"/>
++				<action function="page">yj_noyau_liste</action>
++			</action>
++		</page>
++
++		<page name="yj_noyau_pret">
++			<template name="page"/>
++
++			<text style="header_l">
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
++				<text>{@yj_noyau_pret_hdr=Kernel downloaded}</text>
++			</text>
++
++			<text style="header_m">
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
++				<text>{@yj_noyau_pret_sub=What comes next}</text>
++			</text>
++
++			<textbox>
++				<placement x="%indent%" y="300" w="%content_width%" h="170"/>
++				<background color="%background_color%"/>
++				<font resource="font_m" color="%accent_color%"/>
++				<color foreground="%accent_color%" background="%background_color%"/>
++				<text>%tw_yj_noyau_fichier%</text>
++			</textbox>
++
++			<textbox>
++				<placement x="%indent%" y="490" w="%content_width%" h="900"/>
++				<background color="%background_color%"/>
++				<font resource="font_m" spacing="6" color="%text_color%"/>
++				<color foreground="%text_color%" background="%background_color%"/>
++				<text>{@yj_noyau_apres=1. Install this kernel: TWRP checks its module interface (KMI), keeps the current kernel on the card, then writes it.&#10;2. Restart Android.&#10;3. Open KernelSU Next: if it shows another version than the kernel, install the app of the same number (link in the notes of the release).&#10;4. Update the SUSFS module if the app asks for it.&#10;Careful: this TWRP starts with this same kernel. If it does not start, TWRP does not either: a computer and fastboot flash boot with the copy kept on the card (Backups/TWRP) will be needed.}</text>
++			</textbox>
++
++			<button style="main_button_half_height">
++				<placement x="%center_x%" y="%row21a_y%"/>
++				<text>{@yj_noyau_install_btn=Install this kernel}</text>
++				<icon resource="bi_install" align="left"/>
++				<actions>
++					<action function="yjkernel">check:%tw_yj_noyau_fichier%</action>
++					<action function="page">yj_kernel_confirm</action>
++				</actions>
++			</button>
++
++			<button style="main_button_half_height">
++				<placement x="%indent%" y="%row21a_y%"/>
++				<text>{@yj_noyau_later_btn=Later}</text>
++				<icon resource="bi_back" align="left"/>
++				<action function="page">yj_kernel</action>
++			</button>
++
++			<action>
++				<touch key="back"/>
++				<action function="page">yj_kernel</action>
++			</action>
++		</page>
++
 +		<!-- v22: bringing the kDrive copy back, step by step (demande du 07/12): 1. copy on the card,
 +		     2. check it with the code (writes nothing), 3. restore only after the usual choice, code and swipe -->
 +		<page name="yj_kdrive_fetch">
@@ -12751,10 +13428,10 @@ index 99eeef6..69886d9 100755
  </recovery>
 diff --git a/gui/theme/portrait_hdpi/help.xml b/gui/theme/portrait_hdpi/help.xml
 new file mode 100644
-index 0000000..37cb0aa
+index 0000000..a2a8558
 --- /dev/null
 +++ b/gui/theme/portrait_hdpi/help.xml
-@@ -0,0 +1,1274 @@
+@@ -0,0 +1,1316 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- Aide de TWRP yoannjap : appui long sur un élément. Clé = identifiant du libellé.
 +     Une clé peut en regrouper plusieurs (séparées par des virgules).
@@ -14028,6 +14705,48 @@ index 0000000..37cb0aa
 +Ce que c'est : étape 3, la restauration depuis la copie rapatriée. Vous choisissez d'abord les parties (tout, système seul ou données personnelles seules), puis vous donnez votre code de sauvegarde, puis vous confirmez avec le curseur : rien n'est écrit avant.
 +Mon conseil : vérifiez la copie d'abord ; branchez le chargeur (la restauration est refusée sous 20 % de batterie).
 +</item>
++<item key="yj_noyau_search_btn,yj_noyau_again,page:yj_noyau_liste">
++Cherche sur GitHub les noyaux publiés pour votre téléphone : WildKernels/GKI_KernelSU_SUSFS par défaut (celui que vous avez), et d'autres dépôts si vous en ajoutez un par ligne (propriétaire/dépôt) dans le fichier TWRP/noyaux-sources.txt de la carte.
++
++Il faut le Wi-Fi. Seuls les fichiers de la même interface des modules (KMI, android15-6.6) sont montrés, du plus récent au plus ancien ; « plus récent » ou « même version » est comparé au noyau installé. En haut : la version de KernelSU de la publication, à reprendre pour l'appli KernelSU Next.
++
++Touchez un fichier pour voir les notes de sa publication et le télécharger. Rien n'est installé à cette étape.
++</item>
++
++<item key="page:yj_noyau_dl,page:yj_noyau_pret,yj_noyau_install_btn,yj_noyau_later_btn">
++Le noyau choisi est téléchargé dans TWRP/noyaux sur la carte (dans Download s'il n'y a pas de carte), puis comparé à l'empreinte SHA-256 donnée par GitHub : s'il ne correspond pas, il est effacé.
++
++« Installer ce noyau » ouvre ensuite les contrôles habituels (version, interface des modules, KernelSU) avant d'écrire, et garde le noyau actuel sur la carte.
++
++Après l'installation : redémarrer Android, puis mettre l'appli KernelSU Next au même numéro que le noyau si elle le demande, et le module SUSFS à jour.
++</item>
++
++<item key="yj_cle_item,yj_cle_pick_btn,yj_cle_cdrom,page:yj_cle,page:yj_cle_pick">
++Le téléphone se présente à l'ordinateur comme une clé USB qui contient l'image choisie, en lecture seule : l'ordinateur peut démarrer dessus comme sur une vraie clé.
++
++Usage prévu : Boot-Repair-Disk, pour réparer le démarrage de Linux (GRUB) ou d'un double démarrage. Téléchargez son image .iso sous Android, rangez-la dans le dossier TWRP de la carte ou dans Download, puis choisissez-la ici.
++
++« Présenter comme un lecteur de CD » : à cocher si l'ordinateur ne voit pas la clé (certaines images ne démarrent que comme un CD).
++
++Sur l'ordinateur : menu de démarrage avec F12, F11, F9 ou Échap selon la marque ; choisir l'entrée USB (souvent « Sony » ou « Linux File-Stor »). Si le démarrage sécurisé (Secure Boot) refuse la clé, le couper le temps de la réparation.
++</item>
++
++<item key="yj_cle_stop_btn,yj_cle_on">
++Arrête la clé USB et rend au téléphone son mode habituel avec l'ordinateur (transfert de fichiers MTP). Arrêtez-la avant de débrancher : l'image n'est jamais modifiée, mais l'ordinateur peut garder la main dessus.
++</item>
++
++<item key="yj_derniere_ok,yj_derniere_android,page:yj_derniere">
++Après 13 mauvais codes de suite, il ne reste qu'un essai : un 14e mauvais code efface toute la mémoire interne (configuration d'usine). La carte microSD n'est pas touchée.
++
++Le compteur :
++• 10 mauvais codes de suite : le téléphone s'éteint ;
++• 3 de plus après le redémarrage : cet avertissement ;
++• une attente imposée par le téléphone (trop d'essais rapprochés) ne compte pas comme une erreur ;
++• le bon code dans TWRP, ou le déverrouillage d'Android, remet le compteur à 0.
++
++Si vous n'êtes pas sûr du code, redémarrez Android et déverrouillez-le là.
++</item>
++
 +</help>
 diff --git a/gui/theme/portrait_hdpi/images/back.png b/gui/theme/portrait_hdpi/images/back.png
 index 7369e2baa41fe4fa7b39cff33b3f2f2f4bdbb004..a4aff8068b0aa28a406bbe525c93993b5d79dfa5 100644
@@ -55180,7 +55899,7 @@ index 0000000..5e1a5c5
 +
 +#endif // _YOANNJAP_GUI_HEADER
 diff --git a/minuitwrp/events.cpp b/minuitwrp/events.cpp
-index e497df6..f2455a6 100644
+index e497df6..15dc793 100644
 --- a/minuitwrp/events.cpp
 +++ b/minuitwrp/events.cpp
 @@ -14,6 +14,7 @@
@@ -55191,7 +55910,17 @@ index e497df6..f2455a6 100644
  #include <stdio.h>
  #include <stdlib.h>
  #include <fcntl.h>
-@@ -134,15 +135,35 @@ static inline int ABS(int x) {
+@@ -27,6 +28,9 @@
+ #include <stdio.h>
+ #include <string.h>
+ #include <fstream>
++#include <string>
++#include <time.h>
++#include <cutils/properties.h>
+ #ifdef USE_QTI_AIDL_HAPTICS_FIX_OFF
+ #include <thread>
+ #endif
+@@ -134,15 +138,76 @@ static inline int ABS(int x) {
  }
  
  int write_to_file(const std::string& fn, const std::string& line) {
@@ -55226,8 +55955,49 @@ index e497df6..f2455a6 100644
 +static int yj_ff_type __attribute__((unused)) = FF_CONSTANT;
 +static bool yj_ff_told __attribute__((unused)) = false;
 +
++// v24: an LED-class vibrator of any name (cs40l25:vibrator on the Xperia 1 VII),
++// looked for again every 2 s until found (its driver may come late, after its
++// firmware). Written directly when SELinux lets TWRP, else by init
++// (init.rc: property twrp.yj.vibre, LED name in twrp.yj.vib.led).
++static std::string yj_led;
++static time_t yj_led_next = 0;
++static bool yj_led_direct = true;
++
++static std::string yj_led_vibrator()
++{
++	if (!yj_led.empty() || time(NULL) < yj_led_next)
++		return yj_led;
++	yj_led_next = time(NULL) + 2;
++	DIR* d = opendir("/sys/class/leds");
++	struct dirent* e;
++	while (d && (e = readdir(d)) != NULL) {
++		std::string n = e->d_name;
++		if (n.size() >= 8 && n.compare(n.size() - 8, 8, "vibrator") == 0 &&
++				n.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789:_-.") == std::string::npos &&
++				access(("/sys/class/leds/" + n + "/activate").c_str(), F_OK) == 0) {
++			yj_led = n;
++			LOGI("vibreur : vibreur à LED trouvé : /sys/class/leds/%s\n", n.c_str());
++			break;
++		}
++	}
++	if (d)
++		closedir(d);
++	return yj_led;
++}
++
++static bool yj_led_write(const std::string& path, const std::string& value)
++{
++	int fd = open(path.c_str(), O_WRONLY | O_CLOEXEC);
++	if (fd < 0)
++		return false;
++	bool ok = write(fd, value.data(), value.size()) == (ssize_t)value.size();
++	close(fd);
++	return ok;
++}
++
 +void ev_vibrator_rescan()
 +{
++	yj_led_next = 0;
 +	if (yj_ff_fd >= 0)
 +		return;
 +	yj_ff_told = false;
@@ -55235,7 +56005,7 @@ index e497df6..f2455a6 100644
  }
  
  #ifndef TW_NO_HAPTICS
-@@ -182,11 +203,100 @@ int vibrate(int timeout_ms)
+@@ -182,11 +247,119 @@ int vibrate(int timeout_ms)
          write_to_file(VIBRATOR_TIMEOUT_FILE, tout);
      }
  #else
@@ -55324,7 +56094,26 @@ index e497df6..f2455a6 100644
 +        if (!told)
 +            LOGI("vibreur : retour de force refusé (errno %d), essai par /sys/class/leds\n", errno);
 +    }
-+    if (access(LEDS_HAPTICS_ACTIVATE_FILE, F_OK) == 0) {
++    std::string led = yj_led_vibrator();
++    if (!led.empty()) {
++        std::string base = "/sys/class/leds/" + led;
++        bool direct = yj_led_direct && yj_led_write(base + "/duration", tout) && yj_led_write(base + "/activate", "1");
++        if (!direct) {
++            if (yj_led_direct)
++                LOGI("vibreur : %s refusé à TWRP (errno %d), écrit par init\n", base.c_str(), errno);
++            yj_led_direct = false;
++            static bool named = false, flip = false;
++            if (!named)
++                property_set("twrp.yj.vib.led", led.c_str());
++            named = true;
++            // a different value each time, so that init sees a change
++            std::string v = std::to_string(timeout_ms + (flip ? 1 : 0));
++            flip = !flip;
++            property_set("twrp.yj.vibre", v.c_str());
++        }
++        if (!told)
++            LOGI("vibreur : %s (%s, %d ms)\n", base.c_str(), direct ? "écriture directe" : "par init", timeout_ms);
++    } else if (access(LEDS_HAPTICS_ACTIVATE_FILE, F_OK) == 0) {
 +        int a = write_to_file(LEDS_HAPTICS_DURATION_FILE, tout);
 +        int b = write_to_file(LEDS_HAPTICS_ACTIVATE_FILE, "1");
 +        if (!told)
@@ -55413,10 +56202,10 @@ index 03548e3..902fec9 100644
  	// Always force a sync before we reboot
  	sync();
 diff --git a/twrp.cpp b/twrp.cpp
-index 95200c2..df0c055 100644
+index 95200c2..b0c09d0 100644
 --- a/twrp.cpp
 +++ b/twrp.cpp
-@@ -53,10 +53,16 @@ extern "C" {
+@@ -53,10 +53,17 @@ extern "C" {
  #include "gui/objects.hpp"
  #include "twcommon.h"
  #include "twrp-functions.hpp"
@@ -55424,6 +56213,7 @@ index 95200c2..df0c055 100644
 +#include "yjjournal.hpp"
 +#include "yjunique.hpp"
 +#include "yjkernel.hpp"
++#include "yjverrou.hpp"
 +#include "yjwifi.hpp"
  #include "data.hpp"
  
@@ -55433,7 +56223,7 @@ index 95200c2..df0c055 100644
  #include <android-base/strings.h>
  #else
  #include <base/strings.h>
-@@ -75,6 +81,7 @@ extern "C" {
+@@ -75,6 +82,7 @@ extern "C" {
  
  #ifdef TW_INCLUDE_CRYPTO
  #include <android-base/file.h>
@@ -55441,7 +56231,7 @@ index 95200c2..df0c055 100644
  #include <android-base/parseint.h>
  #include <android/binder_auto_utils.h>
  #include <aidl/android/hardware/security/keymint/IKeyMintDevice.h>
-@@ -86,6 +93,7 @@ extern "C" {
+@@ -86,6 +94,7 @@ extern "C" {
  #include <spawn.h>
  #include <sys/socket.h>
  #include <sys/wait.h>
@@ -55449,7 +56239,7 @@ index 95200c2..df0c055 100644
  #include <fstream>
  #include <fcntl.h>
  #include <inttypes.h>
-@@ -118,6 +126,92 @@ TWPartitionManager PartitionManager;
+@@ -118,6 +127,92 @@ TWPartitionManager PartitionManager;
  int Log_Offset;
  bool datamedia;
  
@@ -55542,17 +56332,18 @@ index 95200c2..df0c055 100644
  static void Print_Prop(const char *key, const char *name, void *cookie) {
  	printf("%s=%s\n", key, name);
  }
-@@ -293,7 +387,9 @@ static void process_recovery_mode(twrpAdbBuFifo* adb_bu_fifo, bool skip_decrypti
+@@ -293,7 +388,10 @@ static void process_recovery_mode(twrpAdbBuFifo* adb_bu_fifo, bool skip_decrypti
  	if (access("/xperia_ce_local_ui", F_OK) != 0)
  		android::keystore::copySqliteDb();
  #endif
 +	yj_stage("deverrouillage");
++	yj_essais_info();  // wrong codes in a row, shown on the unlock page
  	Decrypt_Page(skip_decryption, datamedia);
 +	yj_stage("apres-deverrouillage");
  
  	// Check for and load custom theme if present
  	TWFunc::check_selinux_support();
-@@ -301,8 +397,14 @@ static void process_recovery_mode(twrpAdbBuFifo* adb_bu_fifo, bool skip_decrypti
+@@ -301,8 +399,14 @@ static void process_recovery_mode(twrpAdbBuFifo* adb_bu_fifo, bool skip_decrypti
  	PartitionManager.Output_Partition_Logging();
  
  	// Fixup the RTC clock on devices which require it
@@ -55568,7 +56359,7 @@ index 95200c2..df0c055 100644
  
  	DataManager::LoadTWRPFolderInfo();
  	DataManager::ReadSettingsFile();
-@@ -876,6 +978,12 @@ static bool ProbeSonyDeKeys(const char* target, SonyCeProbe* ce) {
+@@ -876,6 +980,12 @@ static bool ProbeSonyDeKeys(const char* target, SonyCeProbe* ce) {
  	                               reference.peek() == std::char_traits<char>::eof() &&
  	                               expected == device_policy.key_raw_ref;
  	printf("Sony DE probe: system key matches existing filesystem reference=%d\n", reference_matches);
@@ -55581,7 +56372,7 @@ index 95200c2..df0c055 100644
  
  	android::fscrypt::EncryptionPolicy user_policy;
  	const bool user_installed =
-@@ -1183,6 +1291,78 @@ static void LogSonyHealthKernel() {
+@@ -1183,6 +1293,78 @@ static void LogSonyHealthKernel() {
      }
  }
  
@@ -55660,7 +56451,7 @@ index 95200c2..df0c055 100644
  static void ProbeSonyFbeServices() {
  	if (access("/tmp/xperia-fbe-startup-failed", F_OK) == 0) {
  		printf("Sony FBE disabled after startup failure\n");
-@@ -1205,6 +1385,8 @@ static void ProbeSonyFbeServices() {
+@@ -1205,6 +1387,8 @@ static void ProbeSonyFbeServices() {
  	if (storage_status && statvfs("/vendor", &vendor) == 0 && (vendor.f_flag & ST_RDONLY))
  		DataManager::SetValue("tw_xperia_storage_vendor", "Read-only mount verified");
  	const bool services_started = property_get_bool("sys.xperia.fbe_probe", false);
@@ -55669,7 +56460,7 @@ index 95200c2..df0c055 100644
  	if (!services_started && property_set("sys.xperia.fbe_probe", "1") != 0) {
  		printf("Sony FBE probe could not trigger security services\n");
  		return;
-@@ -1247,7 +1429,10 @@ static void ProbeSonyFbeServices() {
+@@ -1247,7 +1431,10 @@ static void ProbeSonyFbeServices() {
  				{"android.system.keystore2.IKeystoreService/default", "init.svc.xperia_keystore2"},
  				{"android.security.authorization", "init.svc.xperia_keystore2"},
  			}, 30);
@@ -55681,7 +56472,7 @@ index 95200c2..df0c055 100644
  				if (access("/xperia_ce_local_ui", F_OK) == 0) {
  					SonyCeProbe ce;
  					if (MountSonyEncryptedData(&ce)) {
-@@ -1264,8 +1449,10 @@ static void ProbeSonyFbeServices() {
+@@ -1264,8 +1451,10 @@ static void ProbeSonyFbeServices() {
  			printf("Sony FBE probe could not start Keystore2 after the HALs\n");
  		}
  	}
@@ -55693,7 +56484,7 @@ index 95200c2..df0c055 100644
  	ExportSonyStockKeystore();
  	LogSonyFbeProbeDiagnostics();
  }
-@@ -1288,6 +1475,15 @@ void XperiaDataUnmounted() {
+@@ -1288,6 +1477,15 @@ void XperiaDataUnmounted() {
  #endif
  }
  
@@ -55709,7 +56500,7 @@ index 95200c2..df0c055 100644
  bool XperiaRequestDataUnlock() {
  #ifdef TW_INCLUDE_CRYPTO
      if (!sony_ce_credential_type) return false;
-@@ -1327,6 +1523,35 @@ bool XperiaCheckCeFromGui([[maybe_unused]] std::string& password) {
+@@ -1327,6 +1525,35 @@ bool XperiaCheckCeFromGui([[maybe_unused]] std::string& password) {
  #endif
  }
  
@@ -55745,7 +56536,7 @@ index 95200c2..df0c055 100644
  #if defined(__aarch64__)
  static int LogDisplayModule(dl_phdr_info* info, size_t, void*) {
  	const char* path = info->dlpi_name;
-@@ -1404,6 +1629,12 @@ int main(int argc, char **argv) {
+@@ -1404,6 +1631,12 @@ int main(int argc, char **argv) {
  	time_t StartupTime = time(NULL);
  	printf("Starting TWRP %s-%s on %s (pid %d)\n", TW_VERSION_STR, TW_GIT_REVISION, ctime(&StartupTime), getpid());
  
@@ -55758,7 +56549,7 @@ index 95200c2..df0c055 100644
  	// Load default values to set DataManager constants and handle ifdefs
  	DataManager::SetDefaultValues();
  	// Sony service bootstrap must not consume BCB/startup arguments or open a GUI.
-@@ -1421,6 +1652,7 @@ int main(int argc, char **argv) {
+@@ -1421,6 +1654,7 @@ int main(int argc, char **argv) {
  			printf("Sony bootstrap: vendor is not verified read-only\n");
  			return EXIT_FAILURE;
  		}
@@ -55766,7 +56557,7 @@ index 95200c2..df0c055 100644
  		if (property_set("sys.xperia.fbe_probe", "1") != 0)
  			return EXIT_FAILURE;
  		printf("Sony bootstrap: security service startup requested\n");
-@@ -1452,6 +1684,21 @@ int main(int argc, char **argv) {
+@@ -1452,6 +1686,21 @@ int main(int argc, char **argv) {
  		LOGERR("Failing out of recovery due to problem with fstab.\n");
  		return -1;
  	}
@@ -55788,7 +56579,7 @@ index 95200c2..df0c055 100644
  
  #ifdef TW_LOAD_VENDOR_MODULES
  	if (startup.Get_Fastboot_Mode()) {
-@@ -1464,10 +1711,13 @@ int main(int argc, char **argv) {
+@@ -1464,10 +1713,13 @@ int main(int argc, char **argv) {
  #endif
  
  #ifdef TW_INCLUDE_CRYPTO
@@ -55802,7 +56593,7 @@ index 95200c2..df0c055 100644
  	printf("Starting the UI...\n");
  #if defined(__aarch64__)
  	EnableDisplayCrashTrace();
-@@ -1475,9 +1725,11 @@ int main(int argc, char **argv) {
+@@ -1475,9 +1727,11 @@ int main(int argc, char **argv) {
  	if (gui_init() != 0)
  		return EXIT_FAILURE;
  
@@ -55814,7 +56605,7 @@ index 95200c2..df0c055 100644
  	gui_loadResources();
  
  	std::string value;
-@@ -1519,17 +1771,108 @@ int main(int argc, char **argv) {
+@@ -1519,17 +1773,108 @@ int main(int argc, char **argv) {
  					charging = ' ';
  			}
  #else
@@ -55928,7 +56719,7 @@ index 95200c2..df0c055 100644
  
  			// Sleep for a specified interval (e.g., 1 second) before checking again
  			SampleRecoveryCpuBounded();
-@@ -1550,6 +1893,7 @@ int main(int argc, char **argv) {
+@@ -1550,6 +1895,7 @@ int main(int argc, char **argv) {
  		reboot();
  		return 0;
  	} else {
@@ -55936,7 +56727,7 @@ index 95200c2..df0c055 100644
  		process_recovery_mode(adb_bu_fifo, startup.Should_Skip_Decryption());
  	}
  
-@@ -1559,6 +1903,7 @@ int main(int argc, char **argv) {
+@@ -1559,6 +1905,7 @@ int main(int argc, char **argv) {
  	TWFunc::checkforapp(); //Checking compatibility for TWRP app
  
  	// Launch the main GUI
@@ -55974,6 +56765,218 @@ index 6abccea..1eb6761 100755
  	int ret_val, zip_verify = 1, unmount_system = 1, reflashtwrp = 0;
  
  	gui_msg(Msg("installing_zip=Installing zip file '{1}'")(path));
+diff --git a/yjcle.cpp b/yjcle.cpp
+new file mode 100644
+index 0000000..c2ba9c9
+--- /dev/null
++++ b/yjcle.cpp
+@@ -0,0 +1,185 @@
++/*
++	yoannjap: the phone shown to a computer as a bootable USB key.
++	This file is part of TWRP/TeamWin Recovery Project (GPLv3 or later).
++
++	Wanted by the owner (07/12) to repair the GRUB of his Linux computers with
++	Boot-Repair from TWRP: the repair itself runs on the computer, started from
++	a USB key holding the Boot-Repair-Disk image. TWRP gives the computer an
++	image file of the card (.iso or .img) as such a key, read-only, through the
++	mass storage function of the USB gadget (the kernel has it:
++	CONFIG_USB_CONFIGFS_MASS_STORAGE=y, journal of the v23). The phone shows
++	nothing else to the computer meanwhile (no MTP, no adb): some computers only
++	start from a plain key. "Stop" gives MTP and adb back.
++
++	The gadget is switched by init (init.rc, sys.usb.config=yj_cle). TWRP writes
++	the image path into the gadget itself when SELinux lets it, else init does,
++	through a link in /tmp (properties hold 91 characters at most).
++*/
++
++#include <errno.h>
++#include <fcntl.h>
++#include <limits.h>
++#include <stdlib.h>
++#include <string.h>
++#include <unistd.h>
++#include <sys/stat.h>
++
++#include <chrono>
++#include <string>
++
++#include <android-base/properties.h>
++
++#include "data.hpp"
++#include "partitions.hpp"
++#include "twcommon.h"
++#include "twrp-functions.hpp"
++#include "yjcle.hpp"
++
++static const std::string kLun = "/config/usb_gadget/g1/functions/mass_storage.0/lun.0";
++static const char* kLink = "/tmp/yj-cle.img";
++static bool g_mtp_was = false;
++
++static bool put(const std::string& file, const std::string& value)
++{
++	int fd = open(file.c_str(), O_WRONLY | O_CLOEXEC);
++	if (fd < 0)
++		return false;
++	bool ok = write(fd, value.data(), value.size()) == (ssize_t)value.size();
++	int err = errno;
++	close(fd);
++	errno = err;
++	return ok;
++}
++
++static std::string get(const std::string& file)
++{
++	std::string v;
++	int fd = open(file.c_str(), O_RDONLY | O_CLOEXEC);
++	if (fd < 0)
++		return v;
++	char buf[512];
++	ssize_t n = read(fd, buf, sizeof(buf));
++	close(fd);
++	if (n > 0)
++		v.assign(buf, (size_t)n);
++	while (!v.empty() && (v.back() == '\n' || v.back() == '\0'))
++		v.pop_back();
++	return v;
++}
++
++static bool usb_state(const std::string& config, int seconds)
++{
++	android::base::SetProperty("sys.usb.config", config);
++	return android::base::WaitForProperty("sys.usb.state", config, std::chrono::seconds(seconds));
++}
++
++// An image of the card or of internal storage, a plain file of a sensible size.
++static bool check_image(const std::string& path, std::string& real, uint64_t& size)
++{
++	char buf[PATH_MAX];
++	if (path.empty() || !realpath(path.c_str(), buf)) {
++		gui_print_color("error", "Image introuvable : %s\n", path.c_str());
++		return false;
++	}
++	real = buf;
++	bool place = real.compare(0, 13, "/external_sd/") == 0 || real.compare(0, 14, "/data/media/0/") == 0;
++	std::string low = real;
++	for (char& c : low)
++		c = (char)tolower((unsigned char)c);
++	bool kind = low.size() > 4 && (low.compare(low.size() - 4, 4, ".iso") == 0 || low.compare(low.size() - 4, 4, ".img") == 0);
++	struct stat st;
++	if (!place || !kind || stat(real.c_str(), &st) != 0 || !S_ISREG(st.st_mode)) {
++		gui_print_color("error", "Choisir un fichier .iso ou .img de la carte microSD ou de la mémoire interne.\n");
++		return false;
++	}
++	size = (uint64_t)st.st_size;
++	if (size < (1ULL << 20)) {
++		gui_print_color("error", "Fichier trop petit pour une image de démarrage.\n");
++		return false;
++	}
++	return true;
++}
++
++static std::string size_text(uint64_t b)
++{
++	char t[32];
++	if (b >= (1ULL << 30))
++		snprintf(t, sizeof(t), "%.1f Go", b / 1073741824.0);
++	else
++		snprintf(t, sizeof(t), "%.0f Mo", b / 1048576.0);
++	for (char* p = t; *p; p++)
++		if (*p == '.')
++			*p = ',';
++	return t;
++}
++
++static int start()
++{
++	std::string path = DataManager::GetStrValue("tw_yj_cle_file"), real;
++	uint64_t size = 0;
++	if (!check_image(path, real, size))
++		return 1;
++	if (access(kLun.c_str(), F_OK) != 0) {
++		gui_print_color("error", "Fonction clé USB absente du noyau ou de la configuration USB.\n");
++		return 1;
++	}
++	bool cdrom = DataManager::GetIntValue("tw_yj_cle_cdrom") != 0;
++	gui_print("Clé USB : %s (%s, %s)…\n", real.c_str(), size_text(size).c_str(), cdrom ? "lecteur de CD" : "disque amovible");
++	g_mtp_was = TWFunc::Toggle_MTP(false);
++	if (!usb_state("none", 4))
++		LOGINFO("yjcle: état USB « none » non confirmé\n");
++	// the image first, then the gadget: by TWRP when it may, else by init
++	put(kLun + "/file", "\n");  // nothing left from a previous image
++	bool direct = put(kLun + "/ro", "1") && put(kLun + "/removable", "1") && put(kLun + "/cdrom", cdrom ? "1" : "0") &&
++		put(kLun + "/file", real);
++	if (!direct) {
++		LOGINFO("yjcle: écriture directe refusée (%s), passage par init\n", strerror(errno));
++		unlink(kLink);
++		if (symlink(real.c_str(), kLink) != 0) {
++			gui_print_color("error", "Lien vers l'image impossible : %s\n", strerror(errno));
++			yj_cle("stop");
++			return 1;
++		}
++		android::base::SetProperty("twrp.yj.cle.cdrom", cdrom ? "1" : "0");
++		android::base::SetProperty("twrp.yj.cle.fichier", kLink);
++	} else {
++		android::base::SetProperty("twrp.yj.cle.fichier", "");
++	}
++	bool up = usb_state("yj_cle", 6);
++	std::string now = get(kLun + "/file");
++	LOGINFO("yjcle: gadget %s, image du lun.0 : %s\n", up ? "branché" : "non confirmé", now.c_str());
++	if (now.empty()) {
++		gui_print_color("error", "L'image n'a pas pu être donnée à la fonction clé USB (journal : yjcle).\n");
++		yj_cle("stop");
++		return 1;
++	}
++	DataManager::SetValue("tw_yj_cle_actif", 1);
++	gui_print_color("highlight", "Le téléphone est maintenant une clé USB pour l'ordinateur branché.\n");
++	gui_print("Sur l'ordinateur : redémarrer, ouvrir le menu de démarrage (souvent F12, F11, F9 ou Échap au "
++		"démarrage) et choisir la clé USB (« Sony » ou « Linux File-Stor Gadget »). En UEFI, désactiver le "
++		"démarrage sécurisé si l'image n'est pas signée.\n");
++	return 0;
++}
++
++int yj_cle(const std::string& what)
++{
++	if (what == "start")
++		return start();
++	// stop: the gadget off, the image let go, MTP and adb back
++	usb_state("none", 4);
++	put(kLun + "/file", "\n");
++	put(kLun + "/cdrom", "0");  // as TWRP's own USB storage of the card expects them
++	put(kLun + "/ro", "0");
++	android::base::SetProperty("twrp.yj.cle.fichier", "");
++	unlink(kLink);
++	if (g_mtp_was) {
++		if (!PartitionManager.Enable_MTP())
++			PartitionManager.Disable_MTP();
++	} else {
++		usb_state("adb", 4);
++	}
++	g_mtp_was = false;
++	DataManager::SetValue("tw_yj_cle_actif", 0);
++	gui_print("Clé USB arrêtée : le téléphone se présente de nouveau normalement à l'ordinateur.\n");
++	return 0;
++}
+diff --git a/yjcle.hpp b/yjcle.hpp
+new file mode 100644
+index 0000000..dabccc2
+--- /dev/null
++++ b/yjcle.hpp
+@@ -0,0 +1,15 @@
++/*
++	yoannjap: the phone shown to a computer as a bootable USB key.
++	This file is part of TWRP/TeamWin Recovery Project (GPLv3 or later).
++*/
++#ifndef _YJCLE_HPP
++#define _YJCLE_HPP
++
++#include <string>
++
++// "start": the image in tw_yj_cle_file (.iso or .img of the card or internal
++// storage) given read-only to the computer (as a CD drive if tw_yj_cle_cdrom);
++// "stop": back to MTP and adb. 0 on success.
++int yj_cle(const std::string& what);
++
++#endif
 diff --git a/yjjournal.cpp b/yjjournal.cpp
 new file mode 100644
 index 0000000..b7aa00c
@@ -62822,12 +63825,334 @@ index 0000000..4c4ded3
 +int yj_unique_code_check(std::string& code);
 +
 +#endif
+diff --git a/yjverrou.cpp b/yjverrou.cpp
+new file mode 100644
+index 0000000..7697998
+--- /dev/null
++++ b/yjverrou.cpp
+@@ -0,0 +1,283 @@
++/*
++	yoannjap: wrong unlock codes in a row in TWRP.
++	This file is part of TWRP/TeamWin Recovery Project (GPLv3 or later).
++
++	Wanted by the owner: after 10 wrong codes in a row TWRP shuts the phone
++	down; after the next 3 it warns that one more wrong code erases the
++	internal storage (as the factory reset; the microSD card is not touched),
++	then erases it on the 14th. A right code in TWRP, or an unlock of Android,
++	sets the count back to 0.
++
++	The count is kept in /metadata: it is there before the data is decrypted,
++	and it is not on the card, which could be swapped. It is raised before each
++	try, so that a power cut does not undo it, and put back when the secure
++	element did not judge the code (a wait it imposes after several wrong codes,
++	or a service error): a right code typed during such a wait must never count.
++	The verdict comes from vold (property twrp.yj.gk: ok, refus, attente:ms, erreur).
++*/
++
++#include <errno.h>
++#include <fcntl.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <unistd.h>
++#include <sys/mount.h>
++#include <sys/stat.h>
++
++#include <string>
++
++#include <android-base/properties.h>
++
++#include "data.hpp"
++#include "partitions.hpp"
++#include "twcommon.h"
++#include "twrp-functions.hpp"
++#include "yjjournal.hpp"
++#include "yjunique.hpp"
++#include "yjverrou.hpp"
++
++#ifndef YJ_VERROU_META
++#define YJ_VERROU_META "/metadata"  // a folder on the PC bench
++#endif
++
++static const std::string kMeta = YJ_VERROU_META;
++static const std::string kDir = kMeta + "/yj-twrp";
++static const std::string kFile = kDir + "/essais";
++static const int kEteindre = 10, kDerniere = 13, kEffacer = 14;
++
++static void pause_s(unsigned s)
++{
++#ifndef YJ_VERROU_BANC
++	sleep(s);  // time to read the message
++#else
++	(void)s;
++#endif
++}
++
++static bool meta_mounted()
++{
++#ifdef YJ_VERROU_BANC
++	return true;
++#else
++	FILE* f = fopen("/proc/mounts", "re");
++	if (!f)
++		return false;
++	char line[512];
++	bool found = false;
++	while (!found && fgets(line, sizeof(line), f)) {
++		char* sp = strchr(line, ' ');
++		found = sp && strncmp(sp, " /metadata ", 11) == 0;
++	}
++	fclose(f);
++	return found;
++#endif
++}
++
++// /metadata only for the time of a read or a write when nothing else has it
++// mounted (the decryption mounts it on its own and would fail otherwise).
++class MetaUse {
++public:
++	MetaUse()
++	{
++		ok = meta_mounted();
++#ifndef YJ_VERROU_BANC
++		if (!ok) {
++			ok = mount("/dev/block/by-name/metadata", kMeta.c_str(), "f2fs", MS_NOSUID | MS_NODEV | MS_NOEXEC,
++				NULL) == 0;
++			mine = ok;
++			if (!ok)
++				LOGINFO("essais : /metadata non monté (%s)\n", strerror(errno));
++		}
++#endif
++	}
++	~MetaUse()
++	{
++		if (mine && umount(kMeta.c_str()) != 0)
++			LOGINFO("essais : /metadata non démonté (%s)\n", strerror(errno));
++	}
++	bool ok = false;
++	bool mine = false;
++};
++
++static int read_count()
++{
++	MetaUse m;
++	if (!m.ok)
++		return 0;
++	char buf[16] = "";
++	int fd = open(kFile.c_str(), O_RDONLY | O_CLOEXEC);
++	if (fd < 0)
++		return 0;
++	ssize_t n = read(fd, buf, sizeof(buf) - 1);
++	close(fd);
++	buf[n > 0 ? n : 0] = '\0';
++	int v = atoi(buf);
++	return v < 0 ? 0 : v > 99 ? 99 : v;
++}
++
++static bool write_count(int n)
++{
++	MetaUse m;
++	if (!m.ok)
++		return false;
++	if (n <= 0) {
++		bool gone = unlink(kFile.c_str()) == 0 || errno == ENOENT;
++		return gone;
++	}
++	mkdir(kDir.c_str(), 0700);
++	int fd = open(kFile.c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0600);
++	if (fd < 0) {
++		LOGINFO("essais : écriture impossible (%s)\n", strerror(errno));
++		return false;
++	}
++	std::string t = std::to_string(n) + "\n";
++	bool ok = write(fd, t.data(), t.size()) == (ssize_t)t.size();
++	ok = fsync(fd) == 0 && ok;
++	close(fd);
++	return ok;
++}
++
++int yj_essais_avant()
++{
++	int n = read_count();
++	android::base::SetProperty("twrp.yj.gk", "");
++	if (!write_count(n + 1))
++		LOGINFO("essais : compteur non enregistré\n");
++	return n;
++}
++
++int yj_essais_apres(int avant, bool bon)
++{
++	if (bon) {
++		if (avant > 0)
++			LOGINFO("essais : bon code après %d erreurs, compteur remis à 0\n", avant);
++		write_count(0);
++		return 0;
++	}
++	std::string gk = android::base::GetProperty("twrp.yj.gk", "");
++	if (gk != "refus") {
++		write_count(avant);  // not judged: not counted
++		if (gk.compare(0, 8, "attente:") == 0) {
++			long ms = atol(gk.c_str() + 8);
++			gui_print_color("warning", "La puce de sécurité impose d'attendre %ld s avant un nouvel essai ; cet essai "
++				"n'est pas compté comme une erreur.\n", (ms + 999) / 1000);
++		} else {
++			LOGINFO("essais : code non jugé (%s), pas compté\n", gk.empty() ? "aucune réponse" : gk.c_str());
++		}
++		return 0;
++	}
++	int n = avant + 1;
++	LOGINFO("essais : %d mauvais codes de suite\n", n);
++	if (n == kEteindre)
++		return 1;
++	if (n == kDerniere)
++		return 2;
++	if (n >= kEffacer)
++		return 3;
++	return 0;
++}
++
++int yj_essais_suite(int avant, bool bon)
++{
++	int what = yj_essais_apres(avant, bon);
++	yj_essais_info();
++	if (what == 1) {
++		gui_print_color("error", "%d mauvais codes de suite : TWRP éteint le téléphone.\n", kEteindre);
++		yj_journal_write_now();
++		pause_s(4);
++#ifndef YJ_VERROU_BANC
++		TWFunc::tw_reboot(rb_poweroff);
++#endif
++	} else if (what == 2) {
++		gui_print_color("error", "DERNIÈRE POSSIBILITÉ : un mauvais code de plus effacera toute la mémoire interne "
++			"(configuration d'usine). La carte microSD ne sera pas touchée.\n");
++	} else if (what == 3) {
++		gui_print_color("error", "%d mauvais codes de suite : effacement de toute la mémoire interne "
++			"(configuration d'usine)…\n", avant + 1);
++		yj_journal_write_now();
++#ifndef YJ_VERROU_BANC
++		bool erased = yj_format_data();
++#else
++		bool erased = getenv("BANC_EFFACE_RATE") == NULL;
++#endif
++		if (erased) {
++			write_count(0);
++			gui_print_color("error", "Mémoire interne effacée. Redémarrage : Android se configurera comme neuf.\n");
++			yj_journal_write_now();
++			pause_s(4);
++#ifndef YJ_VERROU_BANC
++			TWFunc::tw_reboot(rb_system);
++#endif
++		} else {
++			// the count stays: the next wrong code tries again; the phone is shut down meanwhile
++			gui_print_color("error", "Effacement impossible (voir le journal) : TWRP éteint le téléphone.\n");
++			yj_journal_write_now();
++			pause_s(4);
++#ifndef YJ_VERROU_BANC
++			TWFunc::tw_reboot(rb_poweroff);
++#endif
++		}
++	}
++	return what;
++}
++
++void yj_essais_info()
++{
++	int n = read_count();
++	std::string msg;
++	if (n >= kDerniere)
++		msg = "DERNIÈRE POSSIBILITÉ : un mauvais code de plus efface toute la mémoire interne (configuration d'usine).";
++	else if (n >= kEteindre)
++		msg = std::to_string(n) + " mauvais codes de suite. Encore " + std::to_string(kDerniere - n) +
++			(kDerniere - n > 1 ? " erreurs" : " erreur") + " avant le dernier avertissement, puis l'effacement de la "
++			"mémoire interne.";
++	else if (n > 0)
++		msg = std::to_string(n) + (n > 1 ? " mauvais codes de suite" : " mauvais code") + " : à " +
++			std::to_string(kEteindre) + ", TWRP éteint le téléphone.";
++	DataManager::SetValue("tw_yj_essais_msg", msg);
++	DataManager::SetValue("tw_yj_essais_derniere", n >= kDerniere ? 1 : 0);
++}
++
++void yj_essais_script()
++{
++#ifndef YJ_VERROU_BANC
++	static const char* kDirScript = "/data/adb/service.d";
++	static const char* kScript = "/data/adb/service.d/twrp-yoannjap-essais.sh";
++#else
++	std::string d = std::string(getenv("BANC_ADB") ? getenv("BANC_ADB") : "/tmp/banc-adb") + "/service.d";
++	std::string s = d + "/twrp-yoannjap-essais.sh";
++	const char* kDirScript = d.c_str();
++	const char* kScript = s.c_str();
++#endif
++	struct stat st;
++	if (stat(kDirScript, &st) != 0 || !S_ISDIR(st.st_mode))
++		return;  // no KernelSU here
++	static const char* kText =
++		"#!/system/bin/sh\n"
++		"# TWRP yoannjap : compteur des mauvais codes de TWRP remis à 0 dès qu'Android est déverrouillé.\n"
++		"# Posé par TWRP ; il le remet tel quel s'il est modifié ou supprimé.\n"
++		"until [ \"$(getprop sys.user.0.ce_available)\" = true ]; do sleep 20; done\n"
++		"rm -f /metadata/yj-twrp/essais\n";
++	std::string now;
++	FILE* f = fopen(kScript, "re");
++	if (f) {
++		char buf[1024];
++		size_t n;
++		while ((n = fread(buf, 1, sizeof(buf), f)) > 0)
++			now.append(buf, n);
++		fclose(f);
++	}
++	if (now == kText && stat(kScript, &st) == 0 && (st.st_mode & 0777) == 0755)
++		return;
++	int fd = open(kScript, O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0755);
++	if (fd < 0) {
++		LOGINFO("essais : script Android non posé (%s)\n", strerror(errno));
++		return;
++	}
++	bool ok = write(fd, kText, strlen(kText)) == (ssize_t)strlen(kText);
++	ok = fsync(fd) == 0 && ok;
++	close(fd);
++	chmod(kScript, 0755);
++	LOGINFO("essais : script Android %s\n", ok ? "posé (remise à 0 au déverrouillage)" : "incomplet");
++}
+diff --git a/yjverrou.hpp b/yjverrou.hpp
+new file mode 100644
+index 0000000..8bc7622
+--- /dev/null
++++ b/yjverrou.hpp
+@@ -0,0 +1,27 @@
++/*
++	yoannjap: wrong unlock codes in a row in TWRP (shutdown, last warning, erase).
++	This file is part of TWRP/TeamWin Recovery Project (GPLv3 or later).
++*/
++#ifndef _YJVERROU_HPP
++#define _YJVERROU_HPP
++
++// Before each check of the lock screen code: the try is counted at once (a
++// power cut does not undo it). Returns the count before this try.
++int yj_essais_avant();
++
++// After the check. Returns what TWRP has to do now:
++//   0 nothing, 1 shut the phone down (10 wrong codes), 2 last warning (13),
++//   3 erase the internal storage (14 and more).
++int yj_essais_apres(int avant, bool bon);
++
++// Does it (messages, shutdown, erase); returns the same code.
++int yj_essais_suite(int avant, bool bon);
++
++// tw_yj_essais_msg and tw_yj_essais_derniere for the unlock pages.
++void yj_essais_info();
++
++// Once the data is readable: the KernelSU script that sets the count back to 0
++// when Android is unlocked.
++void yj_essais_script();
++
++#endif
 diff --git a/yjwifi.cpp b/yjwifi.cpp
 new file mode 100644
-index 0000000..c870521
+index 0000000..a58ee5a
 --- /dev/null
 +++ b/yjwifi.cpp
-@@ -0,0 +1,2727 @@
+@@ -0,0 +1,3365 @@
 +/*
 +	yoannjap: Wi-Fi and kDrive in TWRP for the Xperia 1 VII (pdx256).
 +
@@ -62896,8 +64221,10 @@ index 0000000..c870521
 +
 +#include <android-base/properties.h>
 +#include <openssl/crypto.h>
++#include <openssl/evp.h>
 +#include <openssl/mem.h>
 +#include <openssl/rand.h>
++#include <openssl/sha.h>
 +
 +#include "data.hpp"
 +#include "partitions.hpp"
@@ -65373,6 +66700,578 @@ index 0000000..c870521
 +	yj_journal_write_now();
 +}
 +
++// ------------------------------------------------------------- kernel updates
++//
++// v24 (demande du 07/12): the newest builds of the kernel in use, found on
++// GitHub from TWRP (WildKernels by default; other repositories, one
++// « owner/repo » per line, in TWRP/noyaux-sources.txt of the card). The rclone
++// of Termux fetches the list (GitHub API) and the file chosen; the file is
++// checked against the SHA-256 GitHub gives, then installed by the usual
++// « Update the kernel » path (module interface check, current kernel kept).
++
++// A small JSON reader for the GitHub answers (objects, arrays, strings, numbers).
++struct JVal {
++	enum T { kNull, kBool, kNum, kStr, kArr, kObj } t = kNull;
++	std::string s;
++	double n = 0;
++	bool b = false;
++	std::vector<JVal> a;
++	std::vector<std::pair<std::string, JVal>> o;
++	const JVal* get(const char* k) const
++	{
++		for (const auto& kv : o)
++			if (kv.first == k)
++				return &kv.second;
++		return NULL;
++	}
++	std::string str(const char* k) const
++	{
++		const JVal* v = get(k);
++		return v && v->t == kStr ? v->s : std::string();
++	}
++	double num(const char* k) const
++	{
++		const JVal* v = get(k);
++		return v && v->t == kNum ? v->n : 0;
++	}
++};
++
++struct JParser {
++	const std::string& t;
++	size_t i = 0;
++	int depth = 0;
++	explicit JParser(const std::string& text) : t(text) {}
++	void ws()
++	{
++		while (i < t.size() && (t[i] == ' ' || t[i] == '\n' || t[i] == '\r' || t[i] == '\t'))
++			i++;
++	}
++	static void utf8(std::string& out, unsigned cp)
++	{
++		if (cp < 0x80) {
++			out += (char)cp;
++		} else if (cp < 0x800) {
++			out += (char)(0xC0 | (cp >> 6));
++			out += (char)(0x80 | (cp & 0x3F));
++		} else if (cp < 0x10000) {
++			out += (char)(0xE0 | (cp >> 12));
++			out += (char)(0x80 | ((cp >> 6) & 0x3F));
++			out += (char)(0x80 | (cp & 0x3F));
++		} else {
++			out += (char)(0xF0 | (cp >> 18));
++			out += (char)(0x80 | ((cp >> 12) & 0x3F));
++			out += (char)(0x80 | ((cp >> 6) & 0x3F));
++			out += (char)(0x80 | (cp & 0x3F));
++		}
++	}
++	bool hex4(unsigned& v)
++	{
++		if (i + 4 > t.size())
++			return false;
++		v = 0;
++		for (int k = 0; k < 4; k++) {
++			char c = t[i++];
++			v <<= 4;
++			if (c >= '0' && c <= '9') v |= (unsigned)(c - '0');
++			else if (c >= 'a' && c <= 'f') v |= (unsigned)(c - 'a' + 10);
++			else if (c >= 'A' && c <= 'F') v |= (unsigned)(c - 'A' + 10);
++			else return false;
++		}
++		return true;
++	}
++	bool str(std::string& out)
++	{
++		if (i >= t.size() || t[i] != '"')
++			return false;
++		i++;
++		while (i < t.size() && t[i] != '"') {
++			char c = t[i++];
++			if (c != '\\') {
++				out += c;
++				continue;
++			}
++			if (i >= t.size())
++				return false;
++			c = t[i++];
++			switch (c) {
++				case 'n': out += '\n'; break;
++				case 't': out += '\t'; break;
++				case 'r': break;
++				case 'b': case 'f': break;
++				case 'u': {
++					unsigned cp;
++					if (!hex4(cp))
++						return false;
++					if (cp >= 0xD800 && cp < 0xDC00 && i + 6 <= t.size() && t[i] == '\\' && t[i + 1] == 'u') {
++						i += 2;
++						unsigned lo;
++						if (!hex4(lo))
++							return false;
++						cp = 0x10000 + ((cp - 0xD800) << 10) + (lo - 0xDC00);
++					}
++					utf8(out, cp);
++					break;
++				}
++				default: out += c;
++			}
++		}
++		if (i >= t.size())
++			return false;
++		i++;
++		return true;
++	}
++	bool val(JVal& v)
++	{
++		ws();
++		if (i >= t.size() || ++depth > 40)
++			return false;
++		bool ok = true;
++		char c = t[i];
++		if (c == '{') {
++			v.t = JVal::kObj;
++			i++;
++			ws();
++			if (i < t.size() && t[i] == '}') {
++				i++;
++			} else {
++				while (ok) {
++					ws();
++					std::string k;
++					JVal item;
++					ok = str(k);
++					ws();
++					ok = ok && i < t.size() && t[i++] == ':' && val(item);
++					if (ok)
++						v.o.emplace_back(std::move(k), std::move(item));
++					ws();
++					if (ok && i < t.size() && t[i] == ',') { i++; continue; }
++					ok = ok && i < t.size() && t[i++] == '}';
++					break;
++				}
++			}
++		} else if (c == '[') {
++			v.t = JVal::kArr;
++			i++;
++			ws();
++			if (i < t.size() && t[i] == ']') {
++				i++;
++			} else {
++				while (ok) {
++					JVal item;
++					ok = val(item);
++					if (ok)
++						v.a.push_back(std::move(item));
++					ws();
++					if (ok && i < t.size() && t[i] == ',') { i++; continue; }
++					ok = ok && i < t.size() && t[i++] == ']';
++					break;
++				}
++			}
++		} else if (c == '"') {
++			v.t = JVal::kStr;
++			ok = str(v.s);
++		} else if (t.compare(i, 4, "true") == 0) {
++			v.t = JVal::kBool; v.b = true; i += 4;
++		} else if (t.compare(i, 5, "false") == 0) {
++			v.t = JVal::kBool; i += 5;
++		} else if (t.compare(i, 4, "null") == 0) {
++			i += 4;
++		} else {
++			size_t st = i;
++			while (i < t.size() && (isdigit((unsigned char)t[i]) || t[i] == '-' || t[i] == '+' || t[i] == '.' ||
++					t[i] == 'e' || t[i] == 'E'))
++				i++;
++			ok = i > st;
++			v.t = JVal::kNum;
++			v.n = ok ? strtod(t.substr(st, i - st).c_str(), NULL) : 0;
++		}
++		depth--;
++		return ok;
++	}
++};
++
++static bool json_parse(const std::string& text, JVal& out)
++{
++	JParser p(text);
++	return p.val(out);
++}
++
++// "6.6.127-android15-8-..." -> sublevel 127, interface "android15-6.6"
++struct KernelId {
++	std::string release, kmi;
++	int major = 0, minor = 0, sub = -1;
++};
++
++static KernelId kernel_now()
++{
++	KernelId k;
++	std::string v;
++	if (!read_file("/proc/version", v))
++		return k;
++	// "Linux version <release> (...)"
++	size_t p = v.find("version ");
++	if (p == std::string::npos)
++		return k;
++	p += 8;
++	size_t e = v.find(' ', p);
++	k.release = v.substr(p, e == std::string::npos ? std::string::npos : e - p);
++	sscanf(k.release.c_str(), "%d.%d.%d", &k.major, &k.minor, &k.sub);
++	size_t a = k.release.find("android");
++	if (a != std::string::npos && a + 9 <= k.release.size() && isdigit((unsigned char)k.release[a + 7]) &&
++			isdigit((unsigned char)k.release[a + 8]))
++		k.kmi = k.release.substr(a, 9) + "-" + std::to_string(k.major) + "." + std::to_string(k.minor);
++	return k;
++}
++
++// sublevel written in a file name after "<major>.<minor>." (-1 if none)
++static int name_sublevel(const std::string& name, int major, int minor)
++{
++	std::string key = std::to_string(major) + "." + std::to_string(minor) + ".";
++	size_t p = 0;
++	while ((p = name.find(key, p)) != std::string::npos) {
++		bool start = p == 0 || !isdigit((unsigned char)name[p - 1]);
++		size_t q = p + key.size();
++		if (start && q < name.size() && isdigit((unsigned char)name[q]))
++			return atoi(name.c_str() + q);
++		p = q;
++	}
++	return -1;
++}
++
++static bool safe_name(const std::string& n)
++{
++	return !n.empty() && n.size() < 160 && n[0] != '.' &&
++		n.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._+-") == std::string::npos;
++}
++
++static bool safe_repo(const std::string& r)
++{
++	size_t slash = r.find('/');
++	return slash != std::string::npos && slash > 0 && slash + 1 < r.size() && r.find('/', slash + 1) == std::string::npos &&
++		r.size() < 120 && r.find("..") == std::string::npos &&
++		r.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-/") == std::string::npos;
++}
++
++// the rclone of Termux, without any kDrive access (only web addresses here)
++static bool rclone_web_ready()
++{
++	if (!g_ip) {
++		gui_print_color("error", "Connectez d'abord le Wi-Fi (Wi-Fi et kDrive).\n");
++		return false;
++	}
++	if (kRoot.empty() && !PartitionManager.Mount_By_Path("/data", false)) {
++		gui_print_color("error", "La mémoire interne doit être déverrouillée (rclone de Termux).\n");
++		return false;
++	}
++	std::string bin = kTermux + "/usr/bin/rclone";
++	if (!exists(bin)) {
++		gui_print_color("error", "rclone n'est pas installé dans Termux (pkg install rclone).\n");
++		return false;
++	}
++	struct stat a, b;
++	if (stat(at(kRclone).c_str(), &b) != 0 || stat(at(bin).c_str(), &a) != 0 || a.st_size != b.st_size) {
++		gui_print("Copie de rclone en mémoire…\n");
++		if (!copy_file(bin, kRclone, 0700)) {
++			gui_print_color("error", "Copie de rclone impossible.\n");
++			return false;
++		}
++	}
++	return true;
++}
++
++static std::string noyaux_folder()
++{
++	if (PartitionManager.Mount_By_Path(kSd, false))
++		return std::string(kSd) + "/TWRP/noyaux";
++	return "/data/media/0/Download";
++}
++
++static std::string date_fr(const std::string& iso)
++{
++	// "2026-12-01T10:00:00Z" -> "01/12/2026"
++	if (iso.size() < 10)
++		return iso;
++	return iso.substr(8, 2) + "/" + iso.substr(5, 2) + "/" + iso.substr(0, 4);
++}
++
++static const char* kNoyauList = "/tmp/yj_noyaux";
++static const char* kNoyauIdx = "/tmp/yj-noyaux.idx";
++static const char* kNoyauNotes = "/tmp/yj-noyau-notes";
++
++static int noyau_chercher()
++{
++	KernelId now = kernel_now();
++	if (now.kmi.empty()) {
++		gui_print_color("error", "Version du noyau illisible (%s).\n", now.release.c_str());
++		return 1;
++	}
++	gui_print("Noyau installé : %s (interface %s).\n", now.release.c_str(), now.kmi.c_str());
++	if (!rclone_web_ready())
++		return 1;
++	std::vector<std::string> repos;
++	std::string conf;
++	if (read_file(noyaux_folder() + "/../noyaux-sources.txt", conf) || read_file(std::string(kSd) + "/TWRP/noyaux-sources.txt", conf)) {
++		size_t pos = 0;
++		while (pos < conf.size()) {
++			size_t nl = conf.find('\n', pos);
++			std::string l = conf.substr(pos, nl == std::string::npos ? std::string::npos : nl - pos);
++			pos = nl == std::string::npos ? conf.size() : nl + 1;
++			while (!l.empty() && (l.back() == '\r' || l.back() == ' '))
++				l.pop_back();
++			if (!l.empty() && l[0] != '#' && safe_repo(l) && repos.size() < 6)
++				repos.push_back(l);
++		}
++	}
++	if (repos.empty())
++		repos.push_back("WildKernels/GKI_KernelSU_SUSFS");
++	struct Cand {
++		std::string repo, tag, date, name, url, digest, ksu, notes;
++		uint64_t size;
++		int sub;
++		double when;
++	};
++	std::vector<Cand> c;
++	for (const std::string& repo : repos) {
++		gui_print("Recherche sur GitHub : %s…\n", repo.c_str());
++		std::string out = "/tmp/yj-noyau.json";
++		unlink(at(out).c_str());
++		int rc = rclone({ "copyurl", "https://api.github.com/repos/" + repo + "/releases?per_page=4", at(out) },
++			"Liste des publications", NULL, true);
++		std::string text;
++		JVal root;
++		if (rc != 0 || !read_file(out, text) || !json_parse(text, root) || root.t != JVal::kArr) {
++			gui_print_color("warning", "  %s : liste illisible (code %d, voir le journal).\n", repo.c_str(), rc);
++			if (!text.empty())
++				LOGINFO("yjnoyau: réponse %s : %s\n", repo.c_str(), text.substr(0, 300).c_str());
++			continue;
++		}
++		for (const JVal& rel : root.a) {
++			if (rel.t != JVal::kObj)
++				continue;
++			const JVal* draft = rel.get("draft");
++			if (draft && draft->b)
++				continue;
++			std::string tag = rel.str("tag_name"), date = rel.str("published_at"), body = rel.str("body");
++			// KernelSU version of this build ("Version" then a 5-digit number), for the manager app
++			std::string ksu;
++			size_t vp = body.find("Version");
++			for (size_t k = vp; vp != std::string::npos && k < body.size() && k < vp + 40; k++) {
++				if (isdigit((unsigned char)body[k]) && k + 5 <= body.size() && isdigit((unsigned char)body[k + 4]) &&
++						(k + 5 == body.size() || !isdigit((unsigned char)body[k + 5]))) {
++					ksu = body.substr(k, 5);
++					break;
++				}
++			}
++			const JVal* assets = rel.get("assets");
++			if (!assets || assets->t != JVal::kArr)
++				continue;
++			std::string notes = body.substr(0, 900);
++			for (char& ch : notes)
++				if (ch == '\r' || ch == '|' || ch == '*' || ch == '#' || ch == '`')
++					ch = ' ';
++			for (const JVal& as : assets->a) {
++				std::string name = as.str("name"), url = as.str("browser_download_url"), low = name;
++				for (char& ch : low)
++					ch = (char)tolower((unsigned char)ch);
++				bool kind = low.size() > 4 && (low.compare(low.size() - 4, 4, ".zip") == 0 || low.compare(low.size() - 4, 4, ".img") == 0);
++				std::string prefix = "https://github.com/" + repo + "/releases/download/";
++				if (!kind || !safe_name(name) || url.compare(0, prefix.size(), prefix) != 0 ||
++						low.find(now.kmi) == std::string::npos)
++					continue;
++				Cand x;
++				x.repo = repo;
++				x.tag = tag;
++				x.date = date_fr(date);
++				x.when = 0;
++				x.name = name;
++				x.url = url;
++				x.digest = as.str("digest");
++				x.ksu = ksu;
++				x.notes = notes;
++				x.size = (uint64_t)as.num("size");
++				x.sub = name_sublevel(name, now.major, now.minor);
++				c.push_back(x);
++			}
++		}
++	}
++	TWFunc::removeDir(at(kNoyauList), false);
++	mkdir(at(kNoyauList).c_str(), 0700);
++	TWFunc::removeDir(at(kNoyauNotes), false);
++	mkdir(at(kNoyauNotes).c_str(), 0700);
++	if (c.empty()) {
++		gui_print_color("warning", "Aucun fichier pour l'interface %s dans les dernières publications.\n", now.kmi.c_str());
++		DataManager::SetValue("tw_yj_noyau_info", "Aucun noyau " + now.kmi + " trouvé dans les dernières publications de " +
++			repos[0] + ".");
++		return 1;
++	}
++	// newest sublevel first, then the most recent publication
++	std::stable_sort(c.begin(), c.end(), [](const Cand& a, const Cand& b) { return a.sub > b.sub; });
++	std::string idx;
++	int best = -1;
++	for (size_t k = 0; k < c.size() && k < 40; k++) {
++		const Cand& x = c[k];
++		best = std::max(best, x.sub);
++		char num[8];
++		snprintf(num, sizeof(num), "%02zu", k + 1);
++		// what matters first (version, newer or not), the file name after: the list shrinks long lines
++		std::string label = std::string(num) + " · " + std::to_string(now.major) + "." + std::to_string(now.minor) + "." + std::to_string(x.sub) +
++			(x.sub > now.sub ? " plus récent" : x.sub == now.sub ? " même version" : " plus ancien") + " · " + x.name;
++		for (char& ch : label)
++			if (ch == '/')
++				ch = '-';
++		write_file(std::string(kNoyauList) + "/" + label, "", 0600);
++		idx += std::string(num) + "\t" + x.name + "\t" + x.url + "\t" + std::to_string((unsigned long long)x.size) + "\t" +
++			x.digest + "\t" + x.ksu + "\t" + x.tag + "\t" + x.date + "\t" + x.repo + "\n";
++		write_file(std::string(kNoyauNotes) + "/" + num, x.notes, 0600);
++	}
++	write_file(kNoyauIdx, idx, 0600);
++	std::string info = "Installé : " + now.release + "\nPlus récent trouvé : " + now.kmi + "." +
++		(best >= 0 ? std::to_string(best) : std::string("?")) + " (" + c[0].repo + ", " + c[0].tag + " du " + c[0].date + ")";
++	if (best > now.sub)
++		info += "\nUne version plus récente que la vôtre existe.";
++	else
++		info += "\nVotre noyau est déjà le plus récent de cette famille.";
++	if (!c[0].ksu.empty())
++		info += "\nKernelSU de cette publication : " + c[0].ksu + " (mettre l'appli KernelSU Next au même numéro).";
++	DataManager::SetValue("tw_yj_noyau_info", info);
++	DataManager::SetValue("tw_yj_noyau_notes", "");
++	DataManager::SetValue("tw_yj_noyau_choix", "");
++	DataManager::SetValue("tw_yj_noyau_sel", "");
++	gui_print_color("highlight", "%zu fichiers trouvés pour %s : choisir dans la liste.\n", std::min<size_t>(c.size(), 40),
++		now.kmi.c_str());
++	return 0;
++}
++
++// line of the index for the file picked in the list (tw_yj_noyau_sel): num, name,
++// url, size, digest, KernelSU version, tag, date, repository
++static std::vector<std::string> noyau_ligne()
++{
++	std::string sel = DataManager::GetStrValue("tw_yj_noyau_sel"), idx;
++	sel = sel.substr(sel.find_last_of('/') + 1);
++	if (sel.size() < 2 || !read_file(kNoyauIdx, idx))
++		return {};
++	std::string num = sel.substr(0, 2);
++	size_t pos = 0;
++	while (pos < idx.size()) {
++		size_t nl = idx.find('\n', pos);
++		std::string l = idx.substr(pos, nl == std::string::npos ? std::string::npos : nl - pos);
++		pos = nl == std::string::npos ? idx.size() : nl + 1;
++		std::vector<std::string> f;
++		size_t a = 0;
++		while (true) {
++			size_t tab = l.find('\t', a);
++			f.push_back(l.substr(a, tab == std::string::npos ? std::string::npos : tab - a));
++			if (tab == std::string::npos)
++				break;
++			a = tab + 1;
++		}
++		if (f.size() >= 9 && f[0] == num)
++			return f;
++	}
++	return {};
++}
++
++void yj_noyau_choix()
++{
++	std::vector<std::string> f = noyau_ligne();
++	if (f.empty()) {
++		DataManager::SetValue("tw_yj_noyau_choix", "");
++		DataManager::SetValue("tw_yj_noyau_notes", "");
++		return;
++	}
++	std::string choix = f[1] + "\n" + size_text(strtoull(f[3].c_str(), NULL, 10)) + " · " + f[8] + ", " + f[6] + " du " + f[7];
++	if (!f[5].empty())
++		choix += "\nKernelSU " + f[5] + " : l'appli KernelSU Next doit avoir ce numéro.";
++	if (f[4].empty())
++		choix += "\nGitHub ne donne pas d'empreinte pour ce fichier.";
++	std::string notes;
++	read_file(std::string(kNoyauNotes) + "/" + f[0], notes);
++	DataManager::SetValue("tw_yj_noyau_choix", choix);
++	DataManager::SetValue("tw_yj_noyau_notes", notes);
++}
++
++static int noyau_telecharger()
++{
++	std::vector<std::string> f = noyau_ligne();
++	if (f.empty()) {
++		gui_print_color("error", "Choisir d'abord un fichier dans la liste.\n");
++		return 1;
++	}
++	std::string name = f[1], url = f[2], digest = f[4];
++	uint64_t size = strtoull(f[3].c_str(), NULL, 10);
++	if (!safe_name(name) || url.compare(0, 19, "https://github.com/") != 0) {
++		gui_print_color("error", "Choix introuvable : relancer la recherche.\n");
++		return 1;
++	}
++	if (!rclone_web_ready())
++		return 1;
++	std::string dir = noyaux_folder();
++	TWFunc::Recursive_Mkdir(at(dir));
++	std::string dest = dir + "/" + name;
++	gui_print("Téléchargement de %s (%s)…\n", name.c_str(), size_text(size).c_str());
++	g_cancel = false;
++	int rc = rclone({ "copyurl", url, at(dest), "--inplace" }, "Téléchargement du noyau", NULL, false);
++	struct stat st;
++	if (rc != 0 || g_cancel || stat(at(dest).c_str(), &st) != 0 || (size && (uint64_t)st.st_size != size)) {
++		unlink(at(dest).c_str());
++		gui_print_color("error", g_cancel ? "Téléchargement arrêté.\n" : "Téléchargement incomplet (code %d).\n", rc);
++		return 1;
++	}
++	// SHA-256 of the file (read by 1 MB pieces), compared with the one GitHub gives ("sha256:<hex>")
++	unsigned char md[SHA256_DIGEST_LENGTH];
++	FILE* fp = fopen(at(dest).c_str(), "rbe");
++	if (!fp) {
++		gui_print_color("error", "Fichier illisible après téléchargement.\n");
++		return 1;
++	}
++	EVP_MD_CTX* sc = EVP_MD_CTX_new();
++	bool rerr = !sc || EVP_DigestInit_ex(sc, EVP_sha256(), NULL) != 1;
++	std::vector<unsigned char> buf(1 << 20);
++	size_t got;
++	while (!rerr && (got = fread(buf.data(), 1, buf.size(), fp)) > 0)
++		rerr = EVP_DigestUpdate(sc, buf.data(), got) != 1;
++	rerr = rerr || ferror(fp) != 0;
++	fclose(fp);
++	unsigned int mdlen = 0;
++	rerr = rerr || EVP_DigestFinal_ex(sc, md, &mdlen) != 1 || mdlen != SHA256_DIGEST_LENGTH;
++	EVP_MD_CTX_free(sc);
++	if (rerr) {
++		unlink(at(dest).c_str());
++		gui_print_color("error", "Fichier illisible après téléchargement.\n");
++		return 1;
++	}
++	char hexs[SHA256_DIGEST_LENGTH * 2 + 1];
++	for (int k = 0; k < SHA256_DIGEST_LENGTH; k++)
++		snprintf(hexs + 2 * k, 3, "%02x", md[k]);
++	std::string want = digest.compare(0, 7, "sha256:") == 0 ? digest.substr(7) : "";
++	for (char& ch : want)
++		ch = (char)tolower((unsigned char)ch);
++	if (!want.empty() && want != hexs) {
++		unlink(at(dest).c_str());
++		gui_print_color("error", "Empreinte SHA-256 différente de celle de GitHub : fichier supprimé.\n");
++		LOGINFO("yjnoyau: %s attendu %s, obtenu %s\n", name.c_str(), want.c_str(), hexs);
++		return 1;
++	}
++	DataManager::SetValue("tw_yj_noyau_fichier", dest);
++	gui_print_color("highlight", "%s : %s.\nSHA-256 %s\n", dest.c_str(), want.empty() ? "téléchargé (GitHub ne donne "
++		"pas d'empreinte pour ce fichier : à comparer avec la page de la publication)" : "téléchargé et vérifié", hexs);
++	return 0;
++}
++
++int yj_noyau(const std::string& what)
++{
++	g_cancel = false;
++	DataManager::SetValue("ui_progress", 0);
++	DataManager::SetValue("tw_yj_p_pct", "");
++	DataManager::SetValue("tw_yj_p_amount", "");
++	DataManager::SetValue("tw_yj_p_eta", "");
++	DataManager::SetValue("tw_yj_p_detail", "");
++	int rc = what == "chercher" ? noyau_chercher() : what == "telecharger" ? noyau_telecharger() : 1;
++	DataManager::SetValue("tw_yj_p_detail", rc == 0 ? "Terminé" : "Arrêté");
++	yj_journal_write_now();
++	return rc;
++}
++
 +// ------------------------------------------------------------------ vibrator
 +//
 +// The vibrator driver of the Xperia 1 VII is a module of vendor_dlkm that only
@@ -65508,11 +67407,49 @@ index 0000000..c870521
 +	}
 +}
 +
++// v24: the vibrator of the Xperia 1 VII is a Cirrus Logic CS40L25 (module
++// cirrus_cs40l2x under Android, /sys/class/leds/cs40l25:vibrator). Its firmware
++// files (cs40l25a.wmfw, .bin...) are copied to /yj-fw, the firmware folder TWRP
++// gives the kernel (searched before the usual folders, so nothing else moves).
++static void haptics_firmware()
++{
++	int copied = 0;
++	for (const char* dir : { "/vendor/firmware", "/odm/firmware", "/vendor/etc/firmware" }) {
++		DIR* d = opendir(at(dir).c_str());
++		struct dirent* e;
++		while (d && (e = readdir(d)) != NULL && copied < 24) {
++			std::string n = e->d_name, low = n;
++			for (char& c : low)
++				c = (char)tolower((unsigned char)c);
++			if (n[0] == '.' || low.find("cs40l") == std::string::npos)
++				continue;
++			size_t size = 0;
++			int err = 0;
++			if (copy_small(std::string(dir) + "/" + n, std::string(kFwTree) + "/" + n, size, err)) {
++				copied++;
++				LOGINFO("vibreur : micrologiciel %s/%s copié (%zu octets)\n", dir, n.c_str(), size);
++			} else {
++				LOGINFO("vibreur : micrologiciel %s/%s non copié (%s)\n", dir, n.c_str(), strerror(err));
++			}
++		}
++		if (d)
++			closedir(d);
++	}
++	if (!copied) {
++		LOGINFO("vibreur : aucun micrologiciel cs40l dans /vendor/firmware ni /odm/firmware\n");
++		return;
++	}
++	const char* kParam = "/sys/module/firmware_class/parameters/path";
++	LOGINFO("vibreur : dossier de micrologiciels du noyau %s %s\n",
++		sysfs_write(at(kParam).c_str(), kFwTree) ? "réglé sur" : "impossible à régler sur", kFwTree);
++}
++
 +void yj_haptics_start()
 +{
 +	std::thread([] {
 +		PartitionManager.Mount_By_Path("/vendor", false);
 +		PartitionManager.Mount_By_Path("/vendor_dlkm", false);
++		PartitionManager.Mount_By_Path("/odm", false);
 +		std::string load, names;
 +		read_file("/vendor/lib/modules/modules.load", load);
 +		size_t pos = 0;
@@ -65527,13 +67464,28 @@ index 0000000..c870521
 +			for (char& c : low)
 +				c = (char)tolower((unsigned char)c);
 +			bool ok = !base.empty() && base.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") == std::string::npos;
-+			if (ok && (low.find("haptic") != std::string::npos || low.find("vibrator") != std::string::npos))
++			bool cirrus = low.find("cs40l") != std::string::npos && low.find("codec") == std::string::npos;
++			if (ok && (cirrus || low.find("haptic") != std::string::npos || low.find("vibrator") != std::string::npos))
 +				names += (names.empty() ? "" : " ") + base;
++		}
++		// v24: the Cirrus module may be missing from modules.load: the folder itself
++		if (names.find("cs40l") == std::string::npos) {
++			if (DIR* md = opendir("/vendor/lib/modules")) {
++				while (struct dirent* me = readdir(md)) {
++					std::string f = me->d_name;
++					if (f.size() > 3 && f.compare(f.size() - 3, 3, ".ko") == 0 && f.find("cs40l") != std::string::npos &&
++							f.find("codec") == std::string::npos &&
++							f.find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_-.") == std::string::npos)
++						names += (names.empty() ? "" : " ") + f.substr(0, f.size() - 3);
++				}
++				closedir(md);
++			}
 +		}
 +		if (names.empty()) {
 +			LOGINFO("vibreur : aucun module de vibration dans la liste de vendor_dlkm (%zu octets lus)\n", load.size());
 +			return;
 +		}
++		haptics_firmware();
 +		LOGINFO("vibreur : chargement des modules %s\n", names.c_str());
 +		android::base::SetProperty("twrp.yj.haptics.module", names);
 +		android::base::SetProperty("twrp.yj.haptics", "load");
@@ -65552,15 +67504,26 @@ index 0000000..c870521
 +			closedir(d);
 +		haptics_report();
 +		ev_vibrator_rescan();
++		// v24: the Cirrus driver finishes once its firmware is read: what came, a few seconds later
++		sleep(6);
++		std::string names2;
++		if (DIR* l = opendir("/sys/class/leds")) {
++			while (struct dirent* le = readdir(l))
++				if (le->d_name[0] != '.')
++					names2 += std::string(" ") + le->d_name;
++			closedir(l);
++		}
++		LOGINFO("vibreur : /sys/class/leds 6 s plus tard :%s\n", names2.c_str());
++		ev_vibrator_rescan();
 +	}).detach();
 +}
 +
 diff --git a/yjwifi.hpp b/yjwifi.hpp
 new file mode 100644
-index 0000000..82a7892
+index 0000000..723568f
 --- /dev/null
 +++ b/yjwifi.hpp
-@@ -0,0 +1,44 @@
+@@ -0,0 +1,52 @@
 +/*
 +	yoannjap: Wi-Fi and kDrive in TWRP for the Xperia 1 VII.
 +	This file is part of TWRP/TeamWin Recovery Project (GPLv3 or later).
@@ -65600,6 +67563,14 @@ index 0000000..82a7892
 +bool yj_kd_put(const std::string& root, const std::vector<std::string>& rels, void (*progress)(double) = 0);
 +bool yj_kd_remove(const std::vector<std::string>& rels);  // to the trash of kDrive
 +void yj_kd_close(const std::string& note);  // note: state file of the encrypted copy ("" none)
++
++// v24: kernel updates on GitHub: "chercher" (list in /tmp/yj_noyaux, summary in
++// tw_yj_noyau_info), "telecharger" (the line tw_yj_noyau_sel, checked, path in
++// tw_yj_noyau_fichier). Stopped by yj_kdrive_cancel().
++int yj_noyau(const std::string& what);
++// v24: details (tw_yj_noyau_choix) and release notes (tw_yj_noyau_notes) of the
++// line tw_yj_noyau_sel picked in the list.
++void yj_noyau_choix();
 +
 +// vibrator modules of vendor_dlkm loaded at startup (touch feedback)
 +void yj_haptics_start();
