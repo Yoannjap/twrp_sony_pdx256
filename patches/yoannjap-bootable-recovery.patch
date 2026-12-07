@@ -13428,7 +13428,7 @@ index 99eeef6..9aebc4c 100755
  </recovery>
 diff --git a/gui/theme/portrait_hdpi/help.xml b/gui/theme/portrait_hdpi/help.xml
 new file mode 100644
-index 0000000..a2a8558
+index 0000000..c775a67
 --- /dev/null
 +++ b/gui/theme/portrait_hdpi/help.xml
 @@ -0,0 +1,1316 @@
@@ -14708,7 +14708,7 @@ index 0000000..a2a8558
 +<item key="yj_noyau_search_btn,yj_noyau_again,page:yj_noyau_liste">
 +Cherche sur GitHub les noyaux publiés pour votre téléphone : WildKernels/GKI_KernelSU_SUSFS par défaut (celui que vous avez), et d'autres dépôts si vous en ajoutez un par ligne (propriétaire/dépôt) dans le fichier TWRP/noyaux-sources.txt de la carte.
 +
-+Il faut le Wi-Fi. Seuls les fichiers de la même interface des modules (KMI, android15-6.6) sont montrés, du plus récent au plus ancien ; « plus récent » ou « même version » est comparé au noyau installé. En haut : la version de KernelSU de la publication, à reprendre pour l'appli KernelSU Next.
++Il faut le Wi-Fi. Seuls les fichiers de la même interface des modules (KMI, android15-6.6) sont montrés, du plus récent au plus ancien ; « plus récent » ou « même version » est comparé au noyau installé. Seule la variante KernelSU-Next (la vôtre) est montrée quand la publication la propose ; les autres (KernelSU, BakaSU) remplaceraient votre gestionnaire de root. Une version marquée (LTS) suit Linux de plus près mais est moins éprouvée sur téléphone : préférez celle conseillée en haut, avec la version de KernelSU Next à donner à l'appli.
 +
 +Touchez un fichier pour voir les notes de sa publication et le télécharger. Rien n'est installé à cette étape.
 +</item>
@@ -64149,10 +64149,10 @@ index 0000000..8bc7622
 +#endif
 diff --git a/yjwifi.cpp b/yjwifi.cpp
 new file mode 100644
-index 0000000..a58ee5a
+index 0000000..1acdb51
 --- /dev/null
 +++ b/yjwifi.cpp
-@@ -0,0 +1,3365 @@
+@@ -0,0 +1,3443 @@
 +/*
 +	yoannjap: Wi-Fi and kDrive in TWRP for the Xperia 1 VII (pdx256).
 +
@@ -66938,6 +66938,50 @@ index 0000000..a58ee5a
 +	return -1;
 +}
 +
++// v25: KernelSU version given for one variant in the release notes ("KernelSU-Next 33554",
++// "KernelSU-Next | 33554", or "Version 33554" in older notes)
++static std::string ksu_version(const std::string& body, const std::string& variant)
++{
++	std::vector<size_t> starts;
++	for (size_t p = body.find(variant); p != std::string::npos; p = body.find(variant, p + 1))
++		if (p + variant.size() >= body.size() || body[p + variant.size()] != '-')  // "KernelSU-Next" is not "KernelSU"
++			starts.push_back(p + variant.size());
++	if (starts.empty() && body.find("Version") != std::string::npos)
++		starts.push_back(body.find("Version") + 7);
++	for (size_t vp : starts) {
++		for (size_t k = vp; k < body.size() && k < vp + 40; k++) {
++			if (body[k] == '\n')
++				break;
++			if (isdigit((unsigned char)body[k]) && !isdigit((unsigned char)body[k - 1]) && k + 5 <= body.size() &&
++					isdigit((unsigned char)body[k + 1]) && isdigit((unsigned char)body[k + 2]) &&
++					isdigit((unsigned char)body[k + 3]) && isdigit((unsigned char)body[k + 4]) &&
++					(k + 5 == body.size() || !isdigit((unsigned char)body[k + 5])))
++				return body.substr(k, 5);
++		}
++	}
++	return "";
++}
++
++// v25: file meant for the module interface of the phone. WildKernels names its files
++// "6.6.143-android15-2026-10-KernelSU-Next-AnyKernel3.zip" (version first, then the
++// Android release): "android15" as a word with a 6.6.x version, or "android15-6.6" itself.
++static bool kmi_match(const std::string& low, const std::string& kmi, int major, int minor)
++{
++	if (low.find(kmi) != std::string::npos)
++		return true;
++	std::string droid = kmi.substr(0, kmi.find('-'));
++	if (droid.size() < 8 || name_sublevel(low, major, minor) < 0)
++		return false;
++	for (size_t p = low.find(droid); p != std::string::npos; p = low.find(droid, p + 1)) {
++		size_t q = p + droid.size();
++		bool before = p == 0 || !isalnum((unsigned char)low[p - 1]);
++		bool after = q == low.size() || !isalnum((unsigned char)low[q]);
++		if (before && after)
++			return true;
++	}
++	return false;
++}
++
 +static bool safe_name(const std::string& n)
 +{
 +	return !n.empty() && n.size() < 160 && n[0] != '.' &&
@@ -67026,6 +67070,7 @@ index 0000000..a58ee5a
 +		repos.push_back("WildKernels/GKI_KernelSU_SUSFS");
 +	struct Cand {
 +		std::string repo, tag, date, name, url, digest, ksu, notes;
++		bool next = false, lts = false;
 +		uint64_t size;
 +		int sub;
 +		double when;
@@ -67035,7 +67080,7 @@ index 0000000..a58ee5a
 +		gui_print("Recherche sur GitHub : %s…\n", repo.c_str());
 +		std::string out = "/tmp/yj-noyau.json";
 +		unlink(at(out).c_str());
-+		int rc = rclone({ "copyurl", "https://api.github.com/repos/" + repo + "/releases?per_page=4", at(out) },
++		int rc = rclone({ "copyurl", "https://api.github.com/repos/" + repo + "/releases?per_page=3", at(out) },
 +			"Liste des publications", NULL, true);
 +		std::string text;
 +		JVal root;
@@ -67052,16 +67097,6 @@ index 0000000..a58ee5a
 +			if (draft && draft->b)
 +				continue;
 +			std::string tag = rel.str("tag_name"), date = rel.str("published_at"), body = rel.str("body");
-+			// KernelSU version of this build ("Version" then a 5-digit number), for the manager app
-+			std::string ksu;
-+			size_t vp = body.find("Version");
-+			for (size_t k = vp; vp != std::string::npos && k < body.size() && k < vp + 40; k++) {
-+				if (isdigit((unsigned char)body[k]) && k + 5 <= body.size() && isdigit((unsigned char)body[k + 4]) &&
-+						(k + 5 == body.size() || !isdigit((unsigned char)body[k + 5]))) {
-+					ksu = body.substr(k, 5);
-+					break;
-+				}
-+			}
 +			const JVal* assets = rel.get("assets");
 +			if (!assets || assets->t != JVal::kArr)
 +				continue;
@@ -67076,7 +67111,7 @@ index 0000000..a58ee5a
 +				bool kind = low.size() > 4 && (low.compare(low.size() - 4, 4, ".zip") == 0 || low.compare(low.size() - 4, 4, ".img") == 0);
 +				std::string prefix = "https://github.com/" + repo + "/releases/download/";
 +				if (!kind || !safe_name(name) || url.compare(0, prefix.size(), prefix) != 0 ||
-+						low.find(now.kmi) == std::string::npos)
++						!kmi_match(low, now.kmi, now.major, now.minor))
 +					continue;
 +				Cand x;
 +				x.repo = repo;
@@ -67086,7 +67121,10 @@ index 0000000..a58ee5a
 +				x.name = name;
 +				x.url = url;
 +				x.digest = as.str("digest");
-+				x.ksu = ksu;
++				x.next = low.find("kernelsu-next") != std::string::npos;
++				x.lts = low.find("-lts") != std::string::npos;
++				x.ksu = ksu_version(body, x.next ? "KernelSU-Next" : low.find("bakasu") != std::string::npos ? "BakaSU" :
++					low.find("kernelsu") != std::string::npos ? "KernelSU" : "Version");
 +				x.notes = notes;
 +				x.size = (uint64_t)as.num("size");
 +				x.sub = name_sublevel(name, now.major, now.minor);
@@ -67104,8 +67142,34 @@ index 0000000..a58ee5a
 +			repos[0] + ".");
 +		return 1;
 +	}
-+	// newest sublevel first, then the most recent publication
-+	std::stable_sort(c.begin(), c.end(), [](const Cand& a, const Cand& b) { return a.sub > b.sub; });
++	// the root of this phone is KernelSU Next: when a release offers that variant, the others
++	// (KernelSU, BakaSU) are left out, they would replace the root manager
++	bool anyNext = false;
++	for (const Cand& x : c)
++		anyNext = anyNext || x.next;
++	if (anyNext)
++		c.erase(std::remove_if(c.begin(), c.end(), [](const Cand& x) { return !x.next; }), c.end());
++	// newest sublevel first (release branch before LTS), then the most recent publication
++	std::stable_sort(c.begin(), c.end(), [](const Cand& a, const Cand& b) {
++		return a.sub != b.sub ? a.sub > b.sub : (!a.lts && b.lts);
++	});
++	// one file per version and branch (the newest publication), every newer one, the
++	// installed one and the 2 just before it (to go back)
++	{
++		std::vector<Cand> keep;
++		int older = 0;
++		for (const Cand& x : c) {
++			bool dup = false;
++			for (const Cand& k : keep)
++				dup = dup || (k.sub == x.sub && k.lts == x.lts && k.next == x.next);
++			if (dup)
++				continue;
++			if (x.sub < now.sub && ++older > 2)
++				continue;
++			keep.push_back(x);
++		}
++		c.swap(keep);
++	}
 +	std::string idx;
 +	int best = -1;
 +	for (size_t k = 0; k < c.size() && k < 40; k++) {
@@ -67115,7 +67179,8 @@ index 0000000..a58ee5a
 +		snprintf(num, sizeof(num), "%02zu", k + 1);
 +		// what matters first (version, newer or not), the file name after: the list shrinks long lines
 +		std::string label = std::string(num) + " · " + std::to_string(now.major) + "." + std::to_string(now.minor) + "." + std::to_string(x.sub) +
-+			(x.sub > now.sub ? " plus récent" : x.sub == now.sub ? " même version" : " plus ancien") + " · " + x.name;
++			(x.sub > now.sub ? " plus récent" : x.sub == now.sub ? " même version" : " plus ancien") + (x.lts ? " (LTS)" : "") +
++			" · " + x.name;
 +		for (char& ch : label)
 +			if (ch == '/')
 +				ch = '-';
@@ -67125,14 +67190,27 @@ index 0000000..a58ee5a
 +		write_file(std::string(kNoyauNotes) + "/" + num, x.notes, 0600);
 +	}
 +	write_file(kNoyauIdx, idx, 0600);
-+	std::string info = "Installé : " + now.release + "\nPlus récent trouvé : " + now.kmi + "." +
-+		(best >= 0 ? std::to_string(best) : std::string("?")) + " (" + c[0].repo + ", " + c[0].tag + " du " + c[0].date + ")";
-+	if (best > now.sub)
-+		info += "\nUne version plus récente que la vôtre existe.";
-+	else
++	// advised: the newest of a Google release branch (an LTS build follows upstream more closely,
++	// it is less tested on phones)
++	const Cand* adv = &c[0];
++	for (const Cand& x : c)
++		if (!x.lts) {
++			adv = &x;
++			break;
++		}
++	std::string vtxt = std::to_string(now.major) + "." + std::to_string(now.minor) + ".";
++	std::string info = "Installé : " + now.release + "\nPlus récent trouvé : " + vtxt + std::to_string(best) +
++		(c[0].lts ? ", branche LTS" : "") + " (" + c[0].repo + ", " + c[0].tag + " du " + c[0].date + ")";
++	if (best > now.sub) {
++		info += "\nConseillé : " + vtxt + std::to_string(adv->sub) + (adv->lts ? " (LTS)" : "") +
++			(adv->next ? ", variante KernelSU-Next (la vôtre)" : "") + ".";
++		if (c[0].lts && adv != &c[0])
++			info += " La branche LTS suit Linux de plus près mais est moins éprouvée sur téléphone.";
++	} else {
 +		info += "\nVotre noyau est déjà le plus récent de cette famille.";
-+	if (!c[0].ksu.empty())
-+		info += "\nKernelSU de cette publication : " + c[0].ksu + " (mettre l'appli KernelSU Next au même numéro).";
++	}
++	if (!adv->ksu.empty())
++		info += "\nKernelSU Next de cette publication : " + adv->ksu + " (mettre l'appli au même numéro).";
 +	DataManager::SetValue("tw_yj_noyau_info", info);
 +	DataManager::SetValue("tw_yj_noyau_notes", "");
 +	DataManager::SetValue("tw_yj_noyau_choix", "");
