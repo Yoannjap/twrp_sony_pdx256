@@ -7,8 +7,12 @@
 #   twrp-yoannjap.sh restaurer [f]   remet la recovery sauvegardée (la plus ancienne = d'origine)
 #   twrp-yoannjap.sh etat            affiche le slot actif et l'empreinte de la recovery en place
 #   twrp-yoannjap.sh horloge         (ré)installe seulement le petit script d'heure pour TWRP
+#   twrp-yoannjap.sh garde           (ré)installe seulement la garde : TWRP remis après une mise à jour
+#   twrp-yoannjap.sh sans-garde      retire la garde (la recovery n'est plus surveillée)
 #
-# Options : --les-deux-slots (écrit aussi sur le slot inactif), --oui (sans questions).
+# Depuis la v5 : TWRP est écrit sur les deux slots, et une garde KernelSU le remet
+# au démarrage d'Android si une mise à jour Sony ou une ROM a remplacé la recovery.
+# Options : --un-slot (écrit seulement sur le slot actif), --oui (sans questions).
 #
 # Mise à jour du script lui-même :
 #   curl -fsSL -o ~/twrp-yoannjap.sh https://raw.githubusercontent.com/Yoannjap/twrp_sony_pdx256/twrp-14.1/tools/phone/twrp-yoannjap.sh
@@ -25,14 +29,15 @@ SAUV_INT="$DL/TWRP-sauvegardes"
 CACHE="${HOME:-/data/data/com.termux/files/home}/.cache/twrp-yoannjap"
 
 action=installer
-deux_slots=0
+deux_slots=1
 oui=0
 fichier=""
 attendu=""
 for a in "$@"; do
   case "$a" in
-    telecharger|restaurer|etat|installer|horloge) action=$a ;;
+    telecharger|restaurer|etat|installer|horloge|garde|sans-garde) action=$a ;;
     --les-deux-slots) deux_slots=1 ;;
+    --un-slot) deux_slots=0 ;;
     --oui) oui=1 ;;
     *) fichier=$a ;;
   esac
@@ -209,7 +214,85 @@ SCRIPT
   fi
 }
 
+
+# Garde : à chaque démarrage d'Android, si une mise à jour (OTA Sony, ROM) a remplacé
+# la recovery d'un slot, TWRP yoannjap y est remis depuis l'image rangée sur la carte
+# (vérifiée par son empreinte), écrit puis relu. Ne lit que 4 Mio par slot quand
+# rien n'a changé. Journal : /data/adb/twrp-yoannjap/garde.log
+GARDE=/data/adb/service.d/twrp-yoannjap-garde.sh
+GARDE_CONF=/data/adb/twrp-yoannjap/garde.conf
+installer_garde() {
+  [ "$SAUV" = "$SAUV_SD" ] || { info "Garde non installée : il faut la carte microSD pour y garder l'image de TWRP."; return 0; }
+  n=$(basename "$fichier")
+  r "mkdir -p /data/adb/twrp-yoannjap && chmod 700 /data/adb/twrp-yoannjap && printf 'NOM=%s\nSHA=%s\n' '$n' '$attendu' > $GARDE_CONF && chmod 600 $GARDE_CONF" \
+    || err "Impossible d'écrire la configuration de la garde."
+  r "mkdir -p /data/adb/service.d && cat > $GARDE" <<'SCRIPT'
+#!/system/bin/sh
+# TWRP yoannjap : garde de la recovery (installée par twrp-yoannjap.sh, retirée par
+# « twrp-yoannjap.sh sans-garde » ou « restaurer »).
+C=/data/adb/twrp-yoannjap/garde.conf
+L=/data/adb/twrp-yoannjap/garde.log
+note() { echo "$(date '+%d/%m/%Y %H:%M:%S') $*" >> "$L"; tail -n 60 "$L" > "$L.t" && mv -f "$L.t" "$L"; }
+verifier() {
+  [ -f "$C" ] || return 0
+  nom=$(sed -n 's/^NOM=//p' "$C"); sha=$(sed -n 's/^SHA=//p' "$C")
+  case "$nom" in twrp-*yoannjap*-pdx256-*.img) ;; *) note "configuration illisible"; return 1 ;; esac
+  img=""
+  for d in /mnt/media_rw/*; do [ -f "$d/Backups/TWRP/$nom" ] && { img="$d/Backups/TWRP/$nom"; break; }; done
+  [ -n "$img" ] || { note "image $nom absente de la carte : rien vérifié"; return 0; }
+  [ "$(head -c 8 "$img")" = "ANDROID!" ] || { note "image $nom illisible"; return 1; }
+  ref=$(head -c 4194304 "$img" | sha256sum | cut -d' ' -f1)
+  entiere=""
+  for s in _a _b; do
+    p=/dev/block/by-name/recovery$s
+    [ -b "$p" ] || continue
+    tete=$(head -c 4194304 "$p" | sha256sum | cut -d' ' -f1)
+    [ "$tete" = "$ref" ] && continue
+    # une autre version de TWRP yoannjap rangée sur la carte (installée depuis TWRP) : on n'y touche pas
+    autre_twrp=0
+    for f in "${img%/*}"/twrp-*yoannjap*-pdx256-*.img; do
+      [ -f "$f" ] && [ "$(head -c 4194304 "$f" | sha256sum | cut -d' ' -f1)" = "$tete" ] && { autre_twrp=1; break; }
+    done
+    [ "$autre_twrp" = 1 ] && continue
+    t=$(blockdev --getsize64 "$p"); ti=$(wc -c < "$img" | tr -d ' ')
+    [ "$t" = "$ti" ] || { note "recovery$s : taille $t ≠ image $ti, rien écrit"; continue; }
+    [ -n "$entiere" ] || entiere=$(sha256sum "$img" | cut -d' ' -f1)
+    [ "$entiere" = "$sha" ] || { note "image $nom abîmée (empreinte), rien écrit"; return 1; }
+    note "recovery$s remplacée par une mise à jour : TWRP yoannjap remis ($nom)"
+    if dd if="$img" of="$p" bs=4M conv=fsync 2>/dev/null && [ "$(head -c "$t" "$p" | sha256sum | cut -d' ' -f1)" = "$sha" ]; then
+      note "recovery$s : écrite et relue à l'identique"
+    else
+      note "recovery$s : ÉCHEC de l'écriture ou de la relecture"
+    fi
+  done
+}
+(
+n=0
+while [ "$(getprop sys.boot_completed)" != 1 ]; do
+  n=$((n + 1)); [ "$n" -gt 180 ] && exit 0; sleep 5
+done
+sleep 60
+verifier
+) &
+SCRIPT
+  r "chmod 755 $GARDE" || err "Impossible d'installer la garde."
+  ok "Garde installée : TWRP sera remis au démarrage si une mise à jour remplace la recovery."
+}
+retirer_garde() {
+  r "rm -f $GARDE $GARDE_CONF" && ok "Garde retirée."
+}
 case "$action" in
+  garde)
+    fichier=$(trouver_image) || err "Aucune image TWRP yoannjap sur la carte. Lancez : ~/twrp-yoannjap.sh telecharger"
+    attendu=$(empreinte_attendue "$fichier") || err "Empreinte de $(basename "$fichier") introuvable."
+    case "$fichier" in "$SD"/*) ;; *) err "L'image doit être rangée sur la carte (Backups/TWRP) : relancez telecharger." ;; esac
+    installer_garde
+    exit 0 ;;
+
+  sans-garde)
+    retirer_garde
+    exit 0 ;;
+
   horloge)
     installer_horloge
     exit 0 ;;
@@ -261,6 +344,7 @@ if [ "$action" = restaurer ]; then
   e=$(r "cut -d' ' -f1 < '$fichier.sha256'")
   [ "$(r "sha256sum '$fichier'" | cut -d' ' -f1)" = "$e" ] || err "Sauvegarde abîmée (empreinte)."
   demander "Remettre $(basename "$fichier") sur recovery$slot ?" || exit 0
+  retirer_garde  # sinon la garde remettrait TWRP au prochain démarrage
   r "dd if='$fichier' of=$cible bs=4M conv=fsync" 2>/dev/null || err "Échec de l'écriture : relancez « restaurer »."
   [ "$(empreinte_part "$taille_part" "$cible")" = "$e" ] || err "Relecture différente !"
   ok "Recovery d'origine remise sur le slot $slot."
@@ -284,7 +368,9 @@ demander "Écrire TWRP sur $quoi ?" || { info "Annulé, rien n'a été écrit.";
 ecrire "$fichier" "$slot"
 if [ "$deux_slots" = 1 ]; then ecrire "$fichier" "$autre"; fi
 ranger
+case "$fichier" in "$SD"/*) ;; *) fichier="$SAUV/$(basename "$fichier")" ;; esac
 installer_horloge
+installer_garde
 
 if demander "Redémarrer maintenant dans TWRP ?"; then
   r "reboot recovery"
