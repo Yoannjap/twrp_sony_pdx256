@@ -2,4 +2,4 @@
 # Tenue à jour chaque semaine ; copiée sur la carte (TWRP/anti-retour.txt) par le script KernelSU de TWRP yoannjap.
 # TWRP refuse un retour vers un système plus ancien qu'une version listée ici, si cette version a été installée depuis.
 # Format d'une ligne : version Sony ; date ; ce qui est relevé ; source
-# verifie=2026-12-06
+# verifie=2026-12-07
