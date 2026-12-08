@@ -5319,10 +5319,10 @@ literal 0
 HcmV?d00001
 
 diff --git a/gui/theme/common/languages/en.xml b/gui/theme/common/languages/en.xml
-index e284006..47f4193 100755
+index e284006..998953e 100755
 --- a/gui/theme/common/languages/en.xml
 +++ b/gui/theme/common/languages/en.xml
-@@ -776,5 +776,294 @@
+@@ -776,5 +776,300 @@
  		<string name="restore_with_pattern1">Pattern is enabled</string>
  		<string name="restore_with_pattern2">Pattern should be disabled before restore</string>
  		<string name="reboot_after_restore">It is recommended to reboot Android once after first boot.</string>
@@ -5615,10 +5615,16 @@ index e284006..47f4193 100755
 +		<string name="yj_noyau_install_btn">Install this kernel</string>
 +		<string name="yj_noyau_later_btn">Later</string>
 +		<string name="yj_noyau_search_btn">Look for an update online</string>
++		<string name="yj_maj_btn">Update Android (Sony), keep the root</string>
++		<string name="yj_maj_hdr">Update Android</string>
++		<string name="yj_maj_sub">Sony update, root and TWRP kept</string>
++		<string name="yj_maj_txt">Sony delivers its update only to its own app under Android: TWRP cannot download it. Four steps keep the root and TWRP:&#10;1. Under Android, in Termux: ~/twrp-yoannjap.sh maj-sony avant (puts back the original kernel and recovery; the root stays active until the restart).&#10;2. Settings, System, System update: install, but do NOT restart.&#10;3. In Termux: ~/twrp-yoannjap.sh maj-sony apres (puts TWRP back on both slots, downloads the rooted kernel to TWRP/noyaux on the card, then restarts into TWRP).&#10;4. Here: if TWRP asks for the code, Cancel is enough; then the button below, pick the kernel in TWRP/noyaux, install, restart Android.</string>
++		<string name="yj_maj_slot">Active slot: %tw_active_slot%</string>
++		<string name="yj_maj_kernel_btn">Step 4: install the rooted kernel</string>
  	</resources>
  </language>
 diff --git a/gui/theme/common/languages/fr.xml b/gui/theme/common/languages/fr.xml
-index 402ce88..c587f1d 100644
+index 402ce88..0ac6d13 100644
 --- a/gui/theme/common/languages/fr.xml
 +++ b/gui/theme/common/languages/fr.xml
 @@ -8,8 +8,8 @@
@@ -6016,7 +6022,7 @@ index 402ce88..c587f1d 100644
          <string name="error_opening_strerr">Erreur d'ouverture: '{1}' ({2})</string>
          <string name="unable_locate_part_backup_name">Impossible de localiser la partition nommée: '{1}'</string>
          <string name="unable_find_part_path">Impossible de trouver la partition pour le chemin '{1}'</string>
-@@ -624,5 +624,448 @@
+@@ -624,5 +624,454 @@
          <string name="no_real_sdcard">Cet appareil n'a pas une vraie carte SD! Abandon!</string>
          <string name="cancel_sideload">Annulation du transfert par ADB...</string>
          <string name="change_fs_err">Erreur lors du changement du système de fichier.</string>
@@ -6463,10 +6469,16 @@ index 402ce88..c587f1d 100644
 +        <string name="yj_noyau_install_btn">Installer ce noyau</string>
 +        <string name="yj_noyau_later_btn">Plus tard</string>
 +        <string name="yj_noyau_search_btn">Chercher une mise à jour en ligne</string>
++        <string name="yj_maj_btn">Mettre à jour Android (Sony) en gardant le root</string>
++        <string name="yj_maj_hdr">Mettre à jour Android</string>
++        <string name="yj_maj_sub">Mise à jour Sony, root et TWRP gardés</string>
++        <string name="yj_maj_txt">Sony ne livre sa mise à jour qu'à son appli, sous Android : TWRP ne peut pas la télécharger. Quatre étapes gardent le root et TWRP :&#10;1. Sous Android, dans Termux : ~/twrp-yoannjap.sh maj-sony avant (remet le noyau et la recovery d'origine ; le root reste actif jusqu'au redémarrage).&#10;2. Paramètres, Système, Mise à jour du système : installer, mais NE PAS redémarrer.&#10;3. Dans Termux : ~/twrp-yoannjap.sh maj-sony apres (remet TWRP sur les deux slots, télécharge le noyau rooté dans TWRP/noyaux sur la carte, puis redémarre dans TWRP).&#10;4. Ici : si TWRP demande le code, Annuler suffit ; puis le bouton ci-dessous, choisir le noyau dans TWRP/noyaux, installer, redémarrer sur Android.</string>
++        <string name="yj_maj_slot">Slot actif : %tw_active_slot%</string>
++        <string name="yj_maj_kernel_btn">Étape 4 : installer le noyau rooté</string>
      </resources>
  </language>
 diff --git a/gui/theme/common/portrait.xml b/gui/theme/common/portrait.xml
-index 99eeef6..9aebc4c 100755
+index 99eeef6..084ea80 100755
 --- a/gui/theme/common/portrait.xml
 +++ b/gui/theme/common/portrait.xml
 @@ -9,6 +9,26 @@
@@ -10094,7 +10106,7 @@ index 99eeef6..9aebc4c 100755
  				<actions>
  					<action function="page">restore_force</action>
  				</actions>
-@@ -5841,5 +6450,3331 @@
+@@ -5841,5 +6450,3384 @@
  				</actions>
  			</action>
  		</page>
@@ -12107,6 +12119,15 @@ index 99eeef6..9aebc4c 100755
 +				</actions>
 +			</button>
 +
++			<!-- v26: Sony update keeping root and TWRP -->
++			<button style="main_button_half_height_full_width">
++				<placement x="%indent%" y="566"/>
++				<text>{@yj_maj_btn=Update Android (Sony), keep the root}</text>
++				<icon resource="bi_cloud_down" align="left"/>
++				<help key="yj_maj_btn" title="{@yj_maj_btn=Update Android (Sony), keep the root}"/>
++				<action function="page">yj_maj_sony</action>
++			</button>
++
 +			<button style="main_button_half_height">
 +				<placement x="%center_x%" y="1080"/>
 +				<text>{@yj_kupdate_btn=Update the kernel}</text>
@@ -12833,6 +12854,50 @@ index 99eeef6..9aebc4c 100755
 +			</action>
 +		</page>
 +
++		<!-- v26: Sony system update keeping root and TWRP (demande du 07/12) -->
++		<page name="yj_maj_sony">
++			<template name="page"/>
++
++			<text style="header_l">
++				<placement x="%col1_x_header%" y="%row3_header_y%" w="%yj_header_text_w%"/>
++				<text>{@yj_maj_hdr=Update Android}</text>
++			</text>
++
++			<text style="header_m">
++				<placement x="%col1_x_header%" y="%row4_header_y%" w="%yj_header_text_w%"/>
++				<text>{@yj_maj_sub=Sony update, root and TWRP kept}</text>
++			</text>
++
++			<textbox>
++				<placement x="%indent%" y="300" w="%content_width%" h="680"/>
++				<background color="%background_color%"/>
++				<font resource="font_m" spacing="6" color="%text_color%"/>
++				<color foreground="%text_color%" background="%background_color%"/>
++				<text>{@yj_maj_txt=Sony delivers its update only to its own app under Android: TWRP cannot download it. Four steps keep the root and TWRP:&#10;1. Under Android, in Termux: ~/twrp-yoannjap.sh maj-sony avant (puts back the original kernel and recovery; the root stays active until the restart).&#10;2. Settings, System, System update: install, but do NOT restart.&#10;3. In Termux: ~/twrp-yoannjap.sh maj-sony apres (puts TWRP back on both slots, downloads the rooted kernel to TWRP/noyaux on the card, then restarts into TWRP).&#10;4. Here: if TWRP asks for the code, Cancel is enough; then the button below, pick the kernel in TWRP/noyaux, install, restart Android.}</text>
++			</textbox>
++
++			<text style="text_m">
++				<placement x="%indent%" y="1000"/>
++				<text>{@yj_maj_slot=Active slot: %tw_active_slot%}</text>
++			</text>
++
++			<button style="main_button_half_height_full_width">
++				<placement x="%indent%" y="1080"/>
++				<text>{@yj_maj_kernel_btn=Step 4: install the rooted kernel}</text>
++				<icon resource="bi_install" align="left"/>
++				<actions>
++					<action function="set">tw_yj_kfile_pick=</action>
++					<action function="set">tw_yj_kdir=/external_sd/TWRP/noyaux</action>
++					<action function="page">yj_kernel_pick</action>
++				</actions>
++			</button>
++
++			<action>
++				<touch key="back"/>
++				<action function="page">yj_kernel</action>
++			</action>
++		</page>
++
 +		<!-- v24: a tool run (USB key, kernel search and download): console, progress, then the next page;
 +		     after a failure the console stays with a Back button -->
 +		<page name="yj_outil_run">
@@ -13428,10 +13493,10 @@ index 99eeef6..9aebc4c 100755
  </recovery>
 diff --git a/gui/theme/portrait_hdpi/help.xml b/gui/theme/portrait_hdpi/help.xml
 new file mode 100644
-index 0000000..c775a67
+index 0000000..6c599b9
 --- /dev/null
 +++ b/gui/theme/portrait_hdpi/help.xml
-@@ -0,0 +1,1316 @@
+@@ -0,0 +1,1331 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<!-- Aide de TWRP yoannjap : appui long sur un élément. Clé = identifiant du libellé.
 +     Une clé peut en regrouper plusieurs (séparées par des virgules).
@@ -14745,6 +14810,21 @@ index 0000000..c775a67
 +• le bon code dans TWRP, ou le déverrouillage d'Android, remet le compteur à 0.
 +
 +Si vous n'êtes pas sûr du code, redémarrez Android et déverrouillez-le là.
++</item>
++
++<item key="yj_maj_btn,yj_maj_kernel_btn,page:yj_maj_sony">
++Mettre à jour Android avec la mise à jour officielle de Sony, sans perdre le root ni TWRP.
++
++Pourquoi en partie sous Android : Sony ne livre sa mise à jour qu'à son appli (Paramètres, Système, Mise à jour du système) ; aucun lien public n'existe, TWRP ne peut donc pas la télécharger. La mise à jour s'installe sur l'autre slot ; il faut que le noyau et la recovery du slot actif soient ceux d'origine, sinon elle échoue.
++
++1. Termux : ~/twrp-yoannjap.sh maj-sony avant. Il vérifie les copies d'origine de la carte (boot_sotck_248.img, recovery d'origine), garde votre noyau rooté sur la carte, puis remet les originaux. Le root reste actif jusqu'au redémarrage ; il réactive l'écran des mises à jour s'il était coupé.
++2. Paramètres, Système, Mise à jour du système : télécharger et installer, mais ne pas redémarrer à la fin.
++3. Termux : ~/twrp-yoannjap.sh maj-sony apres. Il garde sur la carte le noyau et la recovery d'origine de la nouvelle version (pour la prochaine mise à jour), remet TWRP sur les deux slots et le noyau rooté sur l'ancien slot (secours), télécharge le noyau rooté conseillé (KernelSU-Next, empreinte vérifiée) dans TWRP/noyaux de la carte, puis redémarre dans TWRP.
++4. Ici : si TWRP demande le code, touchez Annuler (tant qu'Android n'a pas démarré sur la mise à jour, le déchiffrement peut échouer ; un échec sans réponse de la puce ne compte pas). Puis Étape 4 : choisissez le noyau dans TWRP/noyaux, installez, redémarrez sur Android. Le slot actif est alors l'autre qu'avant.
++
++Abandon avant l'étape 3, sans avoir redémarré : ~/twrp-yoannjap.sh maj-sony annuler remet le noyau rooté et TWRP.
++
++Si le nouveau système ne démarrait pas, le téléphone revient de lui-même sur l'ancien slot, rooté.
 +</item>
 +
 +</help>
@@ -63827,10 +63907,10 @@ index 0000000..4c4ded3
 +#endif
 diff --git a/yjverrou.cpp b/yjverrou.cpp
 new file mode 100644
-index 0000000..7697998
+index 0000000..3e3b2d2
 --- /dev/null
 +++ b/yjverrou.cpp
-@@ -0,0 +1,283 @@
+@@ -0,0 +1,316 @@
 +/*
 +	yoannjap: wrong unlock codes in a row in TWRP.
 +	This file is part of TWRP/TeamWin Recovery Project (GPLv3 or later).
@@ -63947,6 +64027,25 @@ index 0000000..7697998
 +	buf[n > 0 ? n : 0] = '\0';
 +	int v = atoi(buf);
 +	return v < 0 ? 0 : v > 99 ? 99 : v;
++}
++
++// a short text file of /metadata (v26: the Sony update marker)
++static bool read_small(const std::string& path, std::string& out)
++{
++	MetaUse m;
++	out.clear();
++	if (!m.ok)
++		return false;
++	int fd = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
++	if (fd < 0)
++		return false;
++	char buf[64];
++	ssize_t n = read(fd, buf, sizeof(buf));
++	close(fd);
++	if (n <= 0)
++		return false;
++	out.assign(buf, (size_t)n);
++	return true;
 +}
 +
 +static bool write_count(int n)
@@ -64068,6 +64167,20 @@ index 0000000..7697998
 +	else if (n > 0)
 +		msg = std::to_string(n) + (n > 1 ? " mauvais codes de suite" : " mauvais code") + " : à " +
 +			std::to_string(kEteindre) + ", TWRP éteint le téléphone.";
++	// v26: a Sony update written to the other slot and not merged yet (snapshot-boot holds the
++	// slot it came from): the system partitions are not readable as usual, decrypting may fail.
++	// A failure without the verdict of the secure element is not counted (yj_essais_apres).
++	std::string from;
++	if (read_small(kMeta + "/ota/snapshot-boot", from)) {
++		while (!from.empty() && (from.back() == '\n' || from.back() == '\r' || from.back() == ' '))
++			from.pop_back();
++		std::string slot = android::base::GetProperty("ro.boot.slot_suffix", "");
++		if (!from.empty() && from != slot) {
++			std::string maj = "Mise à jour Sony pas encore finie : TWRP n'arrivera peut-être pas à déchiffrer. Annuler "
++				"suffit pour installer le noyau rooté (il est sur la carte) ; un échec sans réponse de la puce n'est pas compté.";
++			msg = msg.empty() ? maj : maj + "\n" + msg;
++		}
++	}
 +	DataManager::SetValue("tw_yj_essais_msg", msg);
 +	DataManager::SetValue("tw_yj_essais_derniere", n >= kDerniere ? 1 : 0);
 +}
@@ -64149,10 +64262,10 @@ index 0000000..8bc7622
 +#endif
 diff --git a/yjwifi.cpp b/yjwifi.cpp
 new file mode 100644
-index 0000000..1acdb51
+index 0000000..47258db
 --- /dev/null
 +++ b/yjwifi.cpp
-@@ -0,0 +1,3443 @@
+@@ -0,0 +1,3469 @@
 +/*
 +	yoannjap: Wi-Fi and kDrive in TWRP for the Xperia 1 VII (pdx256).
 +
@@ -64205,6 +64318,7 @@ index 0000000..1acdb51
 +#include <sys/socket.h>
 +#include <sys/mount.h>
 +#include <sys/stat.h>
++#include <sys/utsname.h>
 +#include <sys/types.h>
 +#include <sys/un.h>
 +#include <sys/wait.h>
@@ -66905,6 +67019,9 @@ index 0000000..1acdb51
 +static KernelId kernel_now()
 +{
 +	KernelId k;
++	// v26: SELinux keeps /proc/version from TWRP (proc_version) ; uname() asks the kernel
++	// itself and needs no file. The PC bench reads its fake /proc/version instead.
++#ifdef YJ_WIFI_ROOT
 +	std::string v;
 +	if (!read_file("/proc/version", v))
 +		return k;
@@ -66915,6 +67032,12 @@ index 0000000..1acdb51
 +	p += 8;
 +	size_t e = v.find(' ', p);
 +	k.release = v.substr(p, e == std::string::npos ? std::string::npos : e - p);
++#else
++	struct utsname u;
++	if (uname(&u) != 0)
++		return k;
++	k.release = u.release;
++#endif
 +	sscanf(k.release.c_str(), "%d.%d.%d", &k.major, &k.minor, &k.sub);
 +	size_t a = k.release.find("android");
 +	if (a != std::string::npos && a + 9 <= k.release.size() && isdigit((unsigned char)k.release[a + 7]) &&
@@ -67564,11 +67687,27 @@ index 0000000..1acdb51
 +			return;
 +		}
 +		haptics_firmware();
-+		LOGINFO("vibreur : chargement des modules %s\n", names.c_str());
-+		android::base::SetProperty("twrp.yj.haptics.module", names);
-+		android::base::SetProperty("twrp.yj.haptics", "load");
-+		bool done = android::base::WaitForProperty("twrp.yj.haptics", "loaded", std::chrono::seconds(15));
-+		LOGINFO("vibreur : modules %s\n", done ? "chargés" : "pas chargés au bout de 15 s");
++		// v26: one module per request to init (a property holds 91 characters at most: the whole
++		// list did not fit and nothing was loaded), each name once, in the order of modules.load
++		std::vector<std::string> mods;
++		for (size_t a = 0; a < names.size();) {
++			size_t b = names.find(' ', a);
++			std::string m = names.substr(a, b == std::string::npos ? std::string::npos : b - a);
++			a = b == std::string::npos ? names.size() : b + 1;
++			if (!m.empty() && m.size() < 80 && std::find(mods.begin(), mods.end(), m) == mods.end())
++				mods.push_back(m);
++		}
++		for (const std::string& m : mods) {
++			android::base::SetProperty("twrp.yj.haptics", "");
++			android::base::SetProperty("twrp.yj.haptics.module", m);
++			android::base::SetProperty("twrp.yj.haptics", "load");
++			bool done = android::base::WaitForProperty("twrp.yj.haptics", "loaded", std::chrono::seconds(10));
++			std::string sysm = m;
++			std::replace(sysm.begin(), sysm.end(), '-', '_');
++			struct stat ms;
++			bool there = stat(("/sys/module/" + sysm).c_str(), &ms) == 0;
++			LOGINFO("vibreur : module %s %s\n", m.c_str(), there ? "en mémoire" : done ? "demandé, absent de /sys/module" : "pas chargé au bout de 10 s");
++		}
 +		DIR* d = opendir("/sys/class/input");
 +		struct dirent* e;
 +		while (d && (e = readdir(d)) != NULL) {
