@@ -55979,7 +55979,7 @@ index 0000000..5e1a5c5
 +
 +#endif // _YOANNJAP_GUI_HEADER
 diff --git a/minuitwrp/events.cpp b/minuitwrp/events.cpp
-index e497df6..15dc793 100644
+index e497df6..fae776e 100644
 --- a/minuitwrp/events.cpp
 +++ b/minuitwrp/events.cpp
 @@ -14,6 +14,7 @@
@@ -56085,7 +56085,7 @@ index e497df6..15dc793 100644
  }
  
  #ifndef TW_NO_HAPTICS
-@@ -182,11 +247,119 @@ int vibrate(int timeout_ms)
+@@ -182,11 +247,125 @@ int vibrate(int timeout_ms)
          write_to_file(VIBRATOR_TIMEOUT_FILE, tout);
      }
  #else
@@ -56177,7 +56177,13 @@ index e497df6..15dc793 100644
 +    std::string led = yj_led_vibrator();
 +    if (!led.empty()) {
 +        std::string base = "/sys/class/leds/" + led;
-+        bool direct = yj_led_direct && yj_led_write(base + "/duration", tout) && yj_led_write(base + "/activate", "1");
++        // v27: the LED transient trigger turns the LED to "state" when activated and back to the
++        // opposite when the time is up. "state" is 0 after the module is loaded (Android's
++        // vibrator service sets it to 1): activate then stopped nothing and the time-up turned
++        // the vibrator on for good (continuous vibration in v26). state=1 first, always; if it
++        // cannot be written, activate is never written directly.
++        bool direct = yj_led_direct && yj_led_write(base + "/state", "1") &&
++            yj_led_write(base + "/duration", tout) && yj_led_write(base + "/activate", "1");
 +        if (!direct) {
 +            if (yj_led_direct)
 +                LOGI("vibreur : %s refusé à TWRP (errno %d), écrit par init\n", base.c_str(), errno);

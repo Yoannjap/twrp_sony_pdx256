@@ -1,5 +1,5 @@
 diff --git a/BoardConfig.mk b/BoardConfig.mk
-index bd5f7cc..5b9b6ab 100644
+index bd5f7cc..694c5db 100644
 --- a/BoardConfig.mk
 +++ b/BoardConfig.mk
 @@ -63,6 +63,12 @@ TW_USES_VENDOR_LIBS := true
@@ -10,7 +10,7 @@ index bd5f7cc..5b9b6ab 100644
 +TW_DEFAULT_LANGUAGE := fr
 +
 +# yoannjap: identify this build and accept zips that assert the EU or Asian model.
-+TW_DEVICE_VERSION := yoannjap-26
++TW_DEVICE_VERSION := yoannjap-27
 +TARGET_OTA_ASSERT_DEVICE := pdx256,XQ-FS54,XQ-FS72,XQ-FS44
  
  TW_INCLUDE_FASTBOOTD := true
@@ -28,7 +28,7 @@ index 546dea0..0838326 100644
  ro.board.platform=sun
  ro.hwui.use_vulkan=true
 diff --git a/ramdisk-overlay/system/etc/init/hw/init.rc b/ramdisk-overlay/system/etc/init/hw/init.rc
-index abbc2a7..f365e8b 100644
+index abbc2a7..d18e2ec 100644
 --- a/ramdisk-overlay/system/etc/init/hw/init.rc
 +++ b/ramdisk-overlay/system/etc/init/hw/init.rc
 @@ -215,6 +215,12 @@ service tad /system/bin/tad /dev/block/bootdevice/by-name/TA 0,16
@@ -119,7 +119,7 @@ index abbc2a7..f365e8b 100644
  on property:sys.usb.config=mtp,adb && property:sys.usb.ffs.ready=1 && property:sys.usb.ffs.mtp.ready=1 && property:sys.usb.configfs=1
      write /config/usb_gadget/g1/idProduct 0x4EE2
      write /config/usb_gadget/g1/configs/b.1/strings/0x409/configuration "mtp_adb"
-@@ -367,3 +405,80 @@ on property:sys.xperia.adsp_index=4
+@@ -367,3 +405,81 @@ on property:sys.xperia.adsp_index=4
  # Health registers against the final service manager, after firmware setup.
  on property:sys.xperia.health_start=1
      start vendor.health-recovery
@@ -158,6 +158,7 @@ index abbc2a7..f365e8b 100644
 +# v24: the LED-class vibrator (Cirrus CS40L25), written by init when SELinux
 +# closes its sysfs node to TWRP; the value changes every time (duration in ms)
 +on property:twrp.yj.vibre=*
++    write /sys/class/leds/${twrp.yj.vib.led}/state 1
 +    write /sys/class/leds/${twrp.yj.vib.led}/duration ${twrp.yj.vibre}
 +    write /sys/class/leds/${twrp.yj.vib.led}/activate 1
 +
@@ -241,7 +242,7 @@ index 0000000..81e6f2a
 +/system_dlkm/lib/modules
 \ No newline at end of file
 diff --git a/ramdisk-recipe.json b/ramdisk-recipe.json
-index 5376bd9..d87690b 100644
+index 5376bd9..37f1e82 100644
 --- a/ramdisk-recipe.json
 +++ b/ramdisk-recipe.json
 @@ -310,7 +310,7 @@
@@ -258,7 +259,7 @@ index 5376bd9..d87690b 100644
      "name": "system/etc/init/hw/init.rc",
      "header": "303730373031303030343935373330303030383161343030303030303030303030303030303030303030303030313030303030303030303030303361373030303030303030303030303030303030303030303030303030303030303030303030303030303162303030303030303073797374656d2f6574632f696e69742f68772f696e69742e726300",
 -    "reference_sha256": "b3a404918b3314081dda7e9e178472fd1a5bbf44e73edafb0af255f66d1968f5",
-+    "reference_sha256": "a8bc355eca4f9b9cc515ac8b9c98fab352ce1cf0e76fe730db7967a5696c1c67",
++    "reference_sha256": "35e7d614c719102415657cb73b34c96d4c1b9b326e7b52b32cdbfcd8f3380a1d",
      "source": "overlay",
      "path": "system/etc/init/hw/init.rc"
    },
